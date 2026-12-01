@@ -1,0 +1,543 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { VEHICLES } from '@/data/vehicles';
+import { calculateCommuteSavings, formatInr } from '@/lib/formatters';
+import { Icon } from '@/components/ui/Icon';
+import { StitchImage } from '@/components/ui/StitchImage';
+import { Container } from '@/components/ui/Container';
+
+export function VehicleLineupSection() {
+  const [filter, setFilter] = useState<'all' | 'performance' | 'touring'>('all');
+  const [selectedColors, setSelectedColors] = useState<Record<string, string>>({
+    'pulse-s': 'stealth-obsidian',
+    'apex-gt': 'midnight-core',
+    'veloce-urban': 'pure-polar',
+  });
+
+  const filteredVehicles = VEHICLES.filter((v) => {
+    if (filter === 'all') return true;
+    if (filter === 'performance') return v.category === 'performance' || v.category === 'urban';
+    return v.category === 'touring';
+  });
+
+  return (
+    <section id="vehicles" className="w-full bg-deep-black py-space-2xl border-b border-surface-border">
+      <Container>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-space-xl">
+          <div className="flex flex-col gap-space-xs">
+            <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
+              Bespoke Engineering
+            </span>
+            <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg uppercase text-pure-white">
+              Engineered For The Radical
+            </h2>
+            <p className="font-body-md text-body-md text-telemetry-muted">
+              Select your chassis profile. Every model features swappable architecture.
+            </p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Filter vehicle chassis"
+            className="inline-flex p-1 bg-surface-dark rounded-full border border-surface-border w-max"
+          >
+            {[
+              { id: 'all', label: 'All Models' },
+              { id: 'performance', label: 'Supersport' },
+              { id: 'touring', label: 'Touring' },
+            ].map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={active}
+                  type="button"
+                  onClick={() => setFilter(tab.id as typeof filter)}
+                  className={`px-space-md py-1.5 rounded-full font-badge-pill text-badge-pill uppercase transition-all cursor-pointer ${
+                    active
+                      ? 'bg-primary text-deep-black'
+                      : 'text-telemetry-muted hover:text-pure-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+          {filteredVehicles.map((vehicle) => {
+            const activeColorId = selectedColors[vehicle.id] || vehicle.colorways[0].id;
+            const activeColor =
+              vehicle.colorways.find((c) => c.id === activeColorId) || vehicle.colorways[0];
+
+            const hoverBorder =
+              vehicle.accent === 'primary'
+                ? 'hover:border-primary/50'
+                : vehicle.accent === 'secondary'
+                  ? 'hover:border-secondary/50'
+                  : 'hover:border-pure-white/40';
+
+            const badgeColor =
+              vehicle.accent === 'primary'
+                ? 'text-primary border-primary/30'
+                : vehicle.accent === 'secondary'
+                  ? 'text-secondary border-secondary/30'
+                  : 'text-pure-white border-surface-border';
+
+            const priceColor =
+              vehicle.accent === 'primary'
+                ? 'text-primary'
+                : vehicle.accent === 'secondary'
+                  ? 'text-secondary'
+                  : 'text-pure-white';
+
+            const ctaClass =
+              vehicle.accent === 'primary'
+                ? 'bg-primary text-deep-black hover:bg-primary-fixed'
+                : vehicle.accent === 'secondary'
+                  ? 'bg-secondary-container text-pure-white hover:bg-brand-pink'
+                  : 'border border-surface-border text-pure-white hover:bg-surface-bright hover:border-primary';
+
+            const detailHref =
+              vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles?model=${vehicle.slug}`;
+
+            return (
+              <article
+                key={vehicle.id}
+                className={`group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} transition-all duration-300 overflow-hidden`}
+              >
+                <div className="relative h-64 w-full bg-surface-container-lowest overflow-hidden">
+                  <StitchImage
+                    src={activeColor.image || vehicle.image}
+                    alt={`${vehicle.alt} (${activeColor.name})`}
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <span
+                    className={`absolute top-space-md left-space-md px-space-sm py-1 bg-surface-dark/90 backdrop-blur-md font-badge-pill text-badge-pill uppercase rounded-full border ${badgeColor}`}
+                  >
+                    {vehicle.badge}
+                  </span>
+                </div>
+
+                <div className="p-space-lg flex flex-col flex-1 justify-between">
+                  <div>
+                    <div className="flex items-baseline justify-between mb-space-xs">
+                      <h3 className="font-headline-md text-headline-md text-pure-white uppercase">
+                        {vehicle.name}
+                      </h3>
+                      <span className={`font-headline-sm text-headline-sm ${priceColor}`}>
+                        {vehicle.priceFormatted}
+                      </span>
+                    </div>
+                    <p className="font-body-sm text-body-sm text-telemetry-muted mb-space-md">
+                      {vehicle.description}
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-space-xs py-space-sm border-y border-surface-border mb-space-md text-center">
+                      <div>
+                        <div className="font-headline-sm text-headline-sm text-pure-white">
+                          {vehicle.specs.acceleration}
+                        </div>
+                        <div className="font-label-data text-[10px] text-telemetry-muted uppercase">
+                          0-40 km/h
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-headline-sm text-headline-sm text-pure-white">
+                          {vehicle.specs.range}
+                        </div>
+                        <div className="font-label-data text-[10px] text-telemetry-muted uppercase">
+                          Range
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-headline-sm text-headline-sm text-pure-white">
+                          {vehicle.specs.topSpeed}
+                        </div>
+                        <div className="font-label-data text-[10px] text-telemetry-muted uppercase">
+                          Top Speed
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-space-xs mb-space-lg">
+                      <span className="font-label-data text-label-data text-telemetry-muted uppercase mr-1">
+                        Color:
+                      </span>
+                      {vehicle.colorways.map((cw) => {
+                        const isSelected = cw.id === activeColor.id;
+                        return (
+                          <button
+                            key={cw.id}
+                            type="button"
+                            title={cw.name}
+                            aria-label={`Select ${vehicle.name} colorway ${cw.name}`}
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setSelectedColors((prev) => ({ ...prev, [vehicle.id]: cw.id }))
+                            }
+                            style={{ backgroundColor: cw.hex }}
+                            className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                              isSelected
+                                ? `border-2 ${cw.ringClass} scale-125`
+                                : 'border border-surface-border hover:scale-110'
+                            }`}
+                          />
+                        );
+                      })}
+                      <span className="text-[11px] font-body-sm text-telemetry-muted ml-1">
+                        {activeColor.name}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-space-sm pt-space-xs">
+                    <Link
+                      href={`/reserve?model=${vehicle.id}&color=${activeColor.id}`}
+                      className={`flex-1 py-2.5 rounded-full font-badge-pill text-badge-pill uppercase tracking-widest text-center transition-colors ${ctaClass}`}
+                    >
+                      Configure
+                    </Link>
+                    <Link
+                      href={detailHref}
+                      aria-label={`View ${vehicle.name} details`}
+                      className="p-2.5 rounded-full border border-surface-border text-pure-white hover:border-primary transition-colors flex items-center justify-center"
+                    >
+                      <Icon name="arrow_outward" className="text-[18px]" />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+export function SavingsTeaserSection() {
+  const [dailyKm, setDailyKm] = useState(35);
+  const { annualPetrol, annualEv, threeYearSavings } = calculateCommuteSavings(dailyKm);
+
+  return (
+    <section
+      id="savings-calculator"
+      className="w-full bg-deep-black py-space-2xl border-b border-surface-border"
+    >
+      <Container>
+        <div className="bg-surface-dark rounded-xl border border-surface-border p-space-lg lg:p-space-2xl">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+            <div className="lg:col-span-5 flex flex-col gap-space-sm">
+              <span className="font-badge-pill text-badge-pill text-secondary uppercase tracking-widest">
+                Economic Velocity
+              </span>
+              <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
+                Decimate Fuel Overhead.
+              </h2>
+              <p className="font-body-md text-body-md text-telemetry-muted">
+                ICE scooters burn ₹2.8 per kilometer in petrol and maintenance. The HEROINE Pulse S
+                costs less than ₹0.22 per kilometer on off-peak domestic grid electricity.
+              </p>
+              <div className="flex items-center gap-space-md pt-space-md">
+                <Link
+                  href="/charging/calculator"
+                  className="inline-flex items-center gap-space-xs px-space-md py-2.5 rounded-full bg-surface border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary transition-all"
+                >
+                  <span>Open Full ROI Calculator</span>
+                  <Icon name="calculate" className="text-[16px]" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-surface-container-lowest p-space-lg rounded-lg border border-surface-border flex flex-col gap-space-lg">
+              <div>
+                <div className="flex justify-between items-center mb-space-sm">
+                  <label
+                    htmlFor="home-commute-slider"
+                    className="font-label-data text-label-data text-pure-white uppercase"
+                  >
+                    Your Daily Commute Distance
+                  </label>
+                  <span className="font-headline-sm text-headline-sm text-primary font-mono">
+                    {dailyKm} KM
+                  </span>
+                </div>
+                <input
+                  id="home-commute-slider"
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={dailyKm}
+                  onChange={(e) => setDailyKm(Number(e.target.value))}
+                  className="w-full accent-primary bg-surface-border h-2 rounded-lg cursor-pointer"
+                />
+                <div className="flex justify-between text-telemetry-muted font-label-data text-[11px] mt-1">
+                  <span>10 KM</span>
+                  <span>50 KM</span>
+                  <span>100 KM</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md pt-space-sm border-t border-surface-border">
+                <div className="flex flex-col">
+                  <span className="font-label-data text-label-data text-telemetry-muted uppercase">
+                    Standard Petrol 125cc
+                  </span>
+                  <span className="font-headline-md text-headline-md text-telemetry-muted line-through">
+                    {formatInr(annualPetrol)}/yr
+                  </span>
+                  <span className="font-body-sm text-body-sm text-telemetry-muted mt-0.5">
+                    Based on ₹103/L fuel
+                  </span>
+                </div>
+
+                <div className="flex flex-col bg-primary/10 p-space-sm rounded-md border border-primary/20">
+                  <span className="font-label-data text-label-data text-primary uppercase">
+                    HEROINE Pulse S
+                  </span>
+                  <span className="font-headline-md text-headline-md text-primary font-bold">
+                    {formatInr(annualEv)}/yr
+                  </span>
+                  <span className="font-body-sm text-body-sm text-pure-white mt-0.5">
+                    Dual-Cell Efficiency
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-space-sm bg-surface-dark rounded border border-surface-border flex items-center justify-between gap-2">
+                <span className="font-label-data text-label-data text-pure-white uppercase">
+                  Net 3-Year Pocket Savings:
+                </span>
+                <span className="font-headline-sm text-headline-sm text-secondary font-bold">
+                  {formatInr(threeYearSavings)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+export function CockpitMockupCard() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [bootOpen, setBootOpen] = useState(false);
+  const [preCool, setPreCool] = useState(false);
+
+  return (
+    <div className="w-full max-w-md bg-surface-dark p-space-md rounded-2xl border border-surface-border shadow-[0_0_50px_rgba(96,221,156,0.15)]">
+      <div className="bg-surface-container-lowest rounded-xl p-space-md flex flex-col gap-space-md border border-surface-border/50">
+        <div className="flex items-center justify-between pb-space-xs border-b border-surface-border">
+          <div className="flex items-center gap-space-xs">
+            <Icon name="bluetooth_connected" className="text-primary text-[18px]" />
+            <span className="font-label-data text-label-data text-pure-white">PULSE S · LINKED</span>
+          </div>
+          <span className="font-badge-pill text-badge-pill text-secondary uppercase">
+            {preCool ? 'COOLING ACTIVE' : 'STANDBY 98%'}
+          </span>
+        </div>
+
+        {/* Live Circular Telemetry Graphic */}
+        <div className="relative flex flex-col items-center justify-center py-space-sm">
+          <svg className="w-48 h-48 -rotate-90" viewBox="0 0 120 120" aria-label="142 km remaining range gauge">
+            <circle cx="60" cy="60" r="50" fill="transparent" stroke="#242424" strokeWidth="8" />
+            <circle
+              cx="60"
+              cy="60"
+              r="50"
+              fill="transparent"
+              stroke="#60dd9c"
+              strokeDasharray="314"
+              strokeDashoffset="65"
+              strokeLinecap="round"
+              strokeWidth="8"
+            />
+          </svg>
+          <div className="absolute flex flex-col items-center justify-center text-center">
+            <span className="font-display-hero text-headline-lg text-pure-white leading-none">
+              142
+            </span>
+            <span className="font-label-data text-label-data text-telemetry-muted uppercase mt-1">
+              KM REMAINING
+            </span>
+            <span className="font-badge-pill text-[10px] text-primary uppercase mt-1">
+              DUAL PACK BALANCED
+            </span>
+          </div>
+        </div>
+
+        {/* Interactive Quick Command Strip */}
+        <div className="grid grid-cols-3 gap-space-xs text-center">
+          <button
+            type="button"
+            onClick={() => setUnlocked((v) => !v)}
+            aria-pressed={unlocked}
+            className={`p-space-sm rounded-md border transition-all cursor-pointer ${
+              unlocked
+                ? 'bg-primary/15 border-primary text-primary'
+                : 'bg-surface border-surface-border hover:border-primary text-pure-white'
+            }`}
+          >
+            <Icon name={unlocked ? 'lock_open' : 'lock'} className="text-[20px] block mx-auto text-primary" />
+            <span className="font-label-data text-[10px] uppercase mt-1 block">
+              {unlocked ? 'Unlocked' : 'Unlock'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setBootOpen((v) => !v)}
+            aria-pressed={bootOpen}
+            className={`p-space-sm rounded-md border transition-all cursor-pointer ${
+              bootOpen
+                ? 'bg-secondary-container/25 border-brand-pink text-secondary'
+                : 'bg-surface border-surface-border hover:border-secondary text-pure-white'
+            }`}
+          >
+            <Icon
+              name="airline_seat_recline_extra"
+              className="text-[20px] block mx-auto text-secondary"
+            />
+            <span className="font-label-data text-[10px] uppercase mt-1 block">
+              {bootOpen ? 'Boot Open' : 'Open Boot'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPreCool((v) => !v)}
+            aria-pressed={preCool}
+            className={`p-space-sm rounded-md border transition-all cursor-pointer ${
+              preCool
+                ? 'bg-primary/15 border-primary text-primary'
+                : 'bg-surface border-surface-border hover:border-primary text-pure-white'
+            }`}
+          >
+            <Icon name="air" className="text-[20px] block mx-auto text-primary" />
+            <span className="font-label-data text-[10px] uppercase mt-1 block">
+              {preCool ? 'Cooling On' : 'Pre-Cool'}
+            </span>
+          </button>
+        </div>
+
+        {/* Recent Telemetry Log */}
+        <div className="bg-surface p-space-sm rounded-md border border-surface-border flex items-center justify-between">
+          <div>
+            <span className="font-label-data text-[11px] text-telemetry-muted uppercase">
+              Last Trip · 18.4 km (Demo)
+            </span>
+            <div className="font-headline-sm text-body-md text-pure-white">
+              Eco-Regen Saved 1.8 kWh
+            </div>
+          </div>
+          <span className="font-headline-sm text-body-sm text-primary font-bold">+12%</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DealerBannerSearch() {
+  const router = useRouter();
+  const [query, setQuery] = useState('');
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    router.push(q ? `/dealers?q=${encodeURIComponent(q)}` : '/dealers');
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-col sm:flex-row items-stretch gap-space-xs mt-space-sm max-w-xl"
+    >
+      <div className="flex-1 flex items-center bg-deep-black rounded-full border border-surface-border px-space-md py-2 focus-within:border-primary">
+        <Icon name="pin_drop" className="text-telemetry-muted mr-space-xs text-[20px]" />
+        <label htmlFor="home-dealer-search" className="sr-only">
+          Enter City or 6-Digit PIN Code
+        </label>
+        <input
+          id="home-dealer-search"
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Enter City or 6-Digit PIN Code (e.g. 560001)"
+          className="w-full bg-transparent text-pure-white font-body-sm outline-none placeholder-telemetry-muted"
+        />
+      </div>
+      <button
+        type="submit"
+        className="inline-flex items-center justify-center px-space-xl py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary-fixed transition-colors cursor-pointer"
+      >
+        Find Studio
+      </button>
+    </form>
+  );
+}
+
+const HOME_FAQS = [
+  {
+    q: 'How does the swappable dual-pack battery system work?',
+    a: 'The HEROINE Pulse S houses two independent HyperDrive™ battery packs under the footboard. You can charge them directly inside the vehicle using the onboard port, or unlock and remove either cell (8.2 kg each) to charge indoors with the included Home Dock Pro. The vehicle can also run seamlessly on a single pack at limited top speed if one is charging.',
+  },
+  {
+    q: 'What is the real-world range compared to IDC test figures?',
+    a: 'While the official IDC test cycle certificates 165 km, our real-world Dynamic Mode testing delivers a reliable 135 km with a 75 kg rider at city commuting speeds. In Ludicrous Sport mode with rapid full-throttle pulls, you can expect an exhilarating 105 km range.',
+  },
+  {
+    q: 'What warranty and roadside protection is included?',
+    a: 'Every HEROINE vehicle includes a comprehensive 5-Year / 60,000 km battery and powertrain warranty target (final commercial terms to be confirmed upon delivery), alongside 24/7 Roadside Assistance and SuperGrid automated swapping access.',
+  },
+  {
+    q: 'How do I get delivery and registration completed?',
+    a: 'Our digital onboarding handles RTO registration, state EV subsidy documentation, and high-security registration plates (HSRP). You can collect your prepared vehicle at any Experience Center or select contactless doorstep white-glove delivery.',
+  },
+];
+
+export function HomeFaqAccordion() {
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+
+  return (
+    <div className="flex flex-col gap-space-sm">
+      {HOME_FAQS.map((item, idx) => {
+        const isOpen = openIdx === idx;
+        return (
+          <div
+            key={item.q}
+            className="bg-surface rounded-lg border border-surface-border overflow-hidden"
+          >
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpenIdx(isOpen ? null : idx)}
+              className="w-full p-space-md text-left flex items-center justify-between gap-4 text-pure-white font-headline-sm hover:text-primary transition-colors cursor-pointer"
+            >
+              <span>{item.q}</span>
+              <Icon
+                name="expand_more"
+                className={`text-[20px] shrink-0 transition-transform duration-200 ${
+                  isOpen ? 'rotate-180 text-primary' : ''
+                }`}
+              />
+            </button>
+            {isOpen && (
+              <div className="p-space-md pt-space-sm text-on-surface-variant font-body-sm leading-relaxed border-t border-surface-border/50">
+                {item.a}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

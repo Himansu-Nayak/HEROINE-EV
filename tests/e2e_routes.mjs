@@ -1,0 +1,127 @@
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const PORT = 3099;
+const BASE = `http://127.0.0.1:${PORT}`;
+
+const server = spawn('npx', ['next', 'start', '-p', String(PORT)], {
+  shell: true,
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+
+async function waitForServer() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const r = await fetch(`${BASE}/`);
+      if (r.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  throw new Error('Next.js server did not respond in time');
+}
+
+try {
+  await waitForServer();
+
+  const routes = [
+    '/',
+    '/menu',
+    '/vehicles',
+    '/vehicles/pulse-s',
+    '/vehicles/compare',
+    '/pricing',
+    '/accessories',
+    '/test-ride',
+    '/test-ride/book',
+    '/test-ride/pass',
+    '/dealers',
+    '/dealers/indiranagar',
+    '/charging',
+    '/charging/locator',
+    '/charging/calculator',
+    '/academy',
+    '/ownership',
+    '/ownership/service/book',
+    '/ownership/service-centres',
+    '/ownership/warranty',
+    '/ownership/roadside',
+    '/ownership/support',
+    '/technology',
+    '/about',
+    '/about/sustainability',
+    '/about/investors',
+    '/newsroom',
+    '/careers',
+    '/reserve',
+    '/privacy',
+    '/terms',
+    '/compliance',
+    '/account',
+    '/account/garage',
+    '/account/bookings',
+    '/account/service',
+    '/account/documents',
+    '/account/settings',
+    '/account/login',
+    '/sitemap.xml',
+    '/robots.txt',
+  ];
+
+  for (const r of routes) {
+    const res = await fetch(`${BASE}${r}`);
+    assert.equal(res.status, 200, `Route ${r} returned ${res.status}`);
+    if (r === '/') {
+      const html = await res.text();
+      assert.ok(html.includes('Precision in Motion'), 'Homepage hero copy missing');
+      assert.ok(html.includes('HyperDrive'), 'Homepage battery section missing');
+      // Check security header
+      assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    }
+  }
+  console.log(`All ${routes.length} routes returned HTTP 200 + security headers verified`);
+
+  // Verify API validation (400 on invalid, 200 on valid)
+  const badNews = await fetch(`${BASE}/api/newsletter`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'not-an-email' }),
+  });
+  assert.equal(badNews.status, 400);
+
+  const okNews = await fetch(`${BASE}/api/newsletter`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'pilot@example.com' }),
+  });
+  assert.equal(okNews.status, 200);
+  const okNewsJson = await okNews.json();
+  assert.equal(okNewsJson.ok, true);
+
+  const okRide = await fetch(`${BASE}/api/test-rides`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      modelId: 'pulse-s',
+      variant: 'Pulse S // Hyper Dual-Pack',
+      experienceMode: 'studio',
+      city: 'Bengaluru',
+      locationName: 'HEROINE Studio Indiranagar',
+      date: '2026-12-05',
+      timeSlot: '11:00 AM',
+      fullName: 'Aarav Mehta',
+      phone: '9876543210',
+      email: 'aarav@example.com',
+      licenseNumber: 'KA01202200194',
+      consent: true,
+    }),
+  });
+  assert.equal(okRide.status, 200);
+  const rideJson = await okRide.json();
+  assert.ok(rideJson.passCode.startsWith('HRN-'));
+  console.log('API validation & prototype endpoints verified cleanly.');
+} finally {
+  server.kill();
+}

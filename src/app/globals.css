@@ -1,0 +1,226 @@
+@import "tailwindcss";
+
+/* Self-hosted fonts via @fontsource — no network required during build */
+@import "@fontsource/space-grotesk/400.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "@fontsource/jetbrains-mono/700.css";
+
+@theme inline {
+  /* Fonts — Space Grotesk via @fontsource (CSS name), Geist via geist npm package CSS var, JetBrains Mono via @fontsource */
+  --font-display-hero: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-display-hero-mobile: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-headline-lg: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-headline-lg-mobile: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-headline-md: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-headline-sm: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-label-data: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-badge-pill: "Space Grotesk", var(--font-geist-sans), sans-serif;
+  --font-body-lg: var(--font-geist-sans), "Geist", sans-serif;
+  --font-body-md: var(--font-geist-sans), "Geist", sans-serif;
+  --font-body-sm: var(--font-geist-sans), "Geist", sans-serif;
+  --font-mono: "JetBrains Mono", var(--font-geist-mono), monospace;
+
+  /* Kinetic Telemetry Color Palette */
+  --color-deep-black: #0B0B0B;
+  --color-surface-container-lowest: #0E0E0E;
+  --color-onyx: #111111;
+  --color-background: #131313;
+  --color-surface: #131313;
+  --color-surface-dim: #131313;
+  --color-surface-dark: #161616;
+  --color-surface-container-low: #1C1B1B;
+  --color-surface-container: #201F1F;
+  --color-surface-border: #242424;
+  --color-surface-container-high: #2A2A2A;
+  --color-surface-container-highest: #353534;
+  --color-surface-variant: #353534;
+  --color-surface-bright: #3A3939;
+
+  --color-pure-white: #FFFFFF;
+  --color-on-surface: #E5E2E1;
+  --color-on-background: #E5E2E1;
+  --color-on-surface-variant: #BCCABE;
+  --color-telemetry-muted: #7A7A7A;
+  --color-outline: #879489;
+  --color-outline-variant: #3D4A41;
+  --color-inverse-surface: #E5E2E1;
+  --color-inverse-on-surface: #313030;
+
+  --color-primary: #60DD9C;
+  --color-primary-fixed: #7EFAB6;
+  --color-primary-fixed-dim: #60DD9C;
+  --color-primary-container: #16A66A;
+  --color-brand-green: #16A66A;
+  --color-surface-tint: #60DD9C;
+  --color-on-primary: #003920;
+  --color-on-primary-container: #00321C;
+  --color-on-primary-fixed: #002111;
+  --color-on-primary-fixed-variant: #005231;
+  --color-inverse-primary: #006D43;
+
+  --color-secondary: #FFB0CA;
+  --color-secondary-fixed: #FFD9E3;
+  --color-secondary-fixed-dim: #FFB0CA;
+  --color-secondary-container: #B40464;
+  --color-brand-pink: #F04491;
+  --color-on-secondary: #640035;
+  --color-on-secondary-container: #FFC5D6;
+  --color-on-secondary-fixed: #3E001F;
+  --color-on-secondary-fixed-variant: #8D004D;
+
+  --color-tertiary: #FFB3B3;
+  --color-tertiary-container: #E56C70;
+  --color-tertiary-fixed: #FFDAD9;
+  --color-tertiary-fixed-dim: #FFB3B3;
+  --color-on-tertiary: #640917;
+  --color-on-tertiary-container: #5C0212;
+  --color-on-tertiary-fixed: #400009;
+  --color-on-tertiary-fixed-variant: #84232B;
+
+  --color-error: #FFB4AB;
+  --color-error-container: #93000A;
+  --color-on-error: #690005;
+  --color-on-error-container: #FFDAD6;
+
+  /* Spacing Scale (8px baseline) */
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-xl: 2.5rem;
+  --spacing-space-2xl: 4rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-gutter-mobile: 1rem;
+  --spacing-margin: 4rem;
+  --spacing-margin-mobile: 1.25rem;
+
+  /* Border Radii */
+  --radius-sm: 0.5rem;
+  --radius-md: 1.5rem;
+  --radius-lg: 2rem;
+  --radius-xl: 3rem;
+  --radius-full: 9999px;
+
+  /* Font Sizes */
+  --text-display-hero: 5rem;
+  --text-display-hero--line-height: 5rem;
+  --text-display-hero--letter-spacing: -0.04em;
+  --text-display-hero--font-weight: 700;
+
+  --text-display-hero-mobile: 3rem;
+  --text-display-hero-mobile--line-height: 3.25rem;
+  --text-display-hero-mobile--letter-spacing: -0.03em;
+  --text-display-hero-mobile--font-weight: 700;
+
+  --text-headline-lg: 3rem;
+  --text-headline-lg--line-height: 3.5rem;
+  --text-headline-lg--letter-spacing: -0.03em;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-lg-mobile: 2rem;
+  --text-headline-lg-mobile--line-height: 2.5rem;
+  --text-headline-lg-mobile--letter-spacing: -0.02em;
+  --text-headline-lg-mobile--font-weight: 600;
+
+  --text-headline-md: 2rem;
+  --text-headline-md--line-height: 2.5rem;
+  --text-headline-md--letter-spacing: -0.02em;
+  --text-headline-md--font-weight: 600;
+
+  --text-headline-sm: 1.25rem;
+  --text-headline-sm--line-height: 1.75rem;
+  --text-headline-sm--letter-spacing: -0.01em;
+  --text-headline-sm--font-weight: 500;
+
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.75rem;
+  --text-body-lg--letter-spacing: 0em;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 1rem;
+  --text-body-md--line-height: 1.5rem;
+  --text-body-md--letter-spacing: 0em;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-body-sm--letter-spacing: 0.01em;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-data: 0.75rem;
+  --text-label-data--line-height: 1rem;
+  --text-label-data--letter-spacing: 0.08em;
+  --text-label-data--font-weight: 600;
+
+  --text-badge-pill: 0.6875rem;
+  --text-badge-pill--line-height: 0.875rem;
+  --text-badge-pill--letter-spacing: 0.1em;
+  --text-badge-pill--font-weight: 700;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #0b0b0b;
+    color: #e5e2e1;
+  }
+
+  body {
+    overscroll-behavior: none;
+    overflow-x: hidden;
+  }
+
+  main > :first-child {
+    margin-top: 0 !important;
+  }
+
+  main > :last-child {
+    margin-bottom: 0 !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid #f04491;
+    outline-offset: 2px;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+/* Phosphor halo utilities */
+.halo-green {
+  box-shadow: 0 0 16px rgba(22, 166, 106, 0.25);
+}
+
+.halo-green-lg {
+  box-shadow: 0 0 24px rgba(22, 166, 106, 0.45);
+}
+
+.halo-pink {
+  box-shadow: 0 0 20px rgba(240, 68, 145, 0.3);
+}
+
+.halo-pink-lg {
+  box-shadow: 0 0 24px rgba(180, 4, 100, 0.45);
+}
+
+/* Accessibility: respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
