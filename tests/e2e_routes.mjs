@@ -30,6 +30,8 @@ try {
     '/menu',
     '/vehicles',
     '/vehicles/pulse-s',
+    '/vehicles/apex-gt',
+    '/vehicles/veloce-urban',
     '/vehicles/compare',
     '/pricing',
     '/accessories',

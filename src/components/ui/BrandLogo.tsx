@@ -31,7 +31,7 @@ export function BrandLogo({
           width={1093}
           height={305}
           decoding="sync"
-          className="h-6 sm:h-7 w-auto object-contain shrink-0"
+          className="h-5 sm:h-7 w-auto object-contain shrink-0"
         />
       )}
     </Link>

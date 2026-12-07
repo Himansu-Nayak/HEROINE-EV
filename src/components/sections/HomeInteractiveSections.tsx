@@ -42,7 +42,7 @@ export function VehicleLineupSection() {
           <div
             role="tablist"
             aria-label="Filter vehicle chassis"
-            className="inline-flex p-1 bg-surface-dark rounded-full border border-surface-border w-max"
+            className="inline-flex flex-wrap p-1 bg-surface-dark rounded-2xl sm:rounded-full border border-surface-border max-w-full"
           >
             {[
               { id: 'all', label: 'All Models' },
@@ -104,8 +104,7 @@ export function VehicleLineupSection() {
                   ? 'bg-secondary-container text-pure-white hover:bg-brand-pink'
                   : 'border border-surface-border text-pure-white hover:bg-surface-bright hover:border-primary';
 
-            const detailHref =
-              vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles?model=${vehicle.slug}`;
+            const detailHref = `/vehicles/${vehicle.slug}`;
 
             return (
               <article
@@ -376,7 +375,7 @@ export function CockpitMockupCard() {
         </div>
 
         {/* Interactive Quick Command Strip */}
-        <div className="grid grid-cols-3 gap-space-xs text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-xs text-center">
           <button
             type="button"
             onClick={() => setUnlocked((v) => !v)}

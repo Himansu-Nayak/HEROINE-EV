@@ -175,7 +175,7 @@ export function ConsumerFooter() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-space-md">
+          <div className="flex flex-wrap items-center gap-space-sm sm:gap-space-md">
             <div className="flex items-center gap-space-sm text-telemetry-muted">
               <Link
                 href="/technology"

@@ -45,7 +45,7 @@ export const MEGA_MENUS = {
         stat: '210 KM',
         statAccent: 'text-secondary',
         description: 'Grand Tourer with tri-modular battery support and aerodynamic windshield.',
-        href: '/vehicles?model=apex-gt',
+        href: '/vehicles/apex-gt',
         image: '/assets/products/scooter-black-rapid-original.png',
       },
       {
@@ -53,7 +53,7 @@ export const MEGA_MENUS = {
         stat: '125 KM',
         statAccent: 'text-pure-white',
         description: 'Featherweight agile city commuter with single-handed quick-release cell.',
-        href: '/vehicles?model=veloce-urban',
+        href: '/vehicles/veloce-urban',
         image: '/assets/products/scooter-white-green-original.png',
       },
     ],
@@ -175,8 +175,8 @@ export const FOOTER_COLUMNS = [
     title: 'Lineup',
     links: [
       { label: 'Pulse S', href: '/vehicles/pulse-s' },
-      { label: 'Apex GT', href: '/vehicles?model=apex-gt' },
-      { label: 'Veloce Urban', href: '/vehicles?model=veloce-urban' },
+      { label: 'Apex GT', href: '/vehicles/apex-gt' },
+      { label: 'Veloce Urban', href: '/vehicles/veloce-urban' },
       { label: 'Compare Lineup', href: '/vehicles/compare' },
       { label: 'Pricing & EMI', href: '/pricing' },
       { label: 'Accessories', href: '/accessories' },
@@ -228,8 +228,8 @@ export const FOOTER_COLUMNS = [
 
 export const SEARCH_INDEX: SearchIndexItem[] = [
   { title: 'HEROINE Pulse S — Flagship Supersport', category: 'Vehicle', href: '/vehicles/pulse-s', keywords: 'pulse s 165 km 2.9s 105 kmh hyperdrive' },
-  { title: 'HEROINE Apex GT — Long-Range Touring', category: 'Vehicle', href: '/vehicles?model=apex-gt', keywords: 'apex gt 210 km touring windshield' },
-  { title: 'HEROINE Veloce Urban — City Lightweight', category: 'Vehicle', href: '/vehicles?model=veloce-urban', keywords: 'veloce urban 125 km commuter lightweight' },
+  { title: 'HEROINE Apex GT — Long-Range Touring', category: 'Vehicle', href: '/vehicles/apex-gt', keywords: 'apex gt 210 km touring windshield' },
+  { title: 'HEROINE Veloce Urban — City Lightweight', category: 'Vehicle', href: '/vehicles/veloce-urban', keywords: 'veloce urban 125 km commuter lightweight' },
   { title: 'Compare Models Matrix', category: 'Comparison', href: '/vehicles/compare', keywords: 'compare specs side by side' },
   { title: 'Pricing, Subsidies & EMI Calculator', category: 'Finance', href: '/pricing', keywords: 'price emi loan subsidy offer' },
   { title: 'Accessories & Home Dock Pro', category: 'Accessories', href: '/accessories', keywords: 'helmet wallbox top box key fob gel seat' },
