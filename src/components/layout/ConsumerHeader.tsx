@@ -102,15 +102,15 @@ export function ConsumerHeader() {
         className="sticky top-0 left-0 right-0 w-full z-40 bg-[#111111]/90 backdrop-blur-xl border-b border-surface-border"
         onMouseLeave={() => setOpenMenu(null)}
       >
-        <div className="h-20 w-full px-margin-mobile lg:px-margin mx-auto max-w-[1440px] flex items-center justify-between gap-gutter">
-          <div className="flex items-center gap-space-lg shrink-0">
+        <div className="h-20 w-full px-3 sm:px-margin-mobile lg:px-6 2xl:px-margin mx-auto max-w-[1440px] flex items-center justify-between gap-2 xl:gap-4">
+          <div className="flex items-center shrink-0">
             <BrandLogo href="/" />
           </div>
 
           {/* Desktop Navigation */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-5 h-full"
+            className="hidden xl:flex items-center gap-2.5 2xl:gap-4 h-full shrink-0"
           >
             {HEADER_NAV_ITEMS.map((item) => {
               const active = isNavActive(item.href);
@@ -119,7 +119,7 @@ export function ConsumerHeader() {
                   <Link
                     key={item.id}
                     href={item.href}
-                    className={`font-label-data text-label-data uppercase transition-colors py-space-sm whitespace-nowrap ${
+                    className={`font-label-data text-[11px] 2xl:text-label-data uppercase transition-colors py-space-sm whitespace-nowrap ${
                       active
                         ? 'text-primary font-bold'
                         : 'text-on-surface-variant hover:text-pure-white'
@@ -141,7 +141,7 @@ export function ConsumerHeader() {
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenMenu(isOpen ? null : item.id)}
-                    className={`font-label-data text-label-data uppercase flex items-center gap-1 py-4 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`font-label-data text-[11px] 2xl:text-label-data uppercase flex items-center gap-0.5 py-4 transition-colors cursor-pointer whitespace-nowrap ${
                       active || isOpen
                         ? 'text-primary font-bold'
                         : 'text-on-surface-variant hover:text-pure-white'
@@ -172,7 +172,7 @@ export function ConsumerHeader() {
               <Icon name="search" className="text-[20px]" />
             </button>
 
-            <div className="relative hidden md:block">
+            <div className="relative hidden md:block xl:hidden 2xl:block">
               <button
                 type="button"
                 onClick={() => setCityOpen((v) => !v)}
@@ -212,14 +212,14 @@ export function ConsumerHeader() {
 
             <Link
               href="/test-ride/book"
-              className="hidden sm:inline-flex items-center justify-center px-space-md py-2 rounded-full border border-brand-pink text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all whitespace-nowrap"
+              className="hidden sm:inline-flex items-center justify-center px-3.5 2xl:px-space-md py-2 rounded-full border border-brand-pink text-pure-white font-badge-pill text-badge-pill uppercase tracking-wider 2xl:tracking-widest hover:bg-brand-pink transition-all whitespace-nowrap"
             >
               Book Test Ride
             </Link>
 
             <Link
               href="/reserve"
-              className="inline-flex items-center justify-center px-space-md sm:px-space-lg py-2 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all halo-pink whitespace-nowrap"
+              className="hidden sm:inline-flex items-center justify-center px-4 2xl:px-space-lg py-2 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-wider 2xl:tracking-widest hover:bg-brand-pink transition-all halo-pink whitespace-nowrap"
             >
               Reserve
             </Link>

@@ -73,8 +73,8 @@ export default function TestRidePage() {
                 className="rounded-2xl bg-surface-dark border border-surface-border overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-52 bg-surface-container-lowest overflow-hidden">
-                    <StitchImage src={v.image} alt={v.alt} className="w-full h-full object-cover" />
+                  <div className="h-52 bg-pure-white p-3 flex items-center justify-center overflow-hidden">
+                    <StitchImage src={v.image} alt={v.alt} className="max-h-44 w-auto object-contain" />
                   </div>
                   <div className="p-space-lg">
                     <span className="font-badge-pill text-[10px] text-primary uppercase">

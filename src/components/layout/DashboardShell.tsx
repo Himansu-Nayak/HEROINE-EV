@@ -2,9 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Icon } from '@/components/ui/Icon';
+import { AuthProvider, useAuth } from '@/components/auth/AuthContext';
+import { AuthGuard } from '@/components/auth/AuthGuard';
 
 const SIDEBAR_LINKS = [
   { label: 'Overview', href: '/account', icon: 'dashboard' },
@@ -15,9 +17,17 @@ const SIDEBAR_LINKS = [
   { label: 'Settings', href: '/account/settings', icon: 'tune' },
 ];
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  async function handleSignOut() {
+    setSidebarOpen(false);
+    await logout();
+    router.replace('/account/login');
+  }
 
   return (
     <div className="min-h-screen bg-deep-black">
@@ -122,13 +132,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <span>Public Showcase</span>
             <Icon name="open_in_new" className="text-[14px]" />
           </Link>
-          <Link
-            href="/account/login"
-            className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-error transition-colors px-space-sm py-1 flex items-center justify-between"
-          >
-            <span>Sign Out</span>
-            <Icon name="logout" className="text-[14px]" />
-          </Link>
+          {user ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-error transition-colors px-space-sm py-1 flex items-center justify-between cursor-pointer"
+            >
+              <span>Sign Out</span>
+              <Icon name="logout" className="text-[14px]" />
+            </button>
+          ) : (
+            <Link
+              href="/account/login"
+              className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-primary transition-colors px-space-sm py-1 flex items-center justify-between"
+            >
+              <span>Sign In</span>
+              <Icon name="login" className="text-[14px]" />
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -163,20 +184,41 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
             <div className="pt-space-md border-t border-surface-border flex flex-col gap-2">
-              <Link
-                href="/account/login"
-                onClick={() => setSidebarOpen(false)}
-                className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-error px-space-sm py-2 flex items-center justify-between"
-              >
-                <span>Sign Out</span>
-                <Icon name="logout" className="text-[14px]" />
-              </Link>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-error px-space-sm py-2 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Sign Out</span>
+                  <Icon name="logout" className="text-[14px]" />
+                </button>
+              ) : (
+                <Link
+                  href="/account/login"
+                  onClick={() => setSidebarOpen(false)}
+                  className="font-label-data text-label-data uppercase text-telemetry-muted hover:text-primary px-space-sm py-2 flex items-center justify-between"
+                >
+                  <span>Sign In</span>
+                  <Icon name="login" className="text-[14px]" />
+                </Link>
+              )}
             </div>
           </aside>
         </div>
       )}
 
-      <main className="w-full pt-20 md:pl-64 bg-deep-black min-h-screen">{children}</main>
+      <main className="w-full pt-20 md:pl-64 bg-deep-black min-h-screen">
+        <AuthGuard>{children}</AuthGuard>
+      </main>
     </div>
+  );
+}
+
+export function DashboardShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AuthProvider>
+      <DashboardShellInner>{children}</DashboardShellInner>
+    </AuthProvider>
   );
 }

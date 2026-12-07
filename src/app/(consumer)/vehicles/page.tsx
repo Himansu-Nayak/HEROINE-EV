@@ -118,11 +118,11 @@ export default function VehiclesCataloguePage() {
                     key={vehicle.id}
                     className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-surface-dark border border-surface-border overflow-hidden hover:border-primary/50 transition-all"
                   >
-                    <div className="lg:col-span-5 relative min-h-[280px] bg-surface-container-lowest">
+                    <div className="lg:col-span-5 relative min-h-[280px] bg-pure-white p-4 flex items-center justify-center">
                       <StitchImage
                         src={activeColor.image || vehicle.image}
                         alt={`${vehicle.name} — ${activeColor.name}`}
-                        className="w-full h-full object-cover"
+                        className="max-h-[260px] w-auto object-contain"
                       />
                       <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-surface-dark/90 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase">
                         {vehicle.badge}
@@ -223,6 +223,22 @@ export default function VehiclesCataloguePage() {
                 );
               })
             )}
+          </div>
+
+          {/* Official Specifications Strip */}
+          <div className="mt-space-xl rounded-2xl bg-pure-white p-6 border border-surface-border flex flex-col items-center gap-3">
+            <span className="font-badge-pill text-[11px] uppercase text-deep-black tracking-widest">
+              Official Feature &amp; Specification Highlights
+            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/specifications/scooter-specifications-strip.png"
+              alt="Hydraulic Suspension, USB Charging, 5-6 HRS Charging Time, 100-150 KG Load Capacity, Available Colors"
+              width={875}
+              height={285}
+              loading="lazy"
+              className="w-full max-w-[680px] h-auto object-contain"
+            />
           </div>
 
           {/* Comparison Prompt */}

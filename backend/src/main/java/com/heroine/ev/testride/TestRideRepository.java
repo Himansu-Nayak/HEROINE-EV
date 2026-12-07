@@ -1,0 +1,35 @@
+package com.heroine.ev.testride;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface TestRideRepository extends JpaRepository<TestRideBooking, UUID> {
+    @EntityGraph(attributePaths = {"vehicle", "dealer"})
+    Optional<TestRideBooking> findByPassCodeIgnoreCase(String passCode);
+
+    @EntityGraph(attributePaths = {"vehicle", "dealer"})
+    List<TestRideBooking> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    @EntityGraph(attributePaths = {"vehicle", "dealer"})
+    List<TestRideBooking> findAllByOrderByCreatedAtDesc();
+
+    @EntityGraph(attributePaths = {"vehicle", "dealer"})
+    @Query("SELECT t FROM TestRideBooking t WHERE " +
+           "(:status IS NULL OR t.status = :status) AND " +
+           "(:q IS NULL OR LOWER(t.passCode) LIKE :q OR LOWER(t.fullName) LIKE :q OR LOWER(t.city) LIKE :q OR LOWER(t.locationName) LIKE :q)")
+    Page<TestRideBooking> searchAdmin(@Param("status") String status, @Param("q") String q, Pageable pageable);
+
+    long countByStatus(String status);
+
+    boolean existsByEmailIgnoreCaseAndVehicleIdAndSlotDateAndSlotTimeAndStatus(
+            String email, UUID vehicleId, String slotDate, String slotTime, String status
+    );
+}

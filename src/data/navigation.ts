@@ -38,7 +38,7 @@ export const MEGA_MENUS = {
         statAccent: 'text-primary',
         description: 'Flagship Supersport with dual HyperDrive™ power bays & 2.9s sprint.',
         href: '/vehicles/pulse-s',
-        image: '/images/bespoke/asset_pulse_s_studio.png',
+        image: '/assets/products/scooter-white-original.png',
       },
       {
         title: 'Apex GT',
@@ -46,7 +46,7 @@ export const MEGA_MENUS = {
         statAccent: 'text-secondary',
         description: 'Grand Tourer with tri-modular battery support and aerodynamic windshield.',
         href: '/vehicles?model=apex-gt',
-        image: '/images/stitch/03-futuristic-black-and-crimson-electri-25a5e882.jpg',
+        image: '/assets/products/scooter-black-rapid-original.png',
       },
       {
         title: 'Veloce Urban',
@@ -54,7 +54,7 @@ export const MEGA_MENUS = {
         statAccent: 'text-pure-white',
         description: 'Featherweight agile city commuter with single-handed quick-release cell.',
         href: '/vehicles?model=veloce-urban',
-        image: '/images/stitch/04-minimalist-aerodynamic-hyper-scooter-3e97e253.jpg',
+        image: '/assets/products/scooter-white-green-original.png',
       },
     ],
   },

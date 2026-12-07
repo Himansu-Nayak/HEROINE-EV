@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, execSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const PORT = 3099;
@@ -38,6 +38,8 @@ try {
     '/test-ride/pass',
     '/dealers',
     '/dealers/indiranagar',
+    '/dealers/koramangala',
+    '/contact/inquiry',
     '/charging',
     '/charging/locator',
     '/charging/calculator',
@@ -65,6 +67,14 @@ try {
     '/account/documents',
     '/account/settings',
     '/account/login',
+    '/admin/dashboard',
+    '/admin/crm/leads',
+    '/admin/dealers',
+    '/admin/test-rides',
+    '/admin/reservations',
+    '/admin/notifications',
+    '/admin/reports',
+    '/admin/settings',
     '/sitemap.xml',
     '/robots.txt',
   ];
@@ -123,5 +133,13 @@ try {
   assert.ok(rideJson.passCode.startsWith('HRN-'));
   console.log('API validation & prototype endpoints verified cleanly.');
 } finally {
-  server.kill();
+  if (process.platform === 'win32' && server.pid) {
+    try {
+      execSync(`taskkill /pid ${server.pid} /T /F`, { stdio: 'ignore' });
+    } catch {
+      server.kill();
+    }
+  } else {
+    server.kill();
+  }
 }

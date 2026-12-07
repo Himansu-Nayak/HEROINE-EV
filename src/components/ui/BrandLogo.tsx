@@ -11,47 +11,28 @@ export function BrandLogo({
   return (
     <Link
       href={href}
-      className="flex items-center gap-space-sm group focus-visible:outline-2 focus-visible:outline-brand-pink rounded-full pr-1"
+      className="flex items-center gap-2.5 group focus-visible:outline-2 focus-visible:outline-brand-pink rounded-lg pr-1 shrink-0"
       aria-label="HEROINE-EV Home"
     >
-      {/* Crisp vector emblem matching Stitch geometric mark */}
-      <svg
-        width="32"
-        height="32"
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 transition-transform duration-300 group-hover:scale-105"
-        aria-hidden="true"
-      >
-        <rect
-          x="1"
-          y="1"
-          width="34"
-          height="34"
-          rx="10"
-          fill="#161616"
-          stroke="#242424"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M10 10V26M26 10V26M10 18H26"
-          stroke="#FFFFFF"
-          strokeWidth="2.75"
-          strokeLinecap="round"
-        />
-        <circle cx="18" cy="18" r="3" fill="#16A66A" />
-        <path
-          d="M23.5 11.5L26 9"
-          stroke="#F04491"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/brand/heroine-ev-emblem.png"
+        alt="HEROINE-EV Emblem"
+        width={255}
+        height={231}
+        decoding="sync"
+        className="h-8 w-auto object-contain shrink-0 transition-transform duration-300 group-hover:scale-105"
+      />
       {!compact && (
-        <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-pure-white group-hover:text-primary transition-colors">
-          HEROINE<span className="text-primary">·EV</span>
-        </span>
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src="/assets/brand/heroine-ev-wordmark.png"
+          alt="HEROINE-EV — Elegance in Motion"
+          width={1093}
+          height={305}
+          decoding="sync"
+          className="h-6 sm:h-7 w-auto object-contain shrink-0"
+        />
       )}
     </Link>
   );

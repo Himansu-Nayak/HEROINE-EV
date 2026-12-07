@@ -1,554 +1,554 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { VEHICLES } from '@/data/vehicles';
-import { EXPERIENCE_STUDIOS } from '@/data/ecosystem';
+import {
+  createTestRide,
+  fetchDealers,
+  type DealerView,
+  type TestRideView,
+} from '@/lib/api/endpoints/business';
+import { fetchVehicles } from '@/lib/api/endpoints/vehicles';
+import type { VehicleSummaryDto } from '@/lib/api/types';
 import { Container } from '@/components/ui/Container';
-import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
-import { testRideSchema } from '@/lib/validation';
+import { phoneRegex } from '@/lib/validation';
 
-const TIME_SLOTS = ['09:30 AM', '11:00 AM', '01:30 PM', '03:30 PM', '05:30 PM'];
+const PREFERRED_TIME_WINDOWS = [
+  '09:30 AM (Preferred)',
+  '11:00 AM (Preferred)',
+  '01:30 PM (Preferred)',
+  '03:30 PM (Preferred)',
+  '05:30 PM (Preferred)',
+];
+
 const VARIANTS: Record<string, string[]> = {
   'pulse-s': ['Pulse S // Hyper Dual-Pack', 'Pulse S // Track Carbon Spec'],
   'apex-gt': ['Apex GT // Tri-Modular Touring', 'Apex GT // Aero Shield Edition'],
   'veloce-urban': ['Veloce Urban // Single-Cell City', 'Veloce Urban // Dual-Range'],
 };
 
-export default function TestRideBookPage() {
+function getTomorrowIso(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().split('T')[0];
+}
+
+function TestRideBookContent() {
+  const searchParams = useSearchParams();
+  const initialModel = searchParams.get('model') || 'pulse-s';
+  const initialStudio = searchParams.get('studio') || '';
+
+  const [vehicles, setVehicles] = useState<VehicleSummaryDto[]>([]);
+  const [dealers, setDealers] = useState<DealerView[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+
   const [step, setStep] = useState(1);
-  const [modelId, setModelId] = useState('pulse-s');
-  const [variant, setVariant] = useState(VARIANTS['pulse-s'][0]);
+  const [vehicleSlug, setVehicleSlug] = useState(initialModel);
+  const [variantName, setVariantName] = useState(VARIANTS[initialModel]?.[0] || VARIANTS['pulse-s'][0]);
   const [experienceMode, setExperienceMode] = useState<'studio' | 'doorstep'>('studio');
+  const [dealerSlug, setDealerSlug] = useState(initialStudio || 'indiranagar');
   const [city, setCity] = useState('Bengaluru');
-  const [locationName, setLocationName] = useState(EXPERIENCE_STUDIOS[0].name);
-  const [date, setDate] = useState('2026-12-05');
-  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[1]);
+  const [doorstepAddress, setDoorstepAddress] = useState('');
+  const [slotDate, setSlotDate] = useState(getTomorrowIso);
+  const [slotTime, setSlotTime] = useState(PREFERRED_TIME_WINDOWS[1]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [licenseNumber, setLicenseNumber] = useState('');
   const [consent, setConsent] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [confirmedPass, setConfirmedPass] = useState<{
-    passCode: string;
-    notice: string;
-  } | null>(null);
+  const [confirmed, setConfirmed] = useState<TestRideView | null>(null);
 
-  const selectedVehicle = VEHICLES.find((v) => v.id === modelId) || VEHICLES[0];
+  useEffect(() => {
+    Promise.all([
+      fetchVehicles().catch(() => []),
+      fetchDealers().catch(() => []),
+    ]).then(([vList, dList]) => {
+      setVehicles(vList);
+      setDealers(dList);
+      if (dList.length > 0) {
+        const matched = dList.find((d) => d.slug === initialStudio) || dList[0];
+        setDealerSlug(matched.slug);
+        setCity(matched.city);
+      }
+      setLoadingCatalog(false);
+    });
+  }, [initialStudio]);
 
-  const handleModelChange = (id: string) => {
-    setModelId(id);
-    setVariant(VARIANTS[id]?.[0] || 'Standard');
-  };
+  const activeDealer = dealers.find((d) => d.slug === dealerSlug) || dealers[0];
+  const staticVehicle = VEHICLES.find((v) => v.id === vehicleSlug) || VEHICLES[0];
+  const activeVehicle = vehicles.find((v) => v.slug === vehicleSlug);
+
+  function handleVehicleSelect(slug: string) {
+    setVehicleSlug(slug);
+    setVariantName(VARIANTS[slug]?.[0] || 'Standard');
+  }
+
+  function handleDealerSelect(slug: string) {
+    setDealerSlug(slug);
+    const d = dealers.find((item) => item.slug === slug);
+    if (d) setCity(d.city);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting || confirmedPass) return; // prevent duplicate submissions
-
+    if (submitting || confirmed) return;
     setError('');
-    const payload = {
-      modelId,
-      variant,
-      experienceMode,
-      city,
-      locationName,
-      date,
-      timeSlot,
-      fullName,
-      phone,
-      email,
-      licenseNumber,
-      consent,
-    };
 
-    const clientCheck = testRideSchema.safeParse(payload);
-    if (!clientCheck.success) {
-      setError(clientCheck.error.issues[0]?.message || 'Please check all required fields.');
+    const locationName =
+      experienceMode === 'studio'
+        ? activeDealer?.name || 'HEROINE Space Indiranagar (Demo Location)'
+        : doorstepAddress.trim();
+
+    if (experienceMode === 'doorstep' && locationName.length < 4) {
+      setError('Enter your doorstep address (at least 4 characters).');
+      return;
+    }
+    if (!slotDate) {
+      setError('Select a preferred appointment date.');
+      return;
+    }
+    if (fullName.trim().length < 2) {
+      setError('Enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!phoneRegex.test(phone.trim())) {
+      setError('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!consent) {
+      setError('Please confirm consent to schedule your test ride.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/test-rides', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const booking = await createTestRide({
+        vehicleSlug,
+        variantName,
+        experienceMode,
+        city,
+        locationName,
+        dealerSlug: experienceMode === 'studio' ? dealerSlug : undefined,
+        slotDate,
+        slotTime,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.error || 'Booking submission failed.');
-        setSubmitting(false);
-        return;
-      }
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('heroine_latest_test_ride', JSON.stringify(data.booking));
-      }
-      setConfirmedPass({ passCode: data.passCode, notice: data.notice });
-    } catch {
-      setError('Network error while submitting prototype booking.');
+      setConfirmed(booking);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to schedule test ride.');
     } finally {
       setSubmitting(false);
     }
   }
 
+  const displayImage = staticVehicle.image;
+
   return (
     <div className="flex flex-col w-full bg-deep-black py-space-2xl">
-      <Container>
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-space-xl">
-          <div>
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest mb-2">
-              Prototype Booking Flow // 4-Step Wizard
-            </span>
-            <h1 className="font-headline-lg text-headline-lg-mobile md:text-display-hero text-pure-white uppercase">
-              RESERVE PILOT TELEMETRY
-            </h1>
-          </div>
-          <Link
-            href="/test-ride/pass"
-            className="px-4 py-2 rounded-full border border-surface-border text-sm font-label-data uppercase text-on-surface hover:border-primary"
-          >
-            View Digital Pass →
-          </Link>
+      <Container className="max-w-5xl">
+        <div className="mb-space-xl">
+          <span className="font-badge-pill text-badge-pill text-secondary uppercase tracking-widest">
+            Test Ride Booking // Preference-Based Scheduling
+          </span>
+          <h1 className="font-display-hero text-[2rem] md:text-display-hero text-pure-white uppercase mt-1">
+            Schedule Your Test Ride
+          </h1>
+          <p className="text-sm text-telemetry-muted mt-2 max-w-2xl">
+            Submit your preferred date and time window. Live slot capacity is not automated; our studio team confirms exact bay readiness via your boarding pass.
+          </p>
         </div>
 
-        {/* Step Indicator */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-space-xl">
-          {[
-            { n: 1, label: '01 // Model & Trim' },
-            { n: 2, label: '02 // Studio or Doorstep' },
-            { n: 3, label: '03 // Date & Slot' },
-            { n: 4, label: '04 // Rider Verification' },
-          ].map((item) => (
-            <button
-              key={item.n}
-              type="button"
-              onClick={() => !confirmedPass && setStep(item.n)}
-              className={`p-3 rounded-xl border text-left font-label-data text-label-data uppercase transition-all cursor-pointer ${
-                step === item.n
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : step > item.n
-                    ? 'border-primary/40 bg-surface-dark text-pure-white'
-                    : 'border-surface-border bg-surface-dark text-telemetry-muted'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
-          {/* Wizard Form */}
-          <div className="lg:col-span-8 p-space-lg lg:p-space-xl rounded-2xl bg-surface-dark border border-surface-border">
-            {confirmedPass ? (
-              <div className="space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 border border-primary text-primary font-badge-pill text-badge-pill uppercase">
-                  <Icon name="verified" className="text-[16px]" /> Prototype Pass Issued
-                </div>
-                <h2 className="font-headline-md text-pure-white uppercase">
-                  Booking Confirmed (Prototype): {confirmedPass.passCode}
+        {confirmed ? (
+          <div role="status" className="p-space-xl rounded-2xl bg-surface-dark border border-primary space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-surface-border">
+              <div>
+                <span className="font-badge-pill text-xs text-primary uppercase">
+                  Boarding Pass Generated
+                </span>
+                <h2 className="font-headline-lg text-pure-white uppercase mt-1">
+                  {confirmed.passCode}
                 </h2>
-                <p className="text-sm text-on-surface-variant bg-surface-container-lowest p-4 rounded-xl border border-surface-border">
-                  {confirmedPass.notice}
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-                  <div>
-                    <span className="text-telemetry-muted block text-xs uppercase">Chassis</span>
-                    <span className="text-pure-white font-semibold">{selectedVehicle.name}</span>
-                  </div>
-                  <div>
-                    <span className="text-telemetry-muted block text-xs uppercase">Location</span>
-                    <span className="text-pure-white font-semibold">{locationName}</span>
-                  </div>
-                  <div>
-                    <span className="text-telemetry-muted block text-xs uppercase">Slot</span>
-                    <span className="text-primary font-semibold">{date} · {timeSlot}</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <Link
-                    href="/test-ride/pass"
-                    className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest"
+              </div>
+              <span className="px-4 py-1.5 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-xs uppercase">
+                Status: {confirmed.status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+              <div>
+                <span className="text-xs text-telemetry-muted uppercase block">Vehicle</span>
+                <span className="text-pure-white font-semibold">{confirmed.vehicleName}</span>
+                <span className="block text-xs text-on-surface-variant">{confirmed.variantName}</span>
+              </div>
+              <div>
+                <span className="text-xs text-telemetry-muted uppercase block">Studio / Location</span>
+                <span className="text-pure-white font-semibold">{confirmed.locationName}</span>
+                <span className="block text-xs text-on-surface-variant">{confirmed.city} ({confirmed.experienceMode})</span>
+              </div>
+              <div>
+                <span className="text-xs text-telemetry-muted uppercase block">Preferred Schedule</span>
+                <span className="text-pure-white font-semibold">{confirmed.slotDate}</span>
+                <span className="block text-xs text-on-surface-variant">{confirmed.slotTime}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link
+                href={`/test-ride/pass?code=${encodeURIComponent(confirmed.passCode)}`}
+                className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase"
+              >
+                View Boarding Pass
+              </Link>
+              <Link
+                href="/account/bookings"
+                className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary"
+              >
+                My Account Bookings
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
+            <form onSubmit={handleSubmit} noValidate className="lg:col-span-8 p-space-xl rounded-2xl bg-surface-dark border border-surface-border space-y-6">
+              {/* Step Indicator */}
+              <div className="flex flex-wrap gap-2 pb-4 border-b border-surface-border">
+                {[1, 2, 3, 4].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setStep(num)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-badge-pill uppercase cursor-pointer ${
+                      step === num
+                        ? 'bg-primary text-deep-black'
+                        : 'bg-surface-container-lowest border border-surface-border text-telemetry-muted'
+                    }`}
                   >
-                    Open Digital Pass &amp; QR
-                  </Link>
+                    Step {num}
+                  </button>
+                ))}
+              </div>
+
+              {error && (
+                <div role="alert" className="p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
+                  {error}
+                </div>
+              )}
+
+              {step === 1 && (
+                <div className="space-y-4">
+                  <h2 className="font-headline-md text-pure-white uppercase">1. Select Vehicle &amp; Trim</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {(vehicles.length > 0 ? vehicles : VEHICLES.map((v) => ({ slug: v.id, name: v.name, tagline: v.description }))).map((v) => (
+                      <button
+                        key={v.slug}
+                        type="button"
+                        onClick={() => handleVehicleSelect(v.slug)}
+                        className={`p-4 rounded-xl border text-left cursor-pointer ${
+                          vehicleSlug === v.slug
+                            ? 'border-primary bg-primary/10'
+                            : 'border-surface-border bg-surface-container-lowest hover:border-outline'
+                        }`}
+                      >
+                        <span className="font-headline-sm text-pure-white block">{v.name}</span>
+                        <span className="text-xs text-telemetry-muted mt-1 block">{v.tagline}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div>
+                    <label htmlFor="tr-variant" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                      Trim / Variant
+                    </label>
+                    <select
+                      id="tr-variant"
+                      value={variantName}
+                      onChange={(e) => setVariantName(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                    >
+                      {(VARIANTS[vehicleSlug] || ['Standard']).map((vr) => (
+                        <option key={vr} value={vr}>
+                          {vr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setConfirmedPass(null);
-                      setStep(1);
-                    }}
-                    className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    onClick={() => setStep(2)}
+                    className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
                   >
-                    Book Another Ride
+                    Continue to Studio
                   </button>
                 </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                {step === 1 && (
-                  <div className="space-y-5">
-                    <h2 className="font-headline-md text-pure-white uppercase">
-                      1. Select Chassis &amp; Trim
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {VEHICLES.map((v) => (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() => handleModelChange(v.id)}
-                          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-                            modelId === v.id
-                              ? 'border-primary bg-primary/10'
-                              : 'border-surface-border bg-surface-container-lowest hover:border-outline'
-                          }`}
-                        >
-                          <div className="font-headline-sm text-pure-white uppercase">{v.name}</div>
-                          <div className="text-xs text-primary mt-1">{v.specs.range} · {v.specs.acceleration}</div>
-                        </button>
-                      ))}
-                    </div>
+              )}
 
-                    <div>
-                      <span className="font-label-data text-label-data uppercase text-telemetry-muted block mb-2">
-                        Chassis Configuration
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {(VARIANTS[modelId] || []).map((vOpt) => (
-                          <button
-                            key={vOpt}
-                            type="button"
-                            onClick={() => setVariant(vOpt)}
-                            className={`p-3 rounded-xl border text-left text-sm cursor-pointer ${
-                              variant === vOpt
-                                ? 'border-secondary bg-secondary-container/20 text-pure-white'
-                                : 'border-surface-border bg-surface-container-lowest text-telemetry-muted'
-                            }`}
-                          >
-                            {vOpt}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end">
+              {step === 2 && (
+                <div className="space-y-4">
+                  <h2 className="font-headline-md text-pure-white uppercase">2. Select Studio or Doorstep</h2>
+                  <div className="flex gap-3">
+                    {(['studio', 'doorstep'] as const).map((mode) => (
                       <button
+                        key={mode}
                         type="button"
-                        onClick={() => setStep(2)}
-                        className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
+                        onClick={() => setExperienceMode(mode)}
+                        className={`flex-1 py-3 px-4 rounded-xl border font-badge-pill text-xs uppercase cursor-pointer ${
+                          experienceMode === mode
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-surface-border bg-surface-container-lowest text-telemetry-muted'
+                        }`}
                       >
-                        Continue to Location →
+                        {mode === 'studio' ? 'Experience Studio' : 'Doorstep Concierge'}
                       </button>
-                    </div>
+                    ))}
                   </div>
-                )}
 
-                {step === 2 && (
-                  <div className="space-y-5">
-                    <h2 className="font-headline-md text-pure-white uppercase">
-                      2. Choose Studio or Doorstep Drop-Off
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        {
-                          id: 'studio',
-                          title: 'Experience Studio Trial',
-                          desc: 'Full 45-min track/urban loop + HyperDrive™ swap demo.',
-                        },
-                        {
-                          id: 'doorstep',
-                          title: 'Doorstep Concierge Drop-Off',
-                          desc: 'Engineering specialist brings the chassis to your home/office.',
-                        },
-                      ].map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            const mode = m.id as 'studio' | 'doorstep';
-                            setExperienceMode(mode);
-                            if (mode === 'studio') setLocationName(EXPERIENCE_STUDIOS[0].name);
-                            else setLocationName('');
-                          }}
-                          className={`p-4 rounded-xl border text-left cursor-pointer ${
-                            experienceMode === m.id
-                              ? 'border-primary bg-primary/10'
-                              : 'border-surface-border bg-surface-container-lowest'
-                          }`}
-                        >
-                          <div className="font-headline-sm text-pure-white">{m.title}</div>
-                          <div className="text-xs text-telemetry-muted mt-1">{m.desc}</div>
-                        </button>
-                      ))}
+                  {experienceMode === 'studio' ? (
+                    <div>
+                      <label htmlFor="tr-dealer" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Authorized Studio {loadingCatalog ? '(Loading...)' : ''}
+                      </label>
+                      <select
+                        id="tr-dealer"
+                        value={dealerSlug}
+                        onChange={(e) => handleDealerSelect(e.target.value)}
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                      >
+                        {dealers.map((d) => (
+                          <option key={d.slug} value={d.slug}>
+                            {d.name} — {d.city}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-
+                  ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label htmlFor="ride-city" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-2">
+                        <label htmlFor="tr-city" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
                           City
                         </label>
-                        <select
-                          id="ride-city"
+                        <input
+                          id="tr-city"
+                          type="text"
                           value={city}
                           onChange={(e) => setCity(e.target.value)}
-                          className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                        >
-                          {['Bengaluru', 'Mumbai', 'Delhi NCR', 'Hyderabad', 'Pune'].map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
+                          className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                        />
                       </div>
-
                       <div>
-                        <label htmlFor="ride-loc" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-2">
-                          {experienceMode === 'studio' ? 'Select Demo Studio' : 'Doorstep Street Address & PIN'}
+                        <label htmlFor="tr-address" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                          Doorstep Address
                         </label>
-                        {experienceMode === 'studio' ? (
-                          <select
-                            id="ride-loc"
-                            value={locationName}
-                            onChange={(e) => setLocationName(e.target.value)}
-                            className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                          >
-                            {EXPERIENCE_STUDIOS.map((s) => (
-                              <option key={s.id} value={s.name}>
-                                {s.name} ({s.city})
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            id="ride-loc"
-                            type="text"
-                            value={locationName}
-                            onChange={(e) => setLocationName(e.target.value)}
-                            placeholder="e.g. 12th Main Indiranagar, 560038"
-                            className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                          />
-                        )}
+                        <input
+                          id="tr-address"
+                          type="text"
+                          value={doorstepAddress}
+                          onChange={(e) => setDoorstepAddress(e.target.value)}
+                          placeholder="Street, Landmark, PIN"
+                          className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                        />
                       </div>
                     </div>
+                  )}
 
-                    <div className="flex justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setStep(1)}
-                        className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
-                      >
-                        ← Back
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStep(3)}
-                        className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
-                      >
-                        Select Date &amp; Time →
-                      </button>
-                    </div>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    >
+                      Continue to Schedule
+                    </button>
                   </div>
-                )}
+                </div>
+              )}
 
-                {step === 3 && (
-                  <div className="space-y-5">
-                    <h2 className="font-headline-md text-pure-white uppercase">
-                      3. Pick Preferred Date &amp; Telemetry Slot
-                    </h2>
+              {step === 3 && (
+                <div className="space-y-4">
+                  <h2 className="font-headline-md text-pure-white uppercase">3. Preferred Date &amp; Time Window</h2>
+                  <p className="text-xs text-telemetry-muted">
+                    Select your preferred date and time window. Exact slot availability is confirmed by the studio team.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label htmlFor="ride-date" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-2">
-                        Preferred Date
+                      <label htmlFor="tr-date" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Preferred Date *
                       </label>
                       <input
-                        id="ride-date"
+                        id="tr-date"
                         type="date"
-                        value={date}
-                        min="2026-11-30"
-                        onChange={(e) => setDate(e.target.value)}
-                        className="bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
+                        min={getTomorrowIso()}
+                        value={slotDate}
+                        onChange={(e) => setSlotDate(e.target.value)}
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                       />
                     </div>
-
                     <div>
-                      <span className="font-label-data text-label-data uppercase text-telemetry-muted block mb-2">
-                        Available Windows (45-min Trial)
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {TIME_SLOTS.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => setTimeSlot(slot)}
-                            className={`px-4 py-2 rounded-full border font-label-data text-label-data cursor-pointer ${
-                              timeSlot === slot
-                                ? 'border-primary bg-primary text-deep-black'
-                                : 'border-surface-border bg-surface-container-lowest text-pure-white'
-                            }`}
-                          >
+                      <label htmlFor="tr-time" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Preferred Time Window *
+                      </label>
+                      <select
+                        id="tr-time"
+                        value={slotTime}
+                        onChange={(e) => setSlotTime(e.target.value)}
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                      >
+                        {PREFERRED_TIME_WINDOWS.map((slot) => (
+                          <option key={slot} value={slot}>
                             {slot}
-                          </button>
+                          </option>
                         ))}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setStep(2)}
-                        className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
-                      >
-                        ← Back
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStep(4)}
-                        className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
-                      >
-                        Rider Verification →
-                      </button>
+                      </select>
                     </div>
                   </div>
-                )}
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(4)}
+                      className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    >
+                      Continue to Rider Details
+                    </button>
+                  </div>
+                </div>
+              )}
 
-                {step === 4 && (
-                  <div className="space-y-5">
-                    <h2 className="font-headline-md text-pure-white uppercase">
-                      4. Rider Identity &amp; Safety Consent
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="rider-name" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-1.5">
-                          Full Name
-                        </label>
-                        <input
-                          id="rider-name"
-                          type="text"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="Aarav Mehta"
-                          className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="rider-phone" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-1.5">
-                          Mobile Number (10 digits)
-                        </label>
-                        <input
-                          id="rider-phone"
-                          type="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="9876543210"
-                          className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="rider-email" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-1.5">
-                          Email Address
-                        </label>
-                        <input
-                          id="rider-email"
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="rider@example.com"
-                          className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="rider-dl" className="font-label-data text-label-data uppercase text-telemetry-muted block mb-1.5">
-                          Driving Licence ID
-                        </label>
-                        <input
-                          id="rider-dl"
-                          type="text"
-                          value={licenseNumber}
-                          onChange={(e) => setLicenseNumber(e.target.value)}
-                          placeholder="KA01-20220019482"
-                          className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
-                        />
-                      </div>
-                    </div>
-
-                    <label className="flex items-start gap-3 cursor-pointer p-3 rounded-xl bg-surface-container-lowest border border-surface-border">
+              {step === 4 && (
+                <div className="space-y-4">
+                  <h2 className="font-headline-md text-pure-white uppercase">4. Rider Information &amp; Review</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="tr-name" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Full Name *
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={consent}
-                        onChange={(e) => setConsent(e.target.checked)}
-                        className="mt-1 accent-primary w-4 h-4"
+                        id="tr-name"
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Aarav Mehta"
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                       />
-                      <span className="text-xs text-on-surface-variant leading-relaxed">
-                        I confirm I hold a valid two-wheeler driving licence, will wear provided
-                        safety gear, and acknowledge this is a prototype scheduling submission
-                        awaiting live dealership calendar integration.
-                      </span>
-                    </label>
-
-                    {error && (
-                      <div role="alert" className="p-3 rounded-xl bg-error-container/40 border border-error text-error text-sm">
-                        {error}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setStep(3)}
-                        className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
-                      >
-                        ← Back
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink cursor-pointer disabled:opacity-50"
-                      >
-                        {submitting ? 'Generating Pass...' : 'Confirm Prototype Test Ride'}
-                      </button>
+                    </div>
+                    <div>
+                      <label htmlFor="tr-phone" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Mobile Number *
+                      </label>
+                      <input
+                        id="tr-phone"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="9876543210"
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label htmlFor="tr-email" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
+                        Email Address *
+                      </label>
+                      <input
+                        id="tr-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="rider@example.com"
+                        className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
+                      />
                     </div>
                   </div>
-                )}
-              </form>
-            )}
-          </div>
 
-          {/* Live Summary Card */}
-          <aside className="lg:col-span-4 p-space-lg rounded-2xl bg-surface-dark border border-surface-border space-y-4">
-            <div className="h-44 rounded-xl overflow-hidden bg-surface-container-lowest">
-              <StitchImage
-                src={selectedVehicle.image}
-                alt={selectedVehicle.alt}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div>
-              <span className="font-badge-pill text-[10px] text-primary uppercase">
-                Selected Trial Unit
-              </span>
-              <h2 className="font-headline-md text-pure-white uppercase">{selectedVehicle.name}</h2>
-              <p className="text-xs text-telemetry-muted mt-1">{variant}</p>
-            </div>
-            <div className="space-y-2 pt-3 border-t border-surface-border text-xs">
-              <div className="flex justify-between">
-                <span className="text-telemetry-muted uppercase">Mode</span>
-                <span className="text-pure-white uppercase">{experienceMode}</span>
+                  <label className="flex items-start gap-3 text-xs text-on-surface-variant cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      onChange={(e) => setConsent(e.target.checked)}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span>
+                      I confirm I hold a valid two-wheeler licence and consent to HEROINE-EV scheduling this test ride request.
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="px-5 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-8 py-3 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase hover:bg-brand-pink disabled:opacity-50 cursor-pointer"
+                    >
+                      {submitting ? 'Scheduling...' : 'Confirm Test Ride'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+
+            {/* Summary Sidebar */}
+            <aside className="lg:col-span-4 space-y-4">
+              <div className="rounded-2xl overflow-hidden border border-surface-border bg-surface-dark">
+                <div className="h-44 bg-pure-white p-3 flex items-center justify-center">
+                  <StitchImage src={displayImage} alt={staticVehicle.alt} className="max-h-36 w-auto object-contain" />
+                </div>
+                <div className="p-space-lg space-y-2 text-xs">
+                  <span className="font-badge-pill text-[10px] text-primary uppercase">Booking Summary</span>
+                  <h3 className="font-headline-sm text-pure-white">
+                    {activeVehicle?.name || staticVehicle.name}
+                  </h3>
+                  <p className="text-telemetry-muted">{variantName}</p>
+                  <div className="pt-2 border-t border-surface-border space-y-1 text-on-surface-variant">
+                    <p>Mode: {experienceMode}</p>
+                    <p>Location: {experienceMode === 'studio' ? activeDealer?.name || city : doorstepAddress || city}</p>
+                    <p>Preferred: {slotDate} · {slotTime}</p>
+                  </div>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-telemetry-muted uppercase">Location</span>
-                <span className="text-pure-white text-right max-w-[190px] truncate">{locationName || 'Pending'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-telemetry-muted uppercase">Slot</span>
-                <span className="text-primary">{date} · {timeSlot}</span>
-              </div>
-            </div>
-          </aside>
-        </div>
+            </aside>
+          </div>
+        )}
       </Container>
     </div>
+  );
+}
+
+export default function TestRideBookPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[60vh] bg-deep-black" />}>
+      <TestRideBookContent />
+    </Suspense>
   );
 }
