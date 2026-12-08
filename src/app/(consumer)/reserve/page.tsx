@@ -9,6 +9,7 @@ import {
   parseConfigFromSearchParams,
   serializeConfigToSearchParams,
 } from '@/lib/configurator/engine';
+import { calculateAuthoritativePricing } from '@/lib/commerce/pricing-authority';
 import { formatInr } from '@/lib/formatters';
 import {
   createReservation,
@@ -53,6 +54,9 @@ function ReserveContent() {
     variantId: `${selectedModel.id}-standard`,
     finishId: activeColor.id,
     accessoryIds,
+  });
+  const pricing = calculateAuthoritativePricing(configSummary.selections, {
+    gatewayConfigured: false,
   });
   const configureHref = `/vehicles/configure?${serializeConfigToSearchParams(configSummary.selections).toString()}`;
   const cities = dealers.length > 0 ? Array.from(new Set(dealers.map((d) => d.city))) : ['Bengaluru', 'Mumbai', 'Delhi'];
@@ -208,6 +212,13 @@ function ReserveContent() {
                     Final studio quotation required for selected accessories.
                   </p>
                 )}
+                <div className="p-2.5 rounded-lg bg-deep-black border border-surface-border text-[11px] text-telemetry-muted space-y-1">
+                  <div className="flex justify-between">
+                    <span className="uppercase font-mono">Payment Mode</span>
+                    <span className="font-mono text-primary">NON-PAYMENT HOLD (HELD)</span>
+                  </div>
+                  <p>{pricing.blockedReasons[pricing.blockedReasons.length - 1]}</p>
+                </div>
                 <Link
                   href={configureHref}
                   className="inline-block font-badge-pill text-[11px] uppercase text-primary hover:underline pt-1"
