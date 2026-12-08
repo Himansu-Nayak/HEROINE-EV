@@ -12,7 +12,8 @@
 | Simulated Resend Canary | **BLOCKED** | `.env.local` missing (`RESEND_API_KEY=False`) |
 | Real Controlled Email Delivery | **BLOCKED** | `.env.local` missing + owner test inbox pending |
 | Live Resend HTTPS Webhook Round-Trip | **BLOCKED** | `RESEND_WEBHOOK_SECRET` & public HTTPS endpoint pending |
-| Exposed Key Revocation & Domain Confirmation | **OWNER ACTION REQUIRED** | Revoke 7 exposed keys & confirm `heroineev.com` in Resend |
+| Exposed Key Revocation | **OWNER CONFIRMED** | Owner confirmed all 7 previously exposed Resend API keys have been revoked |
+| Resend Domain & Dev Credentials | **OWNER ACTION REQUIRED** | Configure `.env.local` with fresh dev credentials & confirm `heroineev.com` in Resend |
 
 ## Production Readiness Verdict
-**NOT YET PRODUCTION-READY FOR LIVE EMAIL** — Software, PostgreSQL `V10` persistence, and security gates are verified; live Resend delivery and live webhook round-trip remain blocked on owner `.env.local` / server credential setup.
+**NOT YET PRODUCTION-READY FOR LIVE EMAIL** — Software, PostgreSQL `V10` persistence, and security gates are **VERIFIED** (including Phase 18.1 regression re-run); live Resend delivery and live webhook round-trip remain **BLOCKED** on `.env.local` / server credential setup.
