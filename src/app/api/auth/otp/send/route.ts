@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
       ok: true,
       message: result.message,
       emailConfigured: Boolean(result.emailConfigured),
-      persistenceBoundary: 'in-memory-process (use Spring Boot DB for multi-instance prod)',
+      persistenceMode: result.persistenceMode,
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

@@ -18,6 +18,7 @@ execFileSync(
     'src/lib/email/email-errors.ts',
     'src/lib/email/email-config.ts',
     'src/lib/email/email-validators/index.ts',
+    'src/lib/email/pg-pool.ts',
     'src/lib/email/email-store.ts',
     'src/lib/email/resend-client.ts',
     'src/lib/email/email-templates/layout.ts',
@@ -41,6 +42,7 @@ execFileSync(
 
 const require = createRequire(import.meta.url);
 const emailConfig = require(path.join(outDir, 'email-config.js'));
+const pgPool = require(path.join(outDir, 'pg-pool.js'));
 const emailStore = require(path.join(outDir, 'email-store.js'));
 const resendClient = require(path.join(outDir, 'resend-client.js'));
 const templates = require(path.join(outDir, 'email-templates', 'index.js'));
@@ -194,26 +196,26 @@ test('12-17. Secure OTP generation, expiry, max attempts, single-use, cooldown &
   const cooldown = await otpService.issueEmailOtp({ email: 'otp@example.com', clientIp: '10.0.0.1', nowMs: t0 + 5000 });
   assert.equal(cooldown.rateLimited, true);
 
-  const badVerify = otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: '000000', nowMs: t0 + 6000 });
+  const badVerify = await otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: '000000', nowMs: t0 + 6000 });
   assert.equal(badVerify.ok, false);
 
-  const goodVerify = otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: capturedOtp, nowMs: t0 + 7000 });
+  const goodVerify = await otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: capturedOtp, nowMs: t0 + 7000 });
   assert.equal(goodVerify.ok, true);
 
-  const replayVerify = otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: capturedOtp, nowMs: t0 + 8000 });
+  const replayVerify = await otpService.verifyEmailOtp({ email: 'otp@example.com', otpCode: capturedOtp, nowMs: t0 + 8000 });
   assert.equal(replayVerify.ok, false);
 
   // Expiry test
   await otpService.issueEmailOtp({ email: 'exp@example.com', clientIp: '10.0.0.2', nowMs: t0 });
-  const expRes = otpService.verifyEmailOtp({ email: 'exp@example.com', otpCode: capturedOtp, nowMs: t0 + 11 * 60 * 1000 });
+  const expRes = await otpService.verifyEmailOtp({ email: 'exp@example.com', otpCode: capturedOtp, nowMs: t0 + 11 * 60 * 1000 });
   assert.equal(expRes.ok, false);
 
   // Max attempts test
   await otpService.issueEmailOtp({ email: 'max@example.com', clientIp: '10.0.0.3', nowMs: t0 });
   for (let i = 0; i < 4; i++) {
-    otpService.verifyEmailOtp({ email: 'max@example.com', otpCode: '000000', nowMs: t0 + 1000 });
+    await otpService.verifyEmailOtp({ email: 'max@example.com', otpCode: '000000', nowMs: t0 + 1000 });
   }
-  const fifth = otpService.verifyEmailOtp({ email: 'max@example.com', otpCode: '000000', nowMs: t0 + 1000 });
+  const fifth = await otpService.verifyEmailOtp({ email: 'max@example.com', otpCode: '000000', nowMs: t0 + 1000 });
   assert.equal(fifth.reason, 'MAX_ATTEMPTS');
 
   resendClient.setMockResendTransport(null);
@@ -263,10 +265,85 @@ test('18-21. Dealer/Admin recipient authorization, Svix webhook signature & tran
       false
     );
   }
-  const wh1 = emailStore.applyWebhookEvent({ svixId, providerMessageId: 'msg_retry_ok', status: 'DELIVERED' });
-  const wh2 = emailStore.applyWebhookEvent({ svixId, providerMessageId: 'msg_retry_ok', status: 'DELIVERED' });
+  const wh1 = await emailStore.applyWebhookEvent({ svixId, providerMessageId: 'msg_retry_ok', status: 'DELIVERED' });
+  const wh2 = await emailStore.applyWebhookEvent({ svixId, providerMessageId: 'msg_retry_ok', status: 'DELIVERED' });
   assert.equal(wh1.matched, true);
   assert.equal(wh2.duplicate, true);
+});
+
+test('23. PostgreSQL transaction lock prevents concurrent double-consumption of OTP', async () => {
+  setupMockEnv();
+  let capturedOtp = '';
+  resendClient.setMockResendTransport({
+    async send(args) {
+      const m = /\b(\d{6})\b/.exec(args.text);
+      if (m) capturedOtp = m[1];
+      return { id: 'msg_pg_otp', error: null };
+    },
+  });
+
+  const pgChallenges = new Map();
+  const pgBuckets = new Map();
+  let lockChain = Promise.resolve();
+
+  pgPool.setMockPgExecutor({
+    isConfigured: () => true,
+    async query(text, values = []) {
+      if (text.includes('SELECT * FROM email_idempotency_records')) return { rows: [], rowCount: 0 };
+      if (text.includes('INSERT INTO email_idempotency_records')) return { rows: [{ id: values[0], request_id: values[1], template_id: values[2], recipient_masked: values[3], status: values[4], created_at: values[8], updated_at: values[9] }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    withTransaction(fn) {
+      const run = lockChain.then(() =>
+        fn({
+          async query(text, values = []) {
+            if (text.includes('FROM rate_limit_buckets')) {
+              const row = pgBuckets.get(values[0]);
+              return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+            }
+            if (text.includes('INSERT INTO rate_limit_buckets')) {
+              pgBuckets.set(values[0], { window_start: values[1], request_count: 1 });
+              return { rows: [], rowCount: 1 };
+            }
+            if (text.includes('FROM email_otp_challenges')) {
+              const row = pgChallenges.get(values[0]);
+              return { rows: row ? [{ ...row }] : [], rowCount: row ? 1 : 0 };
+            }
+            if (text.includes('INSERT INTO email_otp_challenges')) {
+              pgChallenges.set(values[1], {
+                id: values[0], email_hash: values[1], otp_hash: values[2], salt_hex: values[3],
+                attempts: 0, max_attempts: values[4], last_sent_at: values[5], expires_at: values[6], consumed_at: null,
+              });
+              return { rows: [], rowCount: 1 };
+            }
+            if (text.includes('UPDATE email_otp_challenges SET attempts = attempts + 1, consumed_at')) {
+              for (const r of pgChallenges.values()) {
+                if (r.id === values[1]) { r.consumed_at = values[0]; r.attempts += 1; }
+              }
+              return { rows: [], rowCount: 1 };
+            }
+            return { rows: [], rowCount: 0 };
+          },
+        })
+      );
+      lockChain = run.catch(() => {});
+      return run;
+    },
+  });
+
+  const t0 = 1_700_000_000_000;
+  const issued = await otpService.issueEmailOtp({ email: 'race@example.com', clientIp: '10.0.0.9', nowMs: t0 });
+  assert.equal(issued.persistenceMode, 'postgresql');
+  assert.match(capturedOtp, /^\d{6}$/);
+
+  const [r1, r2] = await Promise.all([
+    otpService.verifyEmailOtp({ email: 'race@example.com', otpCode: capturedOtp, nowMs: t0 + 1000 }),
+    otpService.verifyEmailOtp({ email: 'race@example.com', otpCode: capturedOtp, nowMs: t0 + 1000 }),
+  ]);
+  assert.equal([r1.ok, r2.ok].filter(Boolean).length, 1);
+
+  pgPool.setMockPgExecutor(null);
+  resendClient.setMockResendTransport(null);
 });
 
 test('22. Secret-leak detection across src/ and docs/', () => {

@@ -102,8 +102,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, ignored: true });
     }
 
-    const outcome = applyWebhookEvent({
+    const outcome = await applyWebhookEvent({
       svixId,
+      eventType: payload.type,
       providerMessageId,
       status: mapped,
     });

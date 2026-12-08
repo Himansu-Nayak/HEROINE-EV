@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   }
 
   const cfg = getEmailConfig();
-  const snapshot = getEmailObservabilitySnapshot();
+  const snapshot = await getEmailObservabilitySnapshot();
 
   return NextResponse.json({
     ok: true,

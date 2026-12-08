@@ -27,7 +27,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<Ema
   }
 
   if (input.idempotencyKey) {
-    const existing = findByIdempotencyKey(input.idempotencyKey);
+    const existing = await findByIdempotencyKey(input.idempotencyKey);
     if (existing) {
       return {
         ok: existing.status !== 'FAILED' && existing.status !== 'BOUNCED',
@@ -43,7 +43,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<Ema
 
   const config = getEmailConfig();
   if (!config.configured) {
-    recordEmailEvent({
+    await recordEmailEvent({
       requestId,
       templateId: input.templateId,
       to: input.to,
@@ -89,7 +89,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<Ema
       );
 
       if (!resp.error && resp.id) {
-        recordEmailEvent({
+        await recordEmailEvent({
           requestId,
           templateId: input.templateId,
           to: parsed.data.to,
@@ -124,7 +124,7 @@ export async function sendTransactionalEmail(input: SendEmailInput): Promise<Ema
     await new Promise((r) => setTimeout(r, 50 * attempt));
   }
 
-  recordEmailEvent({
+  await recordEmailEvent({
     requestId,
     templateId: input.templateId,
     to: parsed.data.to,

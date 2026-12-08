@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const res = verifyEmailOtp({
+    const res = await verifyEmailOtp({
       email: parsed.data.email,
       otpCode: parsed.data.otpCode,
     });
