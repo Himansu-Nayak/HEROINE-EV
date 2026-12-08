@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { reservationSchema } from '@/lib/validation';
+import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,9 +14,29 @@ export async function POST(request: NextRequest) {
     }
 
     const reservationId = `RES-${Math.floor(100000 + Math.random() * 899999)}`;
+
+    const customerDelivery = await sendTransactionalEmail({
+      templateId: 'reservation-confirmation',
+      to: parsed.data.email,
+      idempotencyKey: `reservation:${reservationId}`,
+      data: {
+        reservationCode: reservationId,
+        fullName: parsed.data.fullName,
+        modelId: parsed.data.modelId,
+        colorway: parsed.data.colorwayId,
+        city: parsed.data.city,
+      },
+    });
+
+    await sendAdminNotification({
+      eventName: 'RESERVATION_HELD',
+      referenceId: reservationId,
+      idempotencyKey: `admin-res:${reservationId}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
+      prototypeMode: !customerDelivery.configured,
       reservationId,
       reservation: {
         ...parsed.data,
@@ -23,8 +44,13 @@ export async function POST(request: NextRequest) {
         status: 'PROTOTYPE_HELD',
         createdAt: new Date().toISOString(),
       },
+      emailDelivery: {
+        configured: customerDelivery.configured,
+        status: customerDelivery.status,
+        messageId: customerDelivery.messageId,
+      },
       notice:
-        'Prototype reservation configuration saved locally. Payment gateway and VIN allocation require production backend.',
+        'Allocation hold recorded (non-payment HELD). Payment gateway integration is not active.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

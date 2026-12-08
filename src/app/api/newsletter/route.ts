@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { newsletterSchema } from '@/lib/validation';
+import { sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,10 +16,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const delivery = await sendTransactionalEmail({
+      templateId: 'newsletter-confirmation',
+      to: parsed.data.email,
+      idempotencyKey: `newsletter:${parsed.data.email.toLowerCase()}`,
+      data: {},
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
-      message: 'Telemetry dispatch subscription queued (prototype endpoint — no external email service connected).',
+      prototypeMode: !delivery.configured,
+      emailDelivery: {
+        configured: delivery.configured,
+        status: delivery.status,
+        messageId: delivery.messageId,
+      },
+      message: delivery.configured
+        ? 'Telemetry dispatch subscription confirmed via email.'
+        : 'Telemetry dispatch subscription queued (Resend credentials not configured).',
       email: parsed.data.email,
       subscribedAt: new Date().toISOString(),
     });

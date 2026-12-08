@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { careerApplicationSchema } from '@/lib/validation';
+import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,11 +13,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const applicationId = `ATS-${Math.floor(10000 + Math.random() * 89999)}`;
+    const delivery = await sendTransactionalEmail({
+      templateId: 'career-application-acknowledgement',
+      to: parsed.data.email,
+      idempotencyKey: `career:${applicationId}`,
+      data: {
+        referenceId: applicationId,
+        fullName: parsed.data.fullName,
+        role: parsed.data.roleId,
+      },
+    });
+
+    await sendAdminNotification({
+      eventName: 'CAREER_APPLICATION_RECEIVED',
+      referenceId: applicationId,
+      idempotencyKey: `admin-ats:${applicationId}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
-      applicationId: `ATS-${Math.floor(10000 + Math.random() * 89999)}`,
-      notice: 'Prototype application captured (ATS integration pending).',
+      prototypeMode: !delivery.configured,
+      applicationId,
+      emailDelivery: { configured: delivery.configured, status: delivery.status },
+      notice: delivery.configured
+        ? 'Application captured and acknowledgement dispatched.'
+        : 'Prototype application captured (Resend credentials not configured).',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

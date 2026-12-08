@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceBookingSchema } from '@/lib/validation';
+import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,12 +14,34 @@ export async function POST(request: NextRequest) {
     }
 
     const ticketId = `SVC-${Math.floor(10000 + Math.random() * 89999)}`;
+    const recipient = (body as { email?: string }).email;
+    let deliveryConfigured = false;
+    let deliveryStatus = 'FAILED';
+
+    if (recipient && typeof recipient === 'string' && recipient.includes('@')) {
+      const delivery = await sendTransactionalEmail({
+        templateId: 'service-booking-confirmation',
+        to: recipient,
+        idempotencyKey: `service:${ticketId}`,
+        data: { referenceId: ticketId },
+      });
+      deliveryConfigured = delivery.configured;
+      deliveryStatus = delivery.status;
+    }
+
+    await sendAdminNotification({
+      eventName: 'SERVICE_BOOKING_CREATED',
+      referenceId: ticketId,
+      idempotencyKey: `admin-svc:${ticketId}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
+      prototypeMode: !deliveryConfigured,
       ticketId,
       booking: { ...parsed.data, ticketId, status: 'PROTOTYPE_SCHEDULED', createdAt: new Date().toISOString() },
-      notice: 'Prototype service slot recorded. Live Automotive Cloud workshop sync pending.',
+      emailDelivery: { configured: deliveryConfigured, status: deliveryStatus },
+      notice: 'Service slot recorded. Live Automotive Cloud workshop sync pending.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

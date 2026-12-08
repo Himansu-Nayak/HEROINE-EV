@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { warrantyClaimSchema } from '@/lib/validation';
+import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,12 +14,34 @@ export async function POST(request: NextRequest) {
     }
 
     const claimId = `WRN-${Math.floor(1000 + Math.random() * 8999)}`;
+    const recipient = (body as { email?: string }).email;
+    let deliveryConfigured = false;
+    let deliveryStatus = 'FAILED';
+
+    if (recipient && typeof recipient === 'string' && recipient.includes('@')) {
+      const delivery = await sendTransactionalEmail({
+        templateId: 'warranty-claim-acknowledgement',
+        to: recipient,
+        idempotencyKey: `warranty:${claimId}`,
+        data: { referenceId: claimId },
+      });
+      deliveryConfigured = delivery.configured;
+      deliveryStatus = delivery.status;
+    }
+
+    await sendAdminNotification({
+      eventName: 'WARRANTY_CLAIM_SUBMITTED',
+      referenceId: claimId,
+      idempotencyKey: `admin-wrn:${claimId}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
+      prototypeMode: !deliveryConfigured,
       claimId,
       claim: { ...parsed.data, claimId, stage: 'Submitted (Prototype)', createdAt: new Date().toISOString() },
-      notice: 'Prototype warranty claim logged. Final warranty terms to be confirmed.',
+      emailDelivery: { configured: deliveryConfigured, status: deliveryStatus },
+      notice: 'Warranty claim logged. Final warranty terms to be confirmed.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
+import {
+  sendAdminNotification,
+  sendDealerNotification,
+  sendTransactionalEmail,
+} from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,18 +25,51 @@ export async function POST(request: NextRequest) {
       .slice(0, 3)
       .toUpperCase()}`;
 
+    const customerDelivery = await sendTransactionalEmail({
+      templateId: 'test-ride-confirmation',
+      to: parsed.data.email,
+      idempotencyKey: `test-ride:${passCode}`,
+      data: {
+        passCode,
+        fullName: parsed.data.fullName,
+        modelId: parsed.data.modelId,
+        city: parsed.data.city,
+        slotDate: parsed.data.date,
+        slotTime: parsed.data.timeSlot,
+      },
+    });
+
+    await sendDealerNotification({
+      dealerSlug: parsed.data.city.toLowerCase(),
+      referenceId: passCode,
+      city: parsed.data.city,
+      idempotencyKey: `dealer-test-ride:${passCode}`,
+    });
+
+    await sendAdminNotification({
+      eventName: 'TEST_RIDE_BOOKED',
+      referenceId: passCode,
+      idempotencyKey: `admin-test-ride:${passCode}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
+      prototypeMode: !customerDelivery.configured,
       passCode,
       booking: {
         ...parsed.data,
         passCode,
-        status: 'PROTOTYPE_CONFIRMED',
+        status: customerDelivery.configured ? 'CONFIRMED' : 'PROTOTYPE_CONFIRMED',
         createdAt: new Date().toISOString(),
       },
-      notice:
-        'Prototype booking recorded locally. Live dealer calendar DMS integration is pending backend connection.',
+      emailDelivery: {
+        configured: customerDelivery.configured,
+        status: customerDelivery.status,
+        messageId: customerDelivery.messageId,
+      },
+      notice: customerDelivery.configured
+        ? 'Test ride booking recorded and acknowledgement dispatched.'
+        : 'Prototype booking recorded locally. Live dealer calendar DMS & Resend credentials pending.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });

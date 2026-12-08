@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supportTicketSchema } from '@/lib/validation';
+import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,11 +13,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const referenceId = `SUP-${Math.floor(10000 + Math.random() * 89999)}`;
+    const delivery = await sendTransactionalEmail({
+      templateId: 'support-ticket-acknowledgement',
+      to: parsed.data.email,
+      idempotencyKey: `support:${referenceId}`,
+      data: { referenceId, fullName: parsed.data.fullName },
+    });
+
+    await sendAdminNotification({
+      eventName: 'SUPPORT_TICKET_CREATED',
+      referenceId,
+      idempotencyKey: `admin-sup:${referenceId}`,
+    });
+
     return NextResponse.json({
       ok: true,
-      prototypeMode: true,
-      referenceId: `SUP-${Math.floor(10000 + Math.random() * 89999)}`,
-      notice: 'Support inquiry logged in prototype mode (no CRM ticket backend connected).',
+      prototypeMode: !delivery.configured,
+      referenceId,
+      emailDelivery: { configured: delivery.configured, status: delivery.status },
+      notice: delivery.configured
+        ? 'Support inquiry logged and acknowledgement dispatched.'
+        : 'Support inquiry logged in prototype mode (Resend credentials not configured).',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
