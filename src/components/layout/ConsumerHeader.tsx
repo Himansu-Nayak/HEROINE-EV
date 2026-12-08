@@ -8,8 +8,9 @@ import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { MotionSignal } from '@/components/motion/MotionSignal';
 import { HEADER_NAV_ITEMS, MEGA_MENUS, SEARCH_INDEX } from '@/data/navigation';
+import { ODISHA_PRIMARY_CITIES } from '@/data/odisha';
 
-const CITIES = ['Bengaluru · IN', 'Mumbai · IN', 'Delhi NCR · IN', 'Hyderabad · IN', 'Pune · IN'];
+const CITIES = ODISHA_PRIMARY_CITIES;
 
 export function ConsumerHeader() {
   const pathname = usePathname();
@@ -79,12 +80,12 @@ export function ConsumerHeader() {
               </span>
             </div>
             <div className="flex-1 text-center font-medium tracking-widest text-[10px] sm:text-[11px] uppercase text-on-surface">
-              GEN 3 TELEMETRY LIVE • NATIONWIDE SUPERGRID EXPANSION TO 48 HUBS •{' '}
+              ODISHA 30-DISTRICT DIGITAL SERVICES LIVE • DISCOVER EV CHARGING ACROSS ODISHA •{' '}
               <Link
                 href="/test-ride/book"
                 className="text-brand-pink hover:underline font-bold"
               >
-                BOOK AN EXCLUSIVE AT-HOME TEST RIDE
+                BOOK TEST RIDE IN ODISHA
               </Link>
             </div>
             <button

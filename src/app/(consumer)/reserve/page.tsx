@@ -24,7 +24,7 @@ import { phoneRegex } from '@/lib/validation';
 function ReserveContent() {
   const searchParams = useSearchParams();
   const initialParsed = parseConfigFromSearchParams(searchParams);
-  const initialCity = searchParams.get('city') || 'Bengaluru';
+  const initialCity = searchParams.get('city') || 'Bhubaneswar';
 
   const [dealers, setDealers] = useState<DealerView[]>([]);
   const [modelId, setModelId] = useState(initialParsed.configuration.vehicleId);
@@ -59,7 +59,10 @@ function ReserveContent() {
     gatewayConfigured: false,
   });
   const configureHref = `/vehicles/configure?${serializeConfigToSearchParams(configSummary.selections).toString()}`;
-  const cities = dealers.length > 0 ? Array.from(new Set(dealers.map((d) => d.city))) : ['Bengaluru', 'Mumbai', 'Delhi'];
+  const cities =
+    dealers.length > 0
+      ? Array.from(new Set(dealers.map((d) => d.city)))
+      : ['Bhubaneswar', 'Cuttack', 'Rourkela', 'Sambalpur', 'Berhampur', 'Puri', 'Balasore'];
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

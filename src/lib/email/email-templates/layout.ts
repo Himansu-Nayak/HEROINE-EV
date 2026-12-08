@@ -13,8 +13,10 @@ export function renderHeroineEmailHtml(opts: EmailLayoutOptions): string {
   const safeEyebrow = escapeHtml(opts.eyebrow);
   const safeTitle = escapeHtml(opts.title);
   const safeFooter = escapeHtml(
-    opts.footerNote || 'HEROINE-EV · Elegance in Motion · https://heroineev.com'
+    opts.footerNote ||
+      'HEROINE-EV · Kampa Infra and Renewable Energy Developer Private Limited · https://heroineev.com'
   );
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://heroineev.com').replace(/\/$/, '');
 
   const ctaBlock =
     opts.ctaLabel && opts.ctaUrl
@@ -44,10 +46,11 @@ export function renderHeroineEmailHtml(opts: EmailLayoutOptions): string {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="font-family:'Space Grotesk',Arial,sans-serif;font-size:18px;font-weight:700;letter-spacing:0.06em;color:#FFFFFF;">
-                    HEROINE<span style="color:#F04491;">-EV</span>
+                    <img src="${escapeHtml(siteUrl)}/assets/brand/heroine-ev-logo.png" alt="HEROINE-EV" width="110" height="28" style="display:inline-block;vertical-align:middle;border:0;max-height:28px;width:auto;" />
+                    <span style="margin-left:8px;vertical-align:middle;">HEROINE<span style="color:#F04491;">-EV</span></span>
                   </td>
-                  <td align="right" style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.1em;color:#16A66A;text-transform:uppercase;">
-                    ELEGANCE IN MOTION
+                  <td align="right" style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.08em;color:#16A66A;text-transform:uppercase;">
+                    <img src="${escapeHtml(siteUrl)}/assets/brand/kampa-infra-logo.png" alt="Kampa Infra and Renewable Energy Developer Private Limited" width="90" height="24" style="display:inline-block;vertical-align:middle;border:0;max-height:24px;width:auto;background:#FFFFFF;padding:2px 6px;border-radius:4px;" />
                   </td>
                 </tr>
               </table>

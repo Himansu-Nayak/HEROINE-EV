@@ -324,37 +324,39 @@ export default function HomePage() {
       <section id="charging" className="w-full bg-surface py-space-2xl border-b border-surface-border">
         <Container>
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-space-md mb-space-xl">
-            <div>
-              <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-                Decentralized Power
-              </span>
-              <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
-                The Nationwide SuperGrid™ Network
-              </h2>
-              <p className="font-body-md text-body-md text-telemetry-muted">
-                Automated 90-second battery swaps and 120kW hyperchargers across 48 metropolitan
-                corridors.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-space-sm">
-              <span className="px-space-sm py-1 bg-surface-dark rounded-full border border-surface-border text-telemetry-muted font-label-data text-label-data">
-                <span className="text-primary font-bold">99.8%</span> UPTIME GUARANTEE
-              </span>
-              <Link
-                href="/charging/locator"
-                className="inline-flex items-center gap-space-xs px-space-md py-2 bg-primary text-deep-black font-badge-pill text-badge-pill uppercase rounded-full hover:bg-primary-fixed transition-colors"
-              >
-                <span>Find Stations</span>
-                <Icon name="map" className="text-[16px]" />
-              </Link>
-            </div>
+              <div>
+                <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
+                  Odisha Electric Mobility
+                </span>
+                <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
+                  Discover EV Charging Across Odisha
+                </h2>
+                <p className="font-body-md text-body-md text-telemetry-muted">
+                  Explore EV charging discovery across all 30 districts of Odisha (PIB 16 Dec 2025: 606 installed stations reported; live status subject to verification).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-space-sm">
+                <Link
+                  href="/charging/coverage"
+                  className="px-space-sm py-1 bg-surface-dark rounded-full border border-surface-border text-telemetry-muted hover:text-pure-white font-label-data text-label-data"
+                >
+                  <span className="text-primary font-bold">30 DISTRICTS</span> DIGITAL COVERAGE
+                </Link>
+                <Link
+                  href="/charging/locator"
+                  className="inline-flex items-center gap-space-xs px-space-md py-2 bg-primary text-deep-black font-badge-pill text-badge-pill uppercase rounded-full hover:bg-primary-fixed transition-colors"
+                >
+                  <span>Odisha Locator</span>
+                  <Icon name="map" className="text-[16px]" />
+                </Link>
+              </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-stretch">
             <div className="lg:col-span-8 relative min-h-[380px] rounded-lg overflow-hidden border border-surface-border">
               <StitchImage
                 src="/images/stitch/06-background-image-fbb766cd.png"
-                alt="Bengaluru SuperGrid Network Map"
+                alt="Odisha EV Charging Discovery Map"
                 className="absolute inset-0 w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-deep-black/30 backdrop-blur-[1px]" />
@@ -365,29 +367,29 @@ export default function HomePage() {
               >
                 <MotionSignal accent="primary" size="sm" />
                 <span className="font-badge-pill text-[10px] text-pure-white uppercase pr-1">
-                  Indiranagar Station (8 Swaps Ready)
+                  Bhubaneswar Corridor (Khordha)
                 </span>
               </Link>
 
               <Link
                 href="/charging/locator"
-                className="absolute bottom-1/3 right-4 sm:right-1/4 p-2 bg-surface-dark/95 border border-secondary rounded-full shadow-lg flex items-center gap-1.5 hover:scale-105 transition-transform"
+                className="kml-card-precision absolute bottom-1/3 right-4 sm:right-1/4 p-2 bg-surface-dark/95 border border-secondary rounded-full shadow-lg flex items-center gap-1.5"
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary" />
                 <span className="font-badge-pill text-[10px] text-pure-white uppercase pr-1">
-                  Koramangala SuperGrid Hub
+                  Cuttack · Puri · Rourkela Grid
                 </span>
               </Link>
 
               <div className="absolute bottom-space-md left-space-md bg-surface-dark/90 backdrop-blur-md p-space-sm rounded-md border border-surface-border">
                 <div className="font-label-data text-[11px] text-telemetry-muted uppercase">
-                  Active Region: South Hub 01 · Demo Map
+                  Primary Region: Odisha (30 Districts) · PIB Dec 2025 Source
                 </div>
                 <div className="font-headline-sm text-headline-sm text-pure-white">
-                  Bengaluru Metro Grid
+                  Odisha EV Mobility Network
                 </div>
                 <div className="text-primary font-label-data text-[11px] mt-0.5">
-                  ● 142 Stations Operating
+                  ● 606 Installed Stations Reported (165 Fast / 441 Slow)
                 </div>
               </div>
             </div>

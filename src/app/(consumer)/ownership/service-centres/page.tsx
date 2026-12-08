@@ -20,18 +20,17 @@ export default function ServiceCentresLocatorPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-space-xl">
           <div>
             <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-              DEMO // SAMPLE LOCATION · NOT REAL ADDRESSES
+              ODISHA SERVICE COVERAGE // VERIFIED CENTRES PENDING
             </span>
             <h1 className="font-display-hero text-[2.25rem] md:text-display-hero text-pure-white uppercase mt-1">
-              Service Centre Locator
+              Odisha Service Centre Locator
             </h1>
             <p className="text-telemetry-muted mt-2">
-              Locate authorized HEROINE-EV hyper-service hubs, diagnostics bays, and battery swap
-              stations.
+              Digital service requests are open across all 30 Odisha districts. Physical service-centre addresses are published only upon verification.
             </p>
           </div>
-          <div className="flex gap-2">
-            {['All', 'Bengaluru', 'Mumbai', 'Delhi NCR'].map((c) => (
+          <div className="flex flex-wrap gap-2">
+            {['All', 'Bhubaneswar', 'Cuttack', 'Rourkela', 'Sambalpur'].map((c) => (
               <button
                 key={c}
                 type="button"
