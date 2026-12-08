@@ -15,7 +15,7 @@ export const testRideSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
   licenseNumber: z.string().trim().min(6, 'Enter a valid driving licence identifier').max(24),
   consent: z.literal(true, {
-    errorMap: () => ({ message: 'Consent is required to schedule your trial' }),
+    message: 'Consent is required to schedule your trial',
   }),
 });
 
@@ -75,6 +75,6 @@ export const reservationSchema = z.object({
   email: z.string().trim().email('Enter a valid email'),
   phone: z.string().trim().regex(phoneRegex, 'Enter a valid 10-digit mobile number'),
   consent: z.literal(true, {
-    errorMap: () => ({ message: 'Please acknowledge prototype reservation terms' }),
+    message: 'Please acknowledge prototype reservation terms',
   }),
 });

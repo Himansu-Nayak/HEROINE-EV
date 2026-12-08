@@ -12,7 +12,7 @@ import { Container } from '@/components/ui/Container';
 export function VehicleLineupSection() {
   const [filter, setFilter] = useState<'all' | 'performance' | 'touring'>('all');
   const [selectedColors, setSelectedColors] = useState<Record<string, string>>({
-    'pulse-s': 'stealth-obsidian',
+    'pulse-s': 'cyber-quartz',
     'apex-gt': 'midnight-core',
     'veloce-urban': 'pure-polar',
   });
@@ -42,7 +42,7 @@ export function VehicleLineupSection() {
           <div
             role="tablist"
             aria-label="Filter vehicle chassis"
-            className="inline-flex p-1 bg-surface-dark rounded-full border border-surface-border w-max"
+            className="inline-flex flex-wrap p-1 bg-surface-dark rounded-2xl sm:rounded-full border border-surface-border max-w-full"
           >
             {[
               { id: 'all', label: 'All Models' },
@@ -104,19 +104,18 @@ export function VehicleLineupSection() {
                   ? 'bg-secondary-container text-pure-white hover:bg-brand-pink'
                   : 'border border-surface-border text-pure-white hover:bg-surface-bright hover:border-primary';
 
-            const detailHref =
-              vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles?model=${vehicle.slug}`;
+            const detailHref = `/vehicles/${vehicle.slug}`;
 
             return (
               <article
                 key={vehicle.id}
                 className={`group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} transition-all duration-300 overflow-hidden`}
               >
-                <div className="relative h-64 w-full bg-surface-container-lowest overflow-hidden">
+                <div className="relative h-64 w-full bg-pure-white p-4 flex items-center justify-center overflow-hidden">
                   <StitchImage
                     src={activeColor.image || vehicle.image}
                     alt={`${vehicle.alt} (${activeColor.name})`}
-                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    className="max-h-56 w-auto object-contain object-center group-hover:scale-105 transition-transform duration-500"
                   />
                   <span
                     className={`absolute top-space-md left-space-md px-space-sm py-1 bg-surface-dark/90 backdrop-blur-md font-badge-pill text-badge-pill uppercase rounded-full border ${badgeColor}`}
@@ -376,7 +375,7 @@ export function CockpitMockupCard() {
         </div>
 
         {/* Interactive Quick Command Strip */}
-        <div className="grid grid-cols-3 gap-space-xs text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-xs text-center">
           <button
             type="button"
             onClick={() => setUnlocked((v) => !v)}

@@ -17,18 +17,7 @@ export default function HomePage() {
   return (
     <div className="flex flex-col w-full">
       {/* 1. CINEMATIC HERO SECTION */}
-      <section className="relative w-full min-h-[92vh] flex flex-col justify-between overflow-hidden bg-deep-black">
-        <div className="absolute inset-0 z-0">
-          <StitchImage
-            src="/images/stitch/02-heroine-pulse-s-hyper-electric-scoot-19dc2a19.jpg"
-            alt="HEROINE Pulse S Hyper-Electric Scooter in matte stealth finish"
-            priority
-            className="w-full h-full object-cover object-center filter brightness-[0.75] contrast-[1.08]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/40 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-deep-black/90 via-deep-black/30 to-transparent" />
-        </div>
-
+      <section className="relative w-full min-h-[88vh] flex flex-col justify-between overflow-hidden bg-deep-black">
         {/* Live Telemetry Status Beacon */}
         <div className="relative z-10 w-full pt-space-lg">
           <Container className="flex items-center justify-between gap-4">
@@ -54,48 +43,65 @@ export default function HomePage() {
           </Container>
         </div>
 
-        {/* Hero Content Overlay */}
-        <div className="relative z-10 w-full mt-auto pb-space-lg pt-space-2xl">
+        {/* Hero Content + Original HEROINE-EV Scooter Showcase */}
+        <div className="relative z-10 w-full my-auto py-space-xl">
           <Container>
-            <div className="max-w-4xl flex flex-col gap-space-md">
-              <div className="inline-flex flex-wrap items-center gap-space-xs">
-                <span className="px-space-sm py-1 bg-secondary-container/30 text-secondary font-badge-pill text-badge-pill uppercase rounded-full border border-secondary/40">
-                  Hyper-Performance Flagship
-                </span>
-                <span className="text-telemetry-muted font-label-data text-label-data uppercase tracking-widest">
-                  Model Year 2025
-                </span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+              <div className="lg:col-span-6 flex flex-col gap-space-md">
+                <div className="inline-flex flex-wrap items-center gap-space-xs">
+                  <span className="px-space-sm py-1 bg-secondary-container/30 text-secondary font-badge-pill text-badge-pill uppercase rounded-full border border-secondary/40">
+                    Hyper-Performance Flagship
+                  </span>
+                  <span className="text-telemetry-muted font-label-data text-label-data uppercase tracking-widest">
+                    Elegance in Motion
+                  </span>
+                </div>
+
+                <h1 className="font-display-hero text-[2.5rem] sm:text-display-hero leading-[1.05] tracking-tighter text-pure-white uppercase">
+                  Precision in Motion.
+                  <br />
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-pure-white via-primary to-primary-fixed">
+                    The All-Electric Pulse S.
+                  </span>
+                </h1>
+
+                <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
+                  Aerodynamic carbon monocoque, dual swappable HyperDrive™ cells, and 165 km
+                  real-world range. Engineered without compromise for sensory hyperspeed.
+                </p>
+
+                {/* CTA Cluster */}
+                <div className="flex flex-wrap items-center gap-space-md pt-space-xs">
+                  <Link
+                    href="/test-ride/book"
+                    className="inline-flex items-center justify-center gap-space-sm px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all halo-pink-lg"
+                  >
+                    <Icon name="electric_scooter" className="text-[18px]" />
+                    <span>Book Priority Test Ride</span>
+                  </Link>
+                  <a
+                    href="#telemetry-cockpit"
+                    className="inline-flex items-center justify-center gap-space-sm px-space-lg py-3.5 rounded-full bg-surface-dark/70 backdrop-blur-md text-pure-white border border-surface-border font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary transition-all"
+                  >
+                    <Icon name="analytics" className="text-[18px] text-primary" />
+                    <span>Explore Vehicle Telemetry</span>
+                  </a>
+                </div>
               </div>
 
-              <h1 className="font-display-hero text-[2.5rem] sm:text-display-hero leading-[1.05] tracking-tighter text-pure-white uppercase">
-                Precision in Motion.
-                <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-pure-white via-primary to-primary-fixed">
-                  The All-Electric Pulse S.
-                </span>
-              </h1>
-
-              <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
-                Aerodynamic carbon monocoque, dual swappable HyperDrive™ cells, and 165 km
-                real-world range. Engineered without compromise for sensory hyperspeed.
-              </p>
-
-              {/* CTA Cluster */}
-              <div className="flex flex-wrap items-center gap-space-md pt-space-xs">
-                <Link
-                  href="/test-ride/book"
-                  className="inline-flex items-center justify-center gap-space-sm px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all halo-pink-lg"
-                >
-                  <Icon name="electric_scooter" className="text-[18px]" />
-                  <span>Book Priority Test Ride</span>
-                </Link>
-                <a
-                  href="#telemetry-cockpit"
-                  className="inline-flex items-center justify-center gap-space-sm px-space-lg py-3.5 rounded-full bg-surface-dark/70 backdrop-blur-md text-pure-white border border-surface-border font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary transition-all"
-                >
-                  <Icon name="analytics" className="text-[18px] text-primary" />
-                  <span>Explore Vehicle Telemetry</span>
-                </a>
+              <div className="lg:col-span-6">
+                <div className="rounded-3xl bg-pure-white p-6 sm:p-8 border border-surface-border shadow-2xl flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/products/scooter-white-original.png"
+                    alt="Original HEROINE-EV Pearl White Electric Scooter"
+                    width={818}
+                    height={758}
+                    loading="eager"
+                    decoding="sync"
+                    className="w-full max-w-[460px] h-auto object-contain"
+                  />
+                </div>
               </div>
             </div>
           </Container>
@@ -121,6 +127,78 @@ export default function HomePage() {
 
       {/* 2. FLAGSHIP VEHICLE LINEUP SHOWCASE */}
       <VehicleLineupSection />
+
+      {/* 2B. BRAND LIFESTYLE & ORIGINAL PRODUCT GALLERY */}
+      <section className="w-full bg-deep-black py-space-2xl border-b border-surface-border">
+        <Container>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+            <div className="lg:col-span-5">
+              <div className="rounded-3xl bg-pure-white p-4 border border-surface-border overflow-hidden flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/products/scooter-models-original.jpg"
+                  alt="HEROINE-EV Electric Scooter Brand Lifestyle"
+                  width={765}
+                  height={1136}
+                  loading="lazy"
+                  className="h-[360px] sm:h-[420px] w-auto max-w-full object-contain"
+                />
+              </div>
+            </div>
+            <div className="lg:col-span-7 space-y-6">
+              <div>
+                <span className="font-badge-pill text-badge-pill text-brand-pink uppercase tracking-widest">
+                  Authentic Brand Showcase
+                </span>
+                <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
+                  Elegance in Motion
+                </h2>
+                <p className="font-body-md text-on-surface-variant mt-2">
+                  Original HEROINE-EV electric scooter finishes and verified specification highlights from the official product portfolio.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {[
+                  { src: '/assets/products/scooter-red-original.png', alt: 'HEROINE-EV Red Electric Scooter', w: 433, h: 506 },
+                  { src: '/assets/products/scooter-maroon-original.png', alt: 'HEROINE-EV Maroon Electric Scooter', w: 433, h: 563 },
+                  { src: '/assets/products/scooter-black-rapid-original.png', alt: 'HEROINE-EV Matte Black Electric Scooter', w: 408, h: 600 },
+                  { src: '/assets/products/scooter-white-front-original.png', alt: 'HEROINE-EV White Front View Scooter', w: 374, h: 548 },
+                  { src: '/assets/products/scooter-white-green-original.png', alt: 'HEROINE-EV White and Green Electric Scooter', w: 444, h: 556 },
+                  { src: '/assets/products/scooter-white-original.png', alt: 'HEROINE-EV Pearl White Scooter', w: 818, h: 758 },
+                ].map((item) => (
+                  <div
+                    key={item.src}
+                    className="rounded-2xl bg-pure-white p-3 border border-surface-border flex items-center justify-center h-36"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.src}
+                      alt={item.alt}
+                      width={item.w}
+                      height={item.h}
+                      loading="lazy"
+                      className="max-h-28 w-auto object-contain"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl bg-pure-white p-4 border border-surface-border flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/specifications/scooter-specifications-strip.png"
+                  alt="HEROINE-EV Specifications: Hydraulic Suspension, USB Charging, 5-6 HRS Charging Time, 100-150 KG Load Capacity, Available Colors"
+                  width={875}
+                  height={285}
+                  loading="lazy"
+                  className="w-full max-w-[620px] h-auto object-contain"
+                />
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
 
       {/* 3. PROPRIETARY BATTERY & POWERTRAIN DEEP-DIVE */}
       <section className="w-full bg-surface py-space-2xl border-b border-surface-border overflow-hidden">

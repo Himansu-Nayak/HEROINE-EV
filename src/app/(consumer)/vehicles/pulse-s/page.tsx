@@ -39,48 +39,64 @@ export default function PulseSDetailPage() {
   return (
     <div className="flex flex-col w-full">
       {/* Hero */}
-      <section className="relative min-h-[82vh] flex flex-col justify-between bg-deep-black border-b border-surface-border overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <StitchImage
-            src="/images/stitch/10-close-up-editorial-studio-photograph-049b79b0.jpg"
-            alt="HEROINE Pulse S carbon-fiber fairing and LED matrix headlights"
-            priority
-            className="w-full h-full object-cover brightness-[0.72]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/45 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-deep-black/90 via-deep-black/30 to-transparent" />
-        </div>
-
-        <Container className="relative z-10 pt-space-xl pb-space-lg mt-auto">
-          <div className="max-w-3xl flex flex-col gap-space-md">
-            <span className="inline-flex w-max items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest">
-              Flagship Supersport // MY 2025
-            </span>
-            <h1 className="font-display-hero text-[2.75rem] md:text-display-hero text-pure-white uppercase leading-none">
-              HEROINE PULSE S
-            </h1>
-            <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl">
-              Sculpted by wind. Forged in carbon. Dual swappable HyperDrive™ architecture with
-              sub-3-second launch velocity.
-            </p>
-            <div className="flex flex-wrap items-center gap-space-md pt-2">
-              <Link
-                href={`/reserve?model=pulse-s&color=${activeColor.id}`}
-                className="px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink-lg"
-              >
-                Reserve Pulse S — {pulseS.priceFormatted}
-              </Link>
-              <Link
-                href="/test-ride/book?model=pulse-s"
-                className="px-space-xl py-3.5 rounded-full border border-primary text-primary font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary hover:text-deep-black transition-all"
-              >
-                Book Priority Test Ride
-              </Link>
+      <section className="relative py-space-2xl bg-deep-black border-b border-surface-border overflow-hidden">
+        <Container>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+            <div className="lg:col-span-6 flex flex-col gap-space-md">
+              <span className="inline-flex w-max items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest">
+                Flagship Supersport // MY 2025
+              </span>
+              <h1 className="font-display-hero text-[2.75rem] md:text-display-hero text-pure-white uppercase leading-none">
+                HEROINE PULSE S
+              </h1>
+              <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl">
+                Sculpted by wind. Forged in carbon. Dual swappable HyperDrive™ architecture with
+                sub-3-second launch velocity.
+              </p>
+              <div className="flex flex-wrap items-center gap-space-md pt-2">
+                <Link
+                  href={`/reserve?model=pulse-s&color=${activeColor.id}`}
+                  className="px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink-lg"
+                >
+                  Reserve Pulse S — {pulseS.priceFormatted}
+                </Link>
+                <Link
+                  href="/test-ride/book?model=pulse-s"
+                  className="px-space-xl py-3.5 rounded-full border border-primary text-primary font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary hover:text-deep-black transition-all"
+                >
+                  Book Priority Test Ride
+                </Link>
+              </div>
             </div>
+            <div className="lg:col-span-6">
+              <div className="rounded-3xl bg-pure-white p-6 border border-surface-border flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeColor.image}
+                  alt={`HEROINE Pulse S in ${activeColor.name}`}
+                  width={818}
+                  height={758}
+                  loading="eager"
+                  decoding="sync"
+                  className="w-full max-w-[420px] h-auto object-contain"
+                />
+              </div>
+            </div>
+          </div>
+          <div className="mt-space-xl rounded-2xl bg-pure-white p-4 border border-surface-border flex items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/specifications/scooter-specifications-strip.png"
+              alt="Hydraulic Suspension, USB Charging, 5-6 HRS Charging Time, 100-150 KG Load Capacity, Available Colors"
+              width={875}
+              height={285}
+              loading="lazy"
+              className="w-full max-w-[640px] h-auto object-contain"
+            />
           </div>
         </Container>
 
-        <div className="relative z-10 bg-surface-dark/95 backdrop-blur-xl border-t border-surface-border py-space-md">
+        <div className="relative z-10 bg-surface-dark/95 backdrop-blur-xl border-t border-surface-border py-space-md mt-space-xl">
           <Container className="grid grid-cols-2 md:grid-cols-4 gap-gutter">
             <TelemetryMetric value="2.9" unit="SEC" label="0-40 km/h" accent="secondary" />
             <TelemetryMetric value="165" unit="KM" label="Certified IDC Range" accent="primary" />

@@ -66,8 +66,8 @@ export default function PricingPage() {
                     active ? 'border-primary halo-green' : 'border-surface-border hover:border-outline'
                   }`}
                 >
-                  <div className="h-44 rounded-xl overflow-hidden bg-surface-container-lowest mb-4">
-                    <StitchImage src={v.image} alt={v.alt} className="w-full h-full object-cover" />
+                  <div className="h-44 rounded-xl overflow-hidden bg-pure-white p-3 flex items-center justify-center mb-4">
+                    <StitchImage src={v.image} alt={v.alt} className="max-h-36 w-auto object-contain" />
                   </div>
                   <div className="flex items-baseline justify-between">
                     <h3 className="font-headline-sm text-pure-white uppercase">{v.name}</h3>
@@ -275,6 +275,50 @@ export default function PricingPage() {
                 >
                   Check Eligibility at Studio →
                 </Link>
+              </div>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* Financial Partner Logos */}
+      <section className="py-space-2xl bg-surface border-t border-surface-border">
+        <Container>
+          <div className="mb-space-lg">
+            <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
+              Financing Ecosystem Reference
+            </span>
+            <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-md text-pure-white uppercase mt-1">
+              Financial Partner Network
+            </h2>
+            <p className="text-sm text-telemetry-muted mt-1 max-w-2xl">
+              Financing options and lender availability vary by city and studio; active loan eligibility is confirmed at your HEROINE-EV studio.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            {[
+              { src: '/assets/finance/hdfc-bank.jpg', alt: 'HDFC Bank', w: 259, h: 91 },
+              { src: '/assets/finance/icici-bank.jpg', alt: 'ICICI Bank', w: 354, h: 89 },
+              { src: '/assets/finance/tvs-credit.jpg', alt: 'TVS Credit', w: 306, h: 84 },
+              { src: '/assets/finance/home-credit.jpg', alt: 'Home Credit', w: 280, h: 97 },
+              { src: '/assets/finance/hdb-financial-services.jpg', alt: 'HDB Financial Services', w: 278, h: 85 },
+              { src: '/assets/finance/lazypay.jpg', alt: 'LazyPay', w: 306, h: 84 },
+              { src: '/assets/finance/zestmoney.jpg', alt: 'ZestMoney', w: 243, h: 80 },
+            ].map((partner) => (
+              <div
+                key={partner.src}
+                className="rounded-xl bg-pure-white border border-surface-border p-3 h-20 flex items-center justify-center"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={partner.src}
+                  alt={partner.alt}
+                  width={partner.w}
+                  height={partner.h}
+                  loading="lazy"
+                  className="max-h-11 w-auto object-contain"
+                />
               </div>
             ))}
           </div>

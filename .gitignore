@@ -20,9 +20,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Local env files
+# Local env files & database backups
 .env
 .env*.local
+*.dump
 
 # TypeScript
 *.tsbuildinfo

@@ -10,6 +10,9 @@ const geistMono = GeistMono;
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  alternates: {
+    canonical: './',
+  },
   title: {
     default: 'HEROINE-EV | Elegance in Motion — Hyper-Electric Mobility',
     template: '%s | HEROINE-EV',

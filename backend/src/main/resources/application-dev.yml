@@ -1,0 +1,16 @@
+management:
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui/index.html
+
+logging:
+  level:
+    com.heroine.ev: DEBUG
+    org.flywaydb: INFO

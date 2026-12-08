@@ -5,6 +5,10 @@
 @import "@fontsource/space-grotesk/500.css";
 @import "@fontsource/space-grotesk/600.css";
 @import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/600.css";
@@ -20,9 +24,9 @@
   --font-headline-sm: "Space Grotesk", var(--font-geist-sans), sans-serif;
   --font-label-data: "Space Grotesk", var(--font-geist-sans), sans-serif;
   --font-badge-pill: "Space Grotesk", var(--font-geist-sans), sans-serif;
-  --font-body-lg: var(--font-geist-sans), "Geist", sans-serif;
-  --font-body-md: var(--font-geist-sans), "Geist", sans-serif;
-  --font-body-sm: var(--font-geist-sans), "Geist", sans-serif;
+  --font-body-lg: "Inter", var(--font-geist-sans), sans-serif;
+  --font-body-md: "Inter", var(--font-geist-sans), sans-serif;
+  --font-body-sm: "Inter", var(--font-geist-sans), sans-serif;
   --font-mono: "JetBrains Mono", var(--font-geist-mono), monospace;
 
   /* Kinetic Telemetry Color Palette */
@@ -45,7 +49,7 @@
   --color-on-surface: #E5E2E1;
   --color-on-background: #E5E2E1;
   --color-on-surface-variant: #BCCABE;
-  --color-telemetry-muted: #7A7A7A;
+  --color-telemetry-muted: #8A8A8A;
   --color-outline: #879489;
   --color-outline-variant: #3D4A41;
   --color-inverse-surface: #E5E2E1;

@@ -46,6 +46,41 @@ export function ConsumerFooter() {
   return (
     <footer className="w-full bg-surface-container-lowest border-t border-surface-border text-on-surface-variant pt-space-2xl pb-space-xl">
       <Container>
+        <div className="mb-space-xl pb-space-lg border-b border-surface-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-4 bg-pure-white rounded-xl px-4 py-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/heroine-ev-logo.png"
+              alt="HEROINE-EV — Elegance in Motion"
+              width={204}
+              height={185}
+              loading="lazy"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+          <div className="inline-flex flex-wrap items-center gap-4 bg-pure-white rounded-xl px-4 py-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/kampa-infra-logo.png"
+              alt="Kampa Infra & Renewable Energy Developers Private Limited"
+              width={1086}
+              height={362}
+              loading="lazy"
+              className="h-8 w-auto object-contain"
+            />
+            <span className="h-6 w-px bg-black/15" aria-hidden="true" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/kmmpl-logo.jpg"
+              alt="KMMPL"
+              width={255}
+              height={413}
+              loading="lazy"
+              className="h-8 w-auto object-contain"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-gutter pb-space-2xl border-b border-surface-border">
           {FOOTER_COLUMNS.map((col) => (
             <div key={col.title} className="flex flex-col gap-space-sm">
@@ -140,7 +175,7 @@ export function ConsumerFooter() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-space-md">
+          <div className="flex flex-wrap items-center gap-space-sm sm:gap-space-md">
             <div className="flex items-center gap-space-sm text-telemetry-muted">
               <Link
                 href="/technology"

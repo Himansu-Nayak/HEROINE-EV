@@ -126,7 +126,7 @@ export default function DigitalGaragePage() {
         <h2 className="font-headline-md text-pure-white uppercase">
           Register New Vehicle to Fleet
         </h2>
-        <form onSubmit={handleProvision} className="flex flex-col md:flex-row gap-3">
+        <form onSubmit={handleProvision} className="flex flex-col lg:flex-row gap-3">
           <select
             aria-label="Vehicle Model"
             value={newModel}

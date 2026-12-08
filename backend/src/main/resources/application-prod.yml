@@ -1,0 +1,20 @@
+app:
+  security:
+    cookie-secure: true
+    trust-forwarded-headers: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    com.heroine.ev: INFO
+    org.springframework.web: WARN
