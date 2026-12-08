@@ -11,12 +11,29 @@ const ADMIN_LINKS = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: 'dashboard' },
   { label: 'CRM Leads', href: '/admin/crm/leads', icon: 'contacts' },
   { label: 'Dealers', href: '/admin/dealers', icon: 'storefront' },
+  { label: 'Dealer Portal', href: '/dealer', icon: 'badge' },
   { label: 'Test Rides', href: '/admin/test-rides', icon: 'electric_scooter' },
   { label: 'Reservations', href: '/admin/reservations', icon: 'event_available' },
+  { label: 'Service & Warranty', href: '/admin/service', icon: 'build' },
   { label: 'Notifications', href: '/admin/notifications', icon: 'notifications' },
   { label: 'Reports & Audit', href: '/admin/reports', icon: 'analytics' },
   { label: 'Settings', href: '/admin/settings', icon: 'tune' },
 ];
+
+const STAFF_ROLES = new Set([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'OPERATIONS_MANAGER',
+  'SALES_MANAGER',
+  'DEALER_OWNER',
+  'DEALER_ADMIN',
+  'DEALER_MANAGER',
+  'DEALER_SALES_EXECUTIVE',
+  'SERVICE_MANAGER',
+  'SERVICE_ADVISOR',
+  'SUPPORT_AGENT',
+  'AUDITOR',
+]);
 
 function AdminShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -25,7 +42,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const hasStaffRole = Boolean(
-    user?.roles?.some((r) => r === 'ADMIN' || r === 'DEALER_ADMIN')
+    user?.roles?.some((r) => STAFF_ROLES.has(r))
   );
 
   async function handleSignOut() {
