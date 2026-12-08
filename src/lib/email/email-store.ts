@@ -1,6 +1,6 @@
 import type { EmailAuditRecord, EmailDeliveryStatus, EmailTemplateId } from './email-types';
 import { maskEmail } from './email-validators';
-import { isPostgresConfigured, pgQuery, withPgTransaction } from './pg-pool';
+import { assertDurablePersistenceReady, isPostgresConfigured, pgQuery, withPgTransaction } from './pg-pool';
 
 const MAX_RECORDS = 500;
 const records: EmailAuditRecord[] = [];
@@ -35,6 +35,7 @@ export async function recordEmailEvent(params: {
   const now = new Date().toISOString();
   const id = `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const masked = maskEmail(params.to);
+  assertDurablePersistenceReady();
 
   if (isPostgresConfigured()) {
     const res = await pgQuery(
@@ -105,6 +106,7 @@ export async function applyWebhookEvent(params: {
   providerMessageId: string;
   status: EmailDeliveryStatus;
 }): Promise<{ duplicate: boolean; matched: boolean; record?: EmailAuditRecord }> {
+  assertDurablePersistenceReady();
   if (isPostgresConfigured()) {
     return withPgTransaction(async (client) => {
       const now = new Date().toISOString();

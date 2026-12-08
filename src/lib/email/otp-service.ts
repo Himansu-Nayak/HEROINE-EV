@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { sendTransactionalEmail } from './email-service';
 import { emailAddressSchema } from './email-validators';
-import { isPostgresConfigured, withPgTransaction } from './pg-pool';
+import { assertDurablePersistenceReady, isPostgresConfigured, withPgTransaction } from './pg-pool';
 
 interface OtpChallenge {
   hashHex: string;
@@ -94,6 +94,7 @@ export async function issueEmailOtp(params: {
   persistenceMode: 'postgresql' | 'in-memory-fallback';
   message: string;
 }> {
+  assertDurablePersistenceReady();
   const mode = isPostgresConfigured() ? 'postgresql' : 'in-memory-fallback';
   const parsed = emailAddressSchema.safeParse(params.email);
   if (!parsed.success) {
@@ -206,6 +207,7 @@ export async function verifyEmailOtp(params: {
   otpCode: string;
   nowMs?: number;
 }): Promise<{ ok: boolean; reason?: 'INVALID_OR_EXPIRED' | 'MAX_ATTEMPTS' }> {
+  assertDurablePersistenceReady();
   const parsed = emailAddressSchema.safeParse(params.email);
   if (!parsed.success || !/^\d{6}$/.test(params.otpCode.trim())) {
     return { ok: false, reason: 'INVALID_OR_EXPIRED' };

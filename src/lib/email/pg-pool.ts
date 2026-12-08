@@ -1,4 +1,5 @@
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import { EmailConfigError } from './email-errors';
 
 export interface PgQueryable {
   query<R extends QueryResultRow = QueryResultRow>(
@@ -34,11 +35,25 @@ export function isPostgresConfigured(): boolean {
   );
 }
 
+export function assertDurablePersistenceReady(): void {
+  const isProdRuntime =
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+  if (isProdRuntime && !isPostgresConfigured()) {
+    throw new EmailConfigError(
+      'PostgreSQL persistence is required in production (NEXT_PUBLIC_PROTOTYPE_MODE=false); in-memory fallback is disabled'
+    );
+  }
+}
+
 function getPool(): Pool {
   if (pool) return pool;
+  const sslEnabled =
+    process.env.DB_SSL === 'true' || process.env.PGSSLMODE === 'require';
+  const ssl = sslEnabled ? { rejectUnauthorized: true } : undefined;
   const connStr = process.env.DATABASE_URL?.trim();
   if (connStr) {
-    pool = new Pool({ connectionString: connStr, max: 10, idleTimeoutMillis: 30_000 });
+    pool = new Pool({ connectionString: connStr, ssl, max: 10, idleTimeoutMillis: 30_000 });
     return pool;
   }
   pool = new Pool({
@@ -47,6 +62,7 @@ function getPool(): Pool {
     database: process.env.DB_NAME?.trim() || 'heroine_ev_db',
     user: process.env.DB_USERNAME?.trim(),
     password: process.env.DB_PASSWORD?.trim(),
+    ssl,
     max: 10,
     idleTimeoutMillis: 30_000,
   });

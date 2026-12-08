@@ -346,6 +346,31 @@ test('23. PostgreSQL transaction lock prevents concurrent double-consumption of 
   resendClient.setMockResendTransport(null);
 });
 
+test('24. Production runtime fails closed when PostgreSQL is unconfigured (no silent in-memory fallback)', async () => {
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevProto = process.env.NEXT_PUBLIC_PROTOTYPE_MODE;
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevDbHost = process.env.DB_HOST;
+
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.NEXT_PUBLIC_PROTOTYPE_MODE = 'false';
+    delete process.env.DATABASE_URL;
+    delete process.env.DB_HOST;
+    pgPool.setMockPgExecutor(null);
+
+    await assert.rejects(
+      () => otpService.issueEmailOtp({ email: 'prod@example.com', clientIp: '10.0.0.10' }),
+      /PostgreSQL persistence is required in production/
+    );
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+    process.env.NEXT_PUBLIC_PROTOTYPE_MODE = prevProto;
+    if (prevDbUrl) process.env.DATABASE_URL = prevDbUrl;
+    if (prevDbHost) process.env.DB_HOST = prevDbHost;
+  }
+});
+
 test('22. Secret-leak detection across src/ and docs/', () => {
   const dirs = ['src', 'docs'];
   const secretRegex = /re_[A-Za-z0-9]{10,}_[A-Za-z0-9]{10,}|NEXT_PUBLIC_RESEND_/;
