@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { verifyEmailOtp } from '@/lib/email/otp-service';
+import { issueOtpVerificationToken, verifyEmailOtp } from '@/lib/email/otp-service';
 
 const verifyOtpSchema = z.object({
   email: z.string().email(),
   otpCode: z.string().regex(/^\d{6}$/, '6-digit OTP is required'),
+  purpose: z.string().min(2).max(40).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -18,9 +19,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const purpose = (parsed.data.purpose || 'LOGIN').trim().toUpperCase();
     const res = await verifyEmailOtp({
       email: parsed.data.email,
       otpCode: parsed.data.otpCode,
+      purpose,
     });
 
     if (!res.ok) {
@@ -30,7 +33,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, verified: true });
+    const verificationToken = issueOtpVerificationToken({
+      email: parsed.data.email,
+      purpose,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      verified: true,
+      purpose,
+      verificationToken,
+    });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }

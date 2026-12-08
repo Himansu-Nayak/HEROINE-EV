@@ -85,6 +85,7 @@ export function generateSecureOtpCode(): string {
 export async function issueEmailOtp(params: {
   email: string;
   clientIp: string;
+  purpose?: string;
   nowMs?: number;
 }): Promise<{
   ok: boolean;
@@ -105,6 +106,8 @@ export async function issueEmailOtp(params: {
     };
   }
   const normalizedEmail = parsed.data.toLowerCase();
+  const normalizedPurpose = (params.purpose || 'GENERAL').trim().toUpperCase();
+  const scopeKey = `${normalizedEmail}::${normalizedPurpose}`;
   const now = params.nowMs ?? Date.now();
 
   if (!(await checkIpRateLimit(params.clientIp, now))) {
@@ -121,7 +124,7 @@ export async function issueEmailOtp(params: {
   const hashHex = hashOtp(otpCode, saltHex);
 
   if (isPostgresConfigured()) {
-    const emailHash = hashEmail(normalizedEmail);
+    const emailHash = hashEmail(scopeKey);
     const nowIso = new Date(now).toISOString();
     const expIso = new Date(now + OTP_TTL_MS).toISOString();
 
@@ -165,7 +168,7 @@ export async function issueEmailOtp(params: {
       };
     }
   } else {
-    const existing = challenges.get(normalizedEmail);
+    const existing = challenges.get(scopeKey);
     if (existing && now - existing.lastSentAt < OTP_COOLDOWN_MS) {
       const remaining = Math.ceil((OTP_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
       return {
@@ -176,7 +179,7 @@ export async function issueEmailOtp(params: {
         message: 'Please wait before requesting another verification code.',
       };
     }
-    challenges.set(normalizedEmail, {
+    challenges.set(scopeKey, {
       hashHex,
       saltHex,
       expiresAt: now + OTP_TTL_MS,
@@ -205,6 +208,7 @@ export async function issueEmailOtp(params: {
 export async function verifyEmailOtp(params: {
   email: string;
   otpCode: string;
+  purpose?: string;
   nowMs?: number;
 }): Promise<{ ok: boolean; reason?: 'INVALID_OR_EXPIRED' | 'MAX_ATTEMPTS' }> {
   assertDurablePersistenceReady();
@@ -214,10 +218,12 @@ export async function verifyEmailOtp(params: {
   }
 
   const normalizedEmail = parsed.data.toLowerCase();
+  const normalizedPurpose = (params.purpose || 'GENERAL').trim().toUpperCase();
+  const scopeKey = `${normalizedEmail}::${normalizedPurpose}`;
   const now = params.nowMs ?? Date.now();
 
   if (isPostgresConfigured()) {
-    const emailHash = hashEmail(normalizedEmail);
+    const emailHash = hashEmail(scopeKey);
     return withPgTransaction(async (client) => {
       const res = await client.query<{
         id: string;
@@ -270,14 +276,14 @@ export async function verifyEmailOtp(params: {
     });
   }
 
-  const challenge = challenges.get(normalizedEmail);
+  const challenge = challenges.get(scopeKey);
   if (!challenge || now > challenge.expiresAt) {
-    if (challenge && now > challenge.expiresAt) challenges.delete(normalizedEmail);
+    if (challenge && now > challenge.expiresAt) challenges.delete(scopeKey);
     return { ok: false, reason: 'INVALID_OR_EXPIRED' };
   }
 
   if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
-    challenges.delete(normalizedEmail);
+    challenges.delete(scopeKey);
     return { ok: false, reason: 'MAX_ATTEMPTS' };
   }
 
@@ -287,14 +293,70 @@ export async function verifyEmailOtp(params: {
 
   if (!match) {
     if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
-      challenges.delete(normalizedEmail);
+      challenges.delete(scopeKey);
       return { ok: false, reason: 'MAX_ATTEMPTS' };
     }
     return { ok: false, reason: 'INVALID_OR_EXPIRED' };
   }
 
-  challenges.delete(normalizedEmail);
+  challenges.delete(scopeKey);
   return { ok: true };
+}
+
+export function issueOtpVerificationToken(params: {
+  email: string;
+  purpose: string;
+  ttlMs?: number;
+  nowMs?: number;
+}): string {
+  const now = params.nowMs ?? Date.now();
+  const payload = Buffer.from(
+    JSON.stringify({
+      email: params.email.trim().toLowerCase(),
+      purpose: params.purpose.trim().toUpperCase(),
+      exp: now + (params.ttlMs ?? 15 * 60 * 1000),
+    }),
+    'utf8'
+  ).toString('base64url');
+  const sig = createHmac('sha256', getOtpSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyOtpVerificationToken(params: {
+  token: string;
+  email: string;
+  purpose: string;
+  nowMs?: number;
+}): { valid: boolean; reason?: string } {
+  const parts = (params.token || '').split('.');
+  if (parts.length !== 2) return { valid: false, reason: 'Malformed verification token' };
+  const [payload, sig] = parts;
+  const expectedSig = createHmac('sha256', getOtpSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return { valid: false, reason: 'Invalid verification token signature' };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      email?: string;
+      purpose?: string;
+      exp?: number;
+    };
+    const now = params.nowMs ?? Date.now();
+    if (!parsed.exp || now > parsed.exp) {
+      return { valid: false, reason: 'Verification token expired' };
+    }
+    if (parsed.email !== params.email.trim().toLowerCase()) {
+      return { valid: false, reason: 'Verification token email mismatch' };
+    }
+    if (parsed.purpose !== params.purpose.trim().toUpperCase()) {
+      return { valid: false, reason: 'Verification token purpose mismatch' };
+    }
+    return { valid: true };
+  } catch {
+    return { valid: false, reason: 'Invalid verification token payload' };
+  }
 }
 
 export function clearOtpStoreForTest() {

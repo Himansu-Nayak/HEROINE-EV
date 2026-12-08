@@ -4,6 +4,7 @@ import { issueEmailOtp } from '@/lib/email/otp-service';
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
+  purpose: z.string().min(2).max(40).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
     const result = await issueEmailOtp({
       email: parsed.data.email,
+      purpose: parsed.data.purpose || 'LOGIN',
       clientIp,
     });
 

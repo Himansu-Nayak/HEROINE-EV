@@ -13,7 +13,7 @@ export function UnifiedOtpPanel({
   onVerified,
 }: {
   purpose?: string;
-  onVerified?: (identifier: string, districtId: string) => void;
+  onVerified?: (identifier: string, districtId: string, verificationToken?: string) => void;
 }) {
   const [locale, setLocale] = useState<HeroineLocale>(() => {
     if (typeof window === 'undefined') return 'en';
@@ -61,14 +61,18 @@ export function UnifiedOtpPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: trimmed, purpose }),
       });
-      const json = (await res.json()) as { ok?: boolean; error?: string; configured?: boolean };
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        emailConfigured?: boolean;
+      };
       if (!res.ok) {
         setErrorMsg(json.error || 'Unable to send verification OTP.');
         return;
       }
       setStep('otp');
       setStatusMsg(
-        json.configured === false
+        json.emailConfigured === false
           ? 'Email provider not configured in this environment; OTP challenge created in safe mode.'
           : 'Verification code dispatched. Check your inbox.'
       );
@@ -92,16 +96,20 @@ export function UnifiedOtpPanel({
       const res = await fetch('/api/auth/otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: identifier.trim(), otp: otp.trim(), purpose }),
+        body: JSON.stringify({ email: identifier.trim(), otpCode: otp.trim(), purpose }),
       });
-      const json = (await res.json()) as { ok?: boolean; error?: string };
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        verificationToken?: string;
+      };
       if (!res.ok || !json.ok) {
         setErrorMsg(json.error || 'Verification failed.');
         return;
       }
       setStep('verified');
       setStatusMsg('Identity verified.');
-      onVerified?.(identifier.trim(), districtId);
+      onVerified?.(identifier.trim(), districtId, json.verificationToken);
     } catch {
       setErrorMsg('Network error verifying OTP.');
     } finally {

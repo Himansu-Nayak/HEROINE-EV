@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
+import { verifyOtpVerificationToken } from '@/lib/email/otp-service';
 import {
   sendAdminNotification,
   sendDealerNotification,
   sendTransactionalEmail,
 } from '@/lib/email/email-service';
+
+const activeTestRides = new Map<string, string>();
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,9 +24,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const verificationToken = (body as { verificationToken?: string }).verificationToken;
+    if (verificationToken) {
+      const tokenCheck = verifyOtpVerificationToken({
+        token: verificationToken,
+        email: parsed.data.email,
+        purpose: 'TEST_RIDE',
+      });
+      if (!tokenCheck.valid) {
+        return NextResponse.json(
+          { ok: false, error: tokenCheck.reason || 'Invalid verification token for test ride' },
+          { status: 403 }
+        );
+      }
+    }
+
+    const rideKey = `${parsed.data.email.toLowerCase()}::${parsed.data.modelId}::${parsed.data.date}::${parsed.data.timeSlot}`;
+    if (activeTestRides.has(rideKey)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `A test-ride booking (${activeTestRides.get(rideKey)}) already exists for this slot.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const passCode = `HRN-${Math.floor(100 + Math.random() * 899)}-${parsed.data.modelId
       .slice(0, 3)
       .toUpperCase()}`;
+    activeTestRides.set(rideKey, passCode);
 
     const customerDelivery = await sendTransactionalEmail({
       templateId: 'test-ride-confirmation',

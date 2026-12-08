@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceBookingSchema } from '@/lib/validation';
+import { routeOdishaServiceRequest } from '@/lib/operations/service-routing';
 import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
@@ -11,6 +12,18 @@ export async function POST(request: NextRequest) {
         { ok: false, error: parsed.error.issues[0]?.message || 'Validation failed' },
         { status: 400 }
       );
+    }
+
+    const { districtId, pinCode } = body as { districtId?: string; pinCode?: string };
+    const routing =
+      districtId || pinCode
+        ? routeOdishaServiceRequest({
+            districtId: districtId || '',
+            pinCode: pinCode || '',
+          })
+        : null;
+    if (routing && !routing.ok) {
+      return NextResponse.json({ ok: false, error: routing.error }, { status: 400 });
     }
 
     const ticketId = `SVC-${Math.floor(10000 + Math.random() * 89999)}`;
@@ -39,9 +52,19 @@ export async function POST(request: NextRequest) {
       ok: true,
       prototypeMode: !deliveryConfigured,
       ticketId,
-      booking: { ...parsed.data, ticketId, status: 'PROTOTYPE_SCHEDULED', createdAt: new Date().toISOString() },
+      booking: {
+        ...parsed.data,
+        ticketId,
+        workflowStatus: 'NEW',
+        routing: routing && routing.ok ? routing : null,
+        status: 'PROTOTYPE_SCHEDULED',
+        createdAt: new Date().toISOString(),
+      },
       emailDelivery: { configured: deliveryConfigured, status: deliveryStatus },
-      notice: 'Service slot recorded. Live Automotive Cloud workshop sync pending.',
+      notice:
+        routing && routing.ok
+          ? routing.notice
+          : 'Service slot recorded. Live Automotive Cloud workshop sync pending.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
