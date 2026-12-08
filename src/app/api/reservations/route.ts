@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { reservationSchema } from '@/lib/validation';
+import { buildConfigurationSummary } from '@/lib/configurator/engine';
 import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
@@ -13,6 +14,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Revalidate configuration server-side (never trust client-submitted price/accessories)
+    const serverConfig = buildConfigurationSummary({
+      vehicleId: parsed.data.modelId,
+      variantId: parsed.data.variantId,
+      finishId: parsed.data.colorwayId,
+      accessoryIds: parsed.data.accessoryIds ?? [],
+    });
+
     const reservationId = `RES-${Math.floor(100000 + Math.random() * 899999)}`;
 
     const customerDelivery = await sendTransactionalEmail({
@@ -22,8 +31,8 @@ export async function POST(request: NextRequest) {
       data: {
         reservationCode: reservationId,
         fullName: parsed.data.fullName,
-        modelId: parsed.data.modelId,
-        colorway: parsed.data.colorwayId,
+        modelId: serverConfig.facts.vehicle.id,
+        colorway: serverConfig.facts.finish.id,
         city: parsed.data.city,
       },
     });
@@ -40,6 +49,12 @@ export async function POST(request: NextRequest) {
       reservationId,
       reservation: {
         ...parsed.data,
+        modelId: serverConfig.facts.vehicle.id,
+        colorwayId: serverConfig.facts.finish.id,
+        accessoryIds: serverConfig.selections.accessoryIds,
+        configRef: serverConfig.configRef,
+        verifiedBasePriceInr: serverConfig.facts.verifiedBasePriceInr,
+        quotationRequired: serverConfig.unverified.quotationRequired,
         reservationId,
         status: 'PROTOTYPE_HELD',
         createdAt: new Date().toISOString(),

@@ -5,6 +5,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { VEHICLES } from '@/data/vehicles';
 import {
+  buildConfigurationSummary,
+  parseConfigFromSearchParams,
+  serializeConfigToSearchParams,
+} from '@/lib/configurator/engine';
+import { formatInr } from '@/lib/formatters';
+import {
   createReservation,
   fetchDealers,
   type DealerView,
@@ -16,15 +22,16 @@ import { phoneRegex } from '@/lib/validation';
 
 function ReserveContent() {
   const searchParams = useSearchParams();
-  const initialModel = searchParams.get('model') || VEHICLES[0].id;
+  const initialParsed = parseConfigFromSearchParams(searchParams);
   const initialCity = searchParams.get('city') || 'Bengaluru';
 
   const [dealers, setDealers] = useState<DealerView[]>([]);
-  const [modelId, setModelId] = useState(
-    VEHICLES.some((v) => v.id === initialModel) ? initialModel : VEHICLES[0].id
-  );
+  const [modelId, setModelId] = useState(initialParsed.configuration.vehicleId);
   const selectedModel = VEHICLES.find((v) => v.id === modelId) || VEHICLES[0];
-  const [colorwayId, setColorwayId] = useState(selectedModel.colorways[0].id);
+  const [colorwayId, setColorwayId] = useState(initialParsed.configuration.finishId);
+  const [accessoryIds, setAccessoryIds] = useState<string[]>(
+    initialParsed.configuration.accessoryIds
+  );
   const [city, setCity] = useState(initialCity);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,6 +48,13 @@ function ReserveContent() {
 
   const activeColor =
     selectedModel.colorways.find((c) => c.id === colorwayId) || selectedModel.colorways[0];
+  const configSummary = buildConfigurationSummary({
+    vehicleId: selectedModel.id,
+    variantId: `${selectedModel.id}-standard`,
+    finishId: activeColor.id,
+    accessoryIds,
+  });
+  const configureHref = `/vehicles/configure?${serializeConfigToSearchParams(configSummary.selections).toString()}`;
   const cities = dealers.length > 0 ? Array.from(new Set(dealers.map((d) => d.city))) : ['Bengaluru', 'Mumbai', 'Delhi'];
 
   async function handleSubmit(e: React.FormEvent) {
@@ -121,6 +135,13 @@ function ReserveContent() {
                       onClick={() => {
                         setModelId(v.id);
                         setColorwayId(v.colorways[0].id);
+                        setAccessoryIds((prev) =>
+                          buildConfigurationSummary({
+                            vehicleId: v.id,
+                            finishId: v.colorways[0].id,
+                            accessoryIds: prev,
+                          }).selections.accessoryIds
+                        );
                       }}
                       className={`py-2.5 px-3 rounded-xl border text-xs font-badge-pill uppercase cursor-pointer ${
                         modelId === v.id
@@ -155,6 +176,44 @@ function ReserveContent() {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="pt-3 border-t border-surface-border space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-telemetry-muted uppercase">Config Ref</span>
+                  <span className="font-mono text-primary">{configSummary.configRef}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-telemetry-muted uppercase">Verified Ex-Showroom</span>
+                  <span className="font-mono text-pure-white font-semibold">
+                    {formatInr(configSummary.facts.verifiedBasePriceInr)}
+                  </span>
+                </div>
+                {configSummary.facts.accessories.length > 0 && (
+                  <div className="pt-1">
+                    <span className="font-mono text-telemetry-muted uppercase block mb-1">
+                      Attached Accessories ({configSummary.facts.accessories.length})
+                    </span>
+                    <ul className="space-y-1 text-on-surface-variant">
+                      {configSummary.facts.accessories.map((a) => (
+                        <li key={a.id} className="flex justify-between gap-2">
+                          <span>{a.name}</span>
+                          <span className="font-mono text-secondary">{a.priceFormatted}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {configSummary.unverified.quotationRequired && (
+                  <p className="text-[11px] text-secondary">
+                    Final studio quotation required for selected accessories.
+                  </p>
+                )}
+                <Link
+                  href={configureHref}
+                  className="inline-block font-badge-pill text-[11px] uppercase text-primary hover:underline pt-1"
+                >
+                  Modify Configuration in Studio →
+                </Link>
               </div>
             </div>
           </div>
