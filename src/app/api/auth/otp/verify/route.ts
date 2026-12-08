@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { issueOtpVerificationToken, verifyEmailOtp } from '@/lib/email/otp-service';
+import { issueDurableOtpVerificationToken, verifyEmailOtp } from '@/lib/email/otp-service';
 
 const verifyOtpSchema = z.object({
   email: z.string().email(),
@@ -33,9 +33,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const verificationToken = issueOtpVerificationToken({
+    const verificationToken = await issueDurableOtpVerificationToken({
       email: parsed.data.email,
       purpose,
+      challengeId: res.challengeId,
     });
 
     return NextResponse.json({

@@ -1,13 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { reservationSchema } from '@/lib/validation';
 import { buildConfigurationSummary } from '@/lib/configurator/engine';
-import { verifyOtpVerificationToken } from '@/lib/email/otp-service';
-import { sendAdminNotification, sendTransactionalEmail } from '@/lib/email/email-service';
-
-const activeHolds = new Map<string, string>();
-const idempotencyResponses = new Map<string, Record<string, unknown>>();
+import {
+  consumeOtpVerificationToken,
+  verifyOtpVerificationToken,
+} from '@/lib/email/otp-service';
+import {
+  acquireIdempotencyLock,
+  completeIdempotencyRecord,
+  failIdempotencyRecord,
+} from '@/lib/operations/idempotency';
+import { createDurableReservationHold } from '@/lib/operations/durable-workflows';
+import { processNotificationOutboxBatch } from '@/lib/email/outbox-service';
+import { isPostgresConfigured } from '@/lib/email/pg-pool';
+import { sendAdminNotification } from '@/lib/email/email-service';
 
 export async function POST(request: NextRequest) {
+  let idemRecordId: string | null = null;
   try {
     const body = await request.json();
     const parsed = reservationSchema.safeParse(body);
@@ -20,14 +30,14 @@ export async function POST(request: NextRequest) {
 
     const verificationToken = (body as { verificationToken?: string }).verificationToken;
     if (verificationToken) {
-      const tokenCheck = verifyOtpVerificationToken({
+      const fastCheck = verifyOtpVerificationToken({
         token: verificationToken,
         email: parsed.data.email,
         purpose: 'RESERVATION',
       });
-      if (!tokenCheck.valid) {
+      if (!fastCheck.valid) {
         return NextResponse.json(
-          { ok: false, error: tokenCheck.reason || 'Invalid verification token for reservation' },
+          { ok: false, error: fastCheck.reason || 'Invalid verification token for reservation' },
           { status: 403 }
         );
       }
@@ -36,8 +46,37 @@ export async function POST(request: NextRequest) {
     const idemKey =
       request.headers.get('x-idempotency-key')?.trim() ||
       (body as { idempotencyKey?: string }).idempotencyKey?.trim();
-    if (idemKey && idempotencyResponses.has(idemKey)) {
-      return NextResponse.json(idempotencyResponses.get(idemKey));
+
+    if (idemKey) {
+      const lock = await acquireIdempotencyLock({
+        callerScope: parsed.data.email,
+        operationType: 'RESERVATION',
+        idempotencyKey: idemKey,
+        requestPayload: parsed.data,
+      });
+      if (lock.outcome === 'REPLAY') {
+        return NextResponse.json(lock.responseBody, { status: lock.responseStatus });
+      }
+      if (lock.outcome === 'CONFLICT_MISMATCH' || lock.outcome === 'IN_PROGRESS') {
+        return NextResponse.json({ ok: false, error: lock.error }, { status: 409 });
+      }
+      idemRecordId = lock.recordId;
+    }
+
+    if (verificationToken) {
+      const consumed = await consumeOtpVerificationToken({
+        token: verificationToken,
+        email: parsed.data.email,
+        purpose: 'RESERVATION',
+        operation: idemKey ? `RESERVATION:${idemKey}` : 'RESERVATION',
+      });
+      if (!consumed.valid) {
+        if (idemRecordId) await failIdempotencyRecord({ recordId: idemRecordId });
+        return NextResponse.json(
+          { ok: false, error: consumed.reason || 'Verification grant already consumed or expired' },
+          { status: 403 }
+        );
+      }
     }
 
     // Revalidate configuration server-side (never trust client-submitted price/accessories)
@@ -48,42 +87,43 @@ export async function POST(request: NextRequest) {
       accessoryIds: parsed.data.accessoryIds ?? [],
     });
 
-    const holdKey = `${parsed.data.email.toLowerCase()}::${serverConfig.facts.vehicle.id}::${serverConfig.facts.finish.id}`;
-    if (activeHolds.has(holdKey)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `An active allocation hold (${activeHolds.get(holdKey)}) already exists for this email and configuration.`,
-        },
-        { status: 409 }
-      );
-    }
-
-    const reservationId = `RES-${Math.floor(100000 + Math.random() * 899999)}`;
-
-    const customerDelivery = await sendTransactionalEmail({
-      templateId: 'reservation-confirmation',
-      to: parsed.data.email,
-      idempotencyKey: `reservation:${reservationId}`,
-      data: {
-        reservationCode: reservationId,
-        fullName: parsed.data.fullName,
-        modelId: serverConfig.facts.vehicle.id,
-        colorway: serverConfig.facts.finish.id,
-        city: parsed.data.city,
-      },
+    const correlationId = request.headers.get('x-request-id') || randomUUID();
+    const hold = await createDurableReservationHold({
+      email: parsed.data.email,
+      fullName: parsed.data.fullName,
+      city: parsed.data.city,
+      vehicleSlug: serverConfig.facts.vehicle.id,
+      variantId: serverConfig.facts.variant.id,
+      colorwaySlug: serverConfig.facts.finish.id,
+      configRef: serverConfig.configRef,
+      verifiedBasePriceInr: serverConfig.facts.verifiedBasePriceInr,
+      quotationRequired: serverConfig.unverified.quotationRequired,
+      correlationId,
     });
 
+    if (!hold.ok) {
+      const errBody = { ok: false, error: hold.error };
+      if (idemRecordId) {
+        await completeIdempotencyRecord({
+          recordId: idemRecordId,
+          responseStatus: 409,
+          responseBody: errBody,
+        });
+      }
+      return NextResponse.json(errBody, { status: 409 });
+    }
+
+    const outboxBatch = await processNotificationOutboxBatch({ limit: 5 });
     await sendAdminNotification({
       eventName: 'RESERVATION_HELD',
-      referenceId: reservationId,
-      idempotencyKey: `admin-res:${reservationId}`,
+      referenceId: hold.reservationCode,
+      idempotencyKey: `admin-res:${hold.reservationCode}`,
     });
 
     const payload = {
       ok: true,
-      prototypeMode: !customerDelivery.configured,
-      reservationId,
+      prototypeMode: !isPostgresConfigured(),
+      reservationId: hold.reservationCode,
       reservation: {
         ...parsed.data,
         modelId: serverConfig.facts.vehicle.id,
@@ -92,22 +132,33 @@ export async function POST(request: NextRequest) {
         configRef: serverConfig.configRef,
         verifiedBasePriceInr: serverConfig.facts.verifiedBasePriceInr,
         quotationRequired: serverConfig.unverified.quotationRequired,
-        reservationId,
-        status: 'PROTOTYPE_HELD',
+        reservationId: hold.reservationCode,
+        status: hold.status,
+        expiresAt: hold.expiresAt,
         createdAt: new Date().toISOString(),
       },
       emailDelivery: {
-        configured: customerDelivery.configured,
-        status: customerDelivery.status,
-        messageId: customerDelivery.messageId,
+        configured: isPostgresConfigured(),
+        status: outboxBatch.delivered > 0 ? 'DELIVERED' : 'QUEUED_OUTBOX',
       },
       notice:
-        'Allocation hold recorded (non-payment HELD). Payment gateway integration is not active.',
+        'Allocation hold recorded durably (non-payment HELD). Payment gateway integration is not active.',
     };
-    activeHolds.set(holdKey, reservationId);
-    if (idemKey) idempotencyResponses.set(idemKey, payload);
+
+    if (idemRecordId) {
+      await completeIdempotencyRecord({
+        recordId: idemRecordId,
+        responseStatus: 200,
+        responseBody: payload,
+        referenceId: hold.reservationCode,
+      });
+    }
+
     return NextResponse.json(payload);
   } catch {
+    if (idemRecordId) {
+      await failIdempotencyRecord({ recordId: idemRecordId }).catch(() => undefined);
+    }
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }
 }

@@ -24,6 +24,14 @@ export function setMockPgExecutor(executor: PgExecutor | null) {
   mockExecutor = executor;
 }
 
+export async function closePgPool(): Promise<void> {
+  if (pool) {
+    const p = pool;
+    pool = null;
+    await p.end();
+  }
+}
+
 export function isPostgresConfigured(): boolean {
   if (mockExecutor) return mockExecutor.isConfigured();
   if (process.env.DATABASE_URL?.trim()) return true;

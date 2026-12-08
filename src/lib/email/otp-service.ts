@@ -17,12 +17,31 @@ const OTP_COOLDOWN_MS = 60 * 1000;
 const IP_WINDOW_MS = 15 * 60 * 1000;
 const IP_MAX_REQUESTS = 10;
 
+interface OtpGrantRecord {
+  jti: string;
+  challengeId?: string;
+  emailHash: string;
+  purpose: string;
+  issuedAt: number;
+  expiresAt: number;
+  consumedAt: number | null;
+  consumedByOperation?: string;
+}
+
 const challenges = new Map<string, OtpChallenge>();
 const ipRequests = new Map<string, number[]>();
+const otpGrants = new Map<string, OtpGrantRecord>();
 const runtimeFallbackSecret = randomBytes(32).toString('hex');
 
 function getOtpSecret(): string {
-  return process.env.OTP_HASH_SECRET?.trim() || runtimeFallbackSecret;
+  const configured = process.env.OTP_HASH_SECRET?.trim();
+  const isProdRuntime =
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+  if (isProdRuntime && (!configured || configured.length < 32)) {
+    throw new Error('OTP_HASH_SECRET (min 32 chars) is required in production');
+  }
+  return configured || runtimeFallbackSecret;
 }
 
 function hashEmail(normalizedEmail: string): string {
@@ -210,7 +229,7 @@ export async function verifyEmailOtp(params: {
   otpCode: string;
   purpose?: string;
   nowMs?: number;
-}): Promise<{ ok: boolean; reason?: 'INVALID_OR_EXPIRED' | 'MAX_ATTEMPTS' }> {
+}): Promise<{ ok: boolean; challengeId?: string; reason?: 'INVALID_OR_EXPIRED' | 'MAX_ATTEMPTS' }> {
   assertDurablePersistenceReady();
   const parsed = emailAddressSchema.safeParse(params.email);
   if (!parsed.success || !/^\d{6}$/.test(params.otpCode.trim())) {
@@ -272,7 +291,7 @@ export async function verifyEmailOtp(params: {
         'UPDATE email_otp_challenges SET attempts = attempts + 1, consumed_at = $1 WHERE id = $2',
         [new Date(now).toISOString(), row.id]
       );
-      return { ok: true };
+      return { ok: true, challengeId: row.id };
     });
   }
 
@@ -306,15 +325,36 @@ export async function verifyEmailOtp(params: {
 export function issueOtpVerificationToken(params: {
   email: string;
   purpose: string;
+  challengeId?: string;
+  jti?: string;
   ttlMs?: number;
   nowMs?: number;
 }): string {
   const now = params.nowMs ?? Date.now();
+  const ttlMs = params.ttlMs ?? 15 * 60 * 1000;
+  const jti = params.jti ?? randomUUID();
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const normalizedPurpose = params.purpose.trim().toUpperCase();
+  const expiresAt = now + ttlMs;
+
+  otpGrants.set(jti, {
+    jti,
+    challengeId: params.challengeId,
+    emailHash: hashEmail(normalizedEmail),
+    purpose: normalizedPurpose,
+    issuedAt: now,
+    expiresAt,
+    consumedAt: null,
+  });
+
   const payload = Buffer.from(
     JSON.stringify({
-      email: params.email.trim().toLowerCase(),
-      purpose: params.purpose.trim().toUpperCase(),
-      exp: now + (params.ttlMs ?? 15 * 60 * 1000),
+      jti,
+      challengeId: params.challengeId,
+      email: normalizedEmail,
+      purpose: normalizedPurpose,
+      iat: now,
+      exp: expiresAt,
     }),
     'utf8'
   ).toString('base64url');
@@ -322,12 +362,48 @@ export function issueOtpVerificationToken(params: {
   return `${payload}.${sig}`;
 }
 
+export async function issueDurableOtpVerificationToken(params: {
+  email: string;
+  purpose: string;
+  challengeId?: string;
+  ttlMs?: number;
+  nowMs?: number;
+}): Promise<string> {
+  assertDurablePersistenceReady();
+  const now = params.nowMs ?? Date.now();
+  const ttlMs = params.ttlMs ?? 15 * 60 * 1000;
+  const jti = randomUUID();
+  const token = issueOtpVerificationToken({ ...params, jti, ttlMs, nowMs: now });
+
+  if (isPostgresConfigured()) {
+    const emailHash = hashEmail(params.email.trim().toLowerCase());
+    const normalizedPurpose = params.purpose.trim().toUpperCase();
+    await withPgTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO otp_verification_grants
+          (jti, challenge_id, email_hash, purpose, issued_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          jti,
+          params.challengeId ?? null,
+          emailHash,
+          normalizedPurpose,
+          new Date(now).toISOString(),
+          new Date(now + ttlMs).toISOString(),
+        ]
+      );
+    });
+  }
+
+  return token;
+}
+
 export function verifyOtpVerificationToken(params: {
   token: string;
   email: string;
   purpose: string;
   nowMs?: number;
-}): { valid: boolean; reason?: string } {
+}): { valid: boolean; jti?: string; challengeId?: string; reason?: string } {
   const parts = (params.token || '').split('.');
   if (parts.length !== 2) return { valid: false, reason: 'Malformed verification token' };
   const [payload, sig] = parts;
@@ -339,13 +415,16 @@ export function verifyOtpVerificationToken(params: {
   }
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      jti?: string;
+      challengeId?: string;
       email?: string;
       purpose?: string;
+      iat?: number;
       exp?: number;
     };
     const now = params.nowMs ?? Date.now();
-    if (!parsed.exp || now > parsed.exp) {
-      return { valid: false, reason: 'Verification token expired' };
+    if (!parsed.jti || !parsed.exp || now > parsed.exp) {
+      return { valid: false, reason: 'Verification token expired or missing grant ID' };
     }
     if (parsed.email !== params.email.trim().toLowerCase()) {
       return { valid: false, reason: 'Verification token email mismatch' };
@@ -353,13 +432,66 @@ export function verifyOtpVerificationToken(params: {
     if (parsed.purpose !== params.purpose.trim().toUpperCase()) {
       return { valid: false, reason: 'Verification token purpose mismatch' };
     }
-    return { valid: true };
+    return { valid: true, jti: parsed.jti, challengeId: parsed.challengeId };
   } catch {
     return { valid: false, reason: 'Invalid verification token payload' };
   }
 }
 
+export async function consumeOtpVerificationToken(params: {
+  token: string;
+  email: string;
+  purpose: string;
+  operation: string;
+  nowMs?: number;
+}): Promise<{ valid: boolean; jti?: string; reason?: string }> {
+  assertDurablePersistenceReady();
+  const check = verifyOtpVerificationToken(params);
+  if (!check.valid || !check.jti) {
+    return { valid: false, reason: check.reason || 'Invalid verification token' };
+  }
+
+  const now = params.nowMs ?? Date.now();
+  const emailHash = hashEmail(params.email.trim().toLowerCase());
+  const normalizedPurpose = params.purpose.trim().toUpperCase();
+
+  if (isPostgresConfigured()) {
+    return withPgTransaction(async (client) => {
+      const res = await client.query<{ jti: string }>(
+        `UPDATE otp_verification_grants
+         SET consumed_at = $1, consumed_by_operation = $2
+         WHERE jti = $3
+           AND email_hash = $4
+           AND purpose = $5
+           AND consumed_at IS NULL
+           AND expires_at > $1
+         RETURNING jti`,
+        [new Date(now).toISOString(), params.operation, check.jti, emailHash, normalizedPurpose]
+      );
+      if (res.rowCount === 0) {
+        return { valid: false, reason: 'Verification grant already consumed, unknown, or expired' };
+      }
+      return { valid: true, jti: check.jti };
+    });
+  }
+
+  const grant = otpGrants.get(check.jti);
+  if (!grant) {
+    return { valid: false, reason: 'Verification grant not found (possibly invalidated by restart)' };
+  }
+  if (grant.consumedAt !== null) {
+    return { valid: false, reason: 'Verification grant already consumed' };
+  }
+  if (now > grant.expiresAt || grant.emailHash !== emailHash || grant.purpose !== normalizedPurpose) {
+    return { valid: false, reason: 'Verification grant expired or mismatched' };
+  }
+  grant.consumedAt = now;
+  grant.consumedByOperation = params.operation;
+  return { valid: true, jti: check.jti };
+}
+
 export function clearOtpStoreForTest() {
   challenges.clear();
   ipRequests.clear();
+  otpGrants.clear();
 }
