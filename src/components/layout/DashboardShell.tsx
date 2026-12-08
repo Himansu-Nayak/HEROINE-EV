@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Icon } from '@/components/ui/Icon';
+import { MotionSignal } from '@/components/motion/MotionSignal';
+import { MotionPauseControl } from '@/components/motion/MotionPauseControl';
 import { AuthProvider, useAuth } from '@/components/auth/AuthContext';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 
@@ -45,11 +47,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             </button>
             <BrandLogo href="/" />
             <div className="hidden md:flex items-center gap-space-xs px-space-sm py-1 rounded-full border border-primary/30 bg-primary/10 text-primary">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              <MotionSignal accent="primary" size="xs" />
               <span className="font-badge-pill text-badge-pill uppercase tracking-widest">
                 Digital Garage Hub
               </span>
             </div>
+            <MotionPauseControl className="hidden lg:inline-flex" />
           </div>
 
           <div className="flex items-center gap-space-sm sm:gap-space-md">

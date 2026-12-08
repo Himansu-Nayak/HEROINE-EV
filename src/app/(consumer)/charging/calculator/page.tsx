@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { calculateCommuteSavings, formatInr } from '@/lib/formatters';
 import { Container } from '@/components/ui/Container';
+import { TelemetryCounter } from '@/components/motion/TelemetryCounter';
 
 export default function ChargingCalculatorPage() {
   const [dailyKm, setDailyKm] = useState(35);
@@ -106,7 +107,7 @@ export default function ChargingCalculatorPage() {
                 HEROINE DUAL PACK VS. ICE SCOOTER BURNOUT
               </span>
               <h2 className="font-headline-md text-pure-white uppercase mt-2">
-                {formatInr(stats.fiveYearSavings)}
+                <TelemetryCounter value={stats.fiveYearSavings} formatter={formatInr} />
               </h2>
               <p className="text-xs font-label-data uppercase text-telemetry-muted">
                 Estimated 5-Year Cumulative Pocket Savings ({stats.annualKm.toLocaleString('en-IN')} km/yr)
@@ -116,25 +117,25 @@ export default function ChargingCalculatorPage() {
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-surface-border">
                   <span className="text-xs uppercase text-telemetry-muted block">ICE 125cc Annual</span>
                   <span className="font-headline-md text-telemetry-muted line-through">
-                    {formatInr(stats.annualPetrol)}/yr
+                    <TelemetryCounter value={stats.annualPetrol} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-primary/10 border border-primary/30">
                   <span className="text-xs uppercase text-primary block">HEROINE Pulse S Annual</span>
                   <span className="font-headline-md text-primary font-bold">
-                    {formatInr(stats.annualEv)}/yr
+                    <TelemetryCounter value={stats.annualEv} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-surface-border">
                   <span className="text-xs uppercase text-telemetry-muted block">3-Year Net Savings</span>
                   <span className="font-headline-sm text-secondary font-bold">
-                    {formatInr(stats.threeYearSavings)}
+                    <TelemetryCounter value={stats.threeYearSavings} formatter={formatInr} />
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-surface-border">
                   <span className="text-xs uppercase text-telemetry-muted block">Annual Tailpipe CO₂ Offset</span>
                   <span className="font-headline-sm text-primary font-bold">
-                    {stats.co2SavedKg} kg
+                    <TelemetryCounter value={stats.co2SavedKg} suffix=" kg" />
                   </span>
                 </div>
               </div>

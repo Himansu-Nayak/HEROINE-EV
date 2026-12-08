@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "../styles/motion-tokens.css";
+@import "../styles/motion-scenes.css";
+@import "../styles/motion-interactions.css";
+@import "../styles/motion-accessibility.css";
 
 /* Self-hosted fonts via @fontsource — no network required during build */
 @import "@fontsource/space-grotesk/400.css";

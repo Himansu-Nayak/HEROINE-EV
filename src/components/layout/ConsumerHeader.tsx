@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
+import { MotionSignal } from '@/components/motion/MotionSignal';
 import { HEADER_NAV_ITEMS, MEGA_MENUS, SEARCH_INDEX } from '@/data/navigation';
 
 const CITIES = ['Bengaluru · IN', 'Mumbai · IN', 'Delhi NCR · IN', 'Hyderabad · IN', 'Pune · IN'];
@@ -72,7 +73,7 @@ export function ConsumerHeader() {
         >
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
             <div className="hidden sm:flex items-center gap-2 shrink-0">
-              <span className="inline-block w-2 h-2 rounded-full bg-brand-green animate-pulse" />
+              <MotionSignal accent="primary" size="sm" />
               <span className="text-brand-green font-bold uppercase tracking-widest text-[11px]">
                 OTA Core Update
               </span>
@@ -247,7 +248,7 @@ export function ConsumerHeader() {
 
         {/* Desktop Mega-Menu Overlay */}
         {openMenu && (
-          <div className="hidden xl:block absolute left-0 top-full w-full bg-[#111111]/98 backdrop-blur-2xl border-b border-surface-border shadow-2xl py-8 px-margin z-40">
+          <div className="kml-panel-enter hidden xl:block absolute left-0 top-full w-full bg-[#111111]/98 backdrop-blur-2xl border-b border-surface-border shadow-2xl py-8 px-margin z-40">
             <div className="max-w-[1440px] mx-auto">
               {openMenu === 'vehicles' ? (
                 <>
@@ -354,7 +355,7 @@ export function ConsumerHeader() {
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
-          className="fixed inset-0 top-20 z-50 bg-deep-black/98 backdrop-blur-2xl overflow-y-auto px-margin-mobile py-space-lg xl:hidden border-t border-surface-border"
+          className="kml-drawer-enter fixed inset-0 top-20 z-50 bg-deep-black/98 backdrop-blur-2xl overflow-y-auto px-margin-mobile py-space-lg xl:hidden border-t border-surface-border"
         >
           <div className="flex flex-col gap-space-md max-w-xl mx-auto pb-16">
             <div className="grid grid-cols-2 gap-space-sm">
@@ -460,7 +461,7 @@ export function ConsumerHeader() {
           onClick={() => setSearchOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-2xl bg-surface-dark border border-surface-border shadow-2xl overflow-hidden"
+            className="kml-panel-enter w-full max-w-2xl rounded-2xl bg-surface-dark border border-surface-border shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 px-5 py-4 border-b border-surface-border">
