@@ -7,6 +7,7 @@ import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { TelemetryMetric } from '@/components/ui/TelemetryMetric';
+import { PrecisionAssembly } from '@/components/motion/PrecisionAssembly';
 
 const pulseS = VEHICLES[0];
 
@@ -271,6 +272,38 @@ export default function PulseSDetailPage() {
               </Link>
             </div>
           </div>
+        </Container>
+      </section>
+
+      {/* Precision Assembly Architecture */}
+      <section className="py-space-xl bg-deep-black border-b border-surface-border">
+        <Container>
+          <PrecisionAssembly
+            title="HEROINE Pulse S Chassis & Powertrain Stack"
+            layers={[
+              {
+                id: 'monocoque',
+                code: 'LYR-01',
+                title: 'Aerospace Carbon Monocoque',
+                spec: 'Torsional +42%',
+                description: 'Die-cast alloy subframe with balanced 48:52 center of mass.',
+              },
+              {
+                id: 'cells',
+                code: 'LYR-02',
+                title: 'Dual HyperDrive™ Cells',
+                spec: '3.94 kWh · 165 km',
+                description: 'Two hot-swappable 60V 30Ah modules with IP67 thermal encapsulation.',
+              },
+              {
+                id: 'drive',
+                code: 'LYR-03',
+                title: '11.5 kW Mid-Drive PMSM',
+                spec: '105 km/h · 2.9s',
+                description: '148 Nm rear-wheel torque with regenerative eco-brake recovery.',
+              },
+            ]}
+          />
         </Container>
       </section>
 

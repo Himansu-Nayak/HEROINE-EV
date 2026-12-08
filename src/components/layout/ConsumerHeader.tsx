@@ -100,7 +100,7 @@ export function ConsumerHeader() {
       )}
 
       <header
-        className="sticky top-0 left-0 right-0 w-full z-40 bg-[#111111]/90 backdrop-blur-xl border-b border-surface-border"
+        className="sticky top-0 left-0 right-0 w-full z-40 bg-[#111111]/90 backdrop-blur-xl border-b border-surface-border overflow-x-clip"
         onMouseLeave={() => setOpenMenu(null)}
       >
         <div className="h-20 w-full px-3 sm:px-margin-mobile lg:px-6 2xl:px-margin mx-auto max-w-[1440px] flex items-center justify-between gap-2 xl:gap-4">
