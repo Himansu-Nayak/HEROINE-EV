@@ -70,6 +70,9 @@ export const careerApplicationSchema = z.object({
 export const reservationSchema = z.object({
   modelId: z.string().min(1),
   colorwayId: z.string().min(1),
+  variantId: z.string().optional(),
+  accessoryIds: z.array(z.string()).max(10).optional(),
+  configRef: z.string().optional(),
   city: z.string().min(2, 'Select delivery city'),
   fullName: z.string().trim().min(2, 'Enter your full name'),
   email: z.string().trim().email('Enter a valid email'),

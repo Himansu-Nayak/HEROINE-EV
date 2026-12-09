@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "../styles/motion-tokens.css";
+@import "../styles/motion-scenes.css";
+@import "../styles/motion-interactions.css";
+@import "../styles/motion-accessibility.css";
 
 /* Self-hosted fonts via @fontsource — no network required during build */
 @import "@fontsource/space-grotesk/400.css";
@@ -198,6 +202,14 @@
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 /* Phosphor halo utilities */

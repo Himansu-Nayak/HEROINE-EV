@@ -81,11 +81,11 @@ export default function VehicleComparePage() {
                   ))}
                 </select>
               </div>
-              <div className="h-52 rounded-xl overflow-hidden bg-surface-container-lowest">
+              <div className="h-52 rounded-xl overflow-hidden bg-pure-white p-3 flex items-center justify-center">
                 <StitchImage
                   src={item.vehicle.image}
                   alt={item.vehicle.alt}
-                  className="w-full h-full object-cover"
+                  className="max-h-44 w-auto object-contain"
                 />
               </div>
               <div className="flex items-baseline justify-between">
@@ -94,8 +94,8 @@ export default function VehicleComparePage() {
               </div>
               <div className="flex gap-2">
                 <Link
-                  href={`/reserve?model=${item.vehicle.id}`}
-                  className="flex-1 py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase text-center"
+                  href={`/vehicles/configure?model=${item.vehicle.id}`}
+                  className="kml-cta-torque flex-1 py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase text-center"
                 >
                   Configure {item.vehicle.name}
                 </Link>

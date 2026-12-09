@@ -6,9 +6,11 @@ import { usePathname } from 'next/navigation';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
+import { MotionSignal } from '@/components/motion/MotionSignal';
 import { HEADER_NAV_ITEMS, MEGA_MENUS, SEARCH_INDEX } from '@/data/navigation';
+import { ODISHA_PRIMARY_CITIES } from '@/data/odisha';
 
-const CITIES = ['Bengaluru · IN', 'Mumbai · IN', 'Delhi NCR · IN', 'Hyderabad · IN', 'Pune · IN'];
+const CITIES = ODISHA_PRIMARY_CITIES;
 
 export function ConsumerHeader() {
   const pathname = usePathname();
@@ -72,18 +74,18 @@ export function ConsumerHeader() {
         >
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
             <div className="hidden sm:flex items-center gap-2 shrink-0">
-              <span className="inline-block w-2 h-2 rounded-full bg-brand-green animate-pulse" />
+              <MotionSignal accent="primary" size="sm" />
               <span className="text-brand-green font-bold uppercase tracking-widest text-[11px]">
                 OTA Core Update
               </span>
             </div>
             <div className="flex-1 text-center font-medium tracking-widest text-[10px] sm:text-[11px] uppercase text-on-surface">
-              GEN 3 TELEMETRY LIVE • NATIONWIDE SUPERGRID EXPANSION TO 48 HUBS •{' '}
+              ODISHA 30-DISTRICT DIGITAL SERVICES LIVE • DISCOVER EV CHARGING ACROSS ODISHA •{' '}
               <Link
                 href="/test-ride/book"
                 className="text-brand-pink hover:underline font-bold"
               >
-                BOOK AN EXCLUSIVE AT-HOME TEST RIDE
+                BOOK TEST RIDE IN ODISHA
               </Link>
             </div>
             <button
@@ -99,7 +101,7 @@ export function ConsumerHeader() {
       )}
 
       <header
-        className="sticky top-0 left-0 right-0 w-full z-40 bg-[#111111]/90 backdrop-blur-xl border-b border-surface-border"
+        className="sticky top-0 left-0 right-0 w-full z-40 bg-[#111111]/90 backdrop-blur-xl border-b border-surface-border overflow-x-clip"
         onMouseLeave={() => setOpenMenu(null)}
       >
         <div className="h-20 w-full px-3 sm:px-margin-mobile lg:px-6 2xl:px-margin mx-auto max-w-[1440px] flex items-center justify-between gap-2 xl:gap-4">
@@ -247,7 +249,7 @@ export function ConsumerHeader() {
 
         {/* Desktop Mega-Menu Overlay */}
         {openMenu && (
-          <div className="hidden xl:block absolute left-0 top-full w-full bg-[#111111]/98 backdrop-blur-2xl border-b border-surface-border shadow-2xl py-8 px-margin z-40">
+          <div className="kml-panel-enter hidden xl:block absolute left-0 top-full w-full bg-[#111111]/98 backdrop-blur-2xl border-b border-surface-border shadow-2xl py-8 px-margin z-40">
             <div className="max-w-[1440px] mx-auto">
               {openMenu === 'vehicles' ? (
                 <>
@@ -354,7 +356,7 @@ export function ConsumerHeader() {
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
-          className="fixed inset-0 top-20 z-50 bg-deep-black/98 backdrop-blur-2xl overflow-y-auto px-margin-mobile py-space-lg xl:hidden border-t border-surface-border"
+          className="kml-drawer-enter fixed inset-0 top-20 z-50 bg-deep-black/98 backdrop-blur-2xl overflow-y-auto px-margin-mobile py-space-lg xl:hidden border-t border-surface-border"
         >
           <div className="flex flex-col gap-space-md max-w-xl mx-auto pb-16">
             <div className="grid grid-cols-2 gap-space-sm">
@@ -460,7 +462,7 @@ export function ConsumerHeader() {
           onClick={() => setSearchOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-2xl bg-surface-dark border border-surface-border shadow-2xl overflow-hidden"
+            className="kml-panel-enter w-full max-w-2xl rounded-2xl bg-surface-dark border border-surface-border shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 px-5 py-4 border-b border-surface-border">

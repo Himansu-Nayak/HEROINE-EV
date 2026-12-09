@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { TelemetryMetric } from '@/components/ui/TelemetryMetric';
 import { Reveal } from '@/components/ui/MotionPrimitives';
+import { PrecisionAssembly } from '@/components/motion/PrecisionAssembly';
 
 export interface ModelModeTelemetry {
   name: string;
@@ -271,6 +272,38 @@ export function VehicleModelDetailClient({
               </div>
             </div>
           </Reveal>
+        </Container>
+      </section>
+
+      {/* Precision Assembly Architecture */}
+      <section className="py-space-xl bg-deep-black border-b border-surface-border">
+        <Container>
+          <PrecisionAssembly
+            title={`${vehicle.name} Chassis & Powertrain Stack`}
+            layers={[
+              {
+                id: 'monocoque',
+                code: 'LYR-01',
+                title: 'Aerospace Carbon Monocoque',
+                spec: 'Torsional +42%',
+                description: 'Die-cast alloy subframe with balanced 48:52 center of mass.',
+              },
+              {
+                id: 'cells',
+                code: 'LYR-02',
+                title: 'Dual HyperDrive™ Cells',
+                spec: vehicle.specs.range,
+                description: 'Swappable 60V 30Ah modules with IP67 thermal encapsulation.',
+              },
+              {
+                id: 'drive',
+                code: 'LYR-03',
+                title: 'PMSM Torque Drive',
+                spec: vehicle.specs.topSpeed,
+                description: `Vector-controlled propulsion delivering ${vehicle.specs.acceleration} launch response.`,
+              },
+            ]}
+          />
         </Container>
       </section>
 

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { loginAccount } from '@/lib/api/endpoints/auth';
 import { ApiClientError } from '@/lib/api/errors';
 import { useAuth } from '@/components/auth/AuthContext';
+import { UnifiedOtpPanel } from '@/components/auth/UnifiedOtpPanel';
 
 function LoginForm() {
   const router = useRouter();
@@ -50,7 +51,7 @@ function LoginForm() {
   }
 
   return (
-    <div className="px-margin-mobile md:px-margin py-space-2xl flex items-center justify-center">
+    <div className="px-margin-mobile md:px-margin py-space-2xl flex flex-col items-center justify-center gap-6">
       <div className="w-full max-w-md p-space-xl rounded-2xl bg-surface-dark border border-surface-border space-y-5">
         <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
           Aura Security Enclave // Session Auth
@@ -115,6 +116,10 @@ function LoginForm() {
         <Link href="/" className="block text-center text-xs text-telemetry-muted hover:text-pure-white">
           ← Return to Public Flagship
         </Link>
+      </div>
+
+      <div className="w-full max-w-md">
+        <UnifiedOtpPanel purpose="LOGIN" />
       </div>
     </div>
   );

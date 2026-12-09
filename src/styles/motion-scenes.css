@@ -1,0 +1,200 @@
+/* HEROINE-EV — Kinetic Motion Language (KML) Keyframes & Scenes */
+
+@keyframes kml-ignition-trace {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.2;
+  }
+  65% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.65;
+  }
+}
+
+@keyframes kml-ignition-beam {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(200%);
+    opacity: 0;
+  }
+}
+
+@keyframes kml-ignition-rise {
+  0% {
+    opacity: 0.01;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kml-torque-enter {
+  0% {
+    opacity: 0.01;
+    transform: translate3d(-16px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kml-precision-align {
+  0% {
+    opacity: 0.01;
+    transform: translate3d(0, 8px, 0) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kml-regen-settle {
+  0% {
+    opacity: 0.01;
+    transform: translate3d(12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kml-energy-conduction {
+  0% {
+    stroke-dashoffset: 240;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes kml-telemetry-beacon {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes kml-scroll-rail {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Hero Ignition Sequence (progressive, never hides SSR text) */
+.kml-hero-trace {
+  transform-origin: left center;
+  animation: kml-ignition-trace var(--kml-dur-ignition) var(--kml-ease-ignition) both;
+}
+
+.kml-hero-beam {
+  animation: kml-ignition-beam 1150ms var(--kml-ease-ignition) 180ms 1 both;
+}
+
+.kml-hero-stagger-1 {
+  animation: kml-ignition-rise 460ms var(--kml-ease-ignition) 40ms both;
+}
+
+.kml-hero-stagger-2 {
+  animation: kml-ignition-rise 520ms var(--kml-ease-ignition) 110ms both;
+}
+
+.kml-hero-stagger-3 {
+  animation: kml-ignition-rise 560ms var(--kml-ease-ignition) 180ms both;
+}
+
+.kml-hero-stagger-4 {
+  animation: kml-ignition-rise 580ms var(--kml-ease-ignition) 240ms both;
+}
+
+.kml-hero-product-frame {
+  animation: kml-precision-align 640ms var(--kml-ease-precision) 140ms both;
+}
+
+/* Energy Path Conduction */
+.kml-energy-stroke {
+  stroke-dasharray: 240;
+  stroke-dashoffset: 0;
+}
+
+[data-kml-active="true"] .kml-energy-stroke {
+  animation: kml-energy-conduction var(--kml-dur-energy) var(--kml-ease-energy) both;
+}
+
+.kml-energy-flow-loop {
+  stroke-dasharray: 10 14;
+  animation: kml-energy-conduction var(--kml-dur-energy-pulse) linear infinite;
+}
+
+/* Telemetry Beacon */
+.kml-beacon-ring {
+  animation: kml-telemetry-beacon var(--kml-dur-beacon) var(--kml-ease-telemetry) infinite;
+}
+
+/* Scroll-Driven Trajectory Rail (Native CSS timeline with JS fallback) */
+.kml-trajectory-rail {
+  transform-origin: left center;
+}
+
+@supports (animation-timeline: scroll()) {
+  .kml-trajectory-rail--native {
+    animation: kml-scroll-rail linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+
+/* Progressive Reveal: visible by default; animates only when hydrated & triggered */
+[data-kml-ready="true"] .kml-reveal[data-kml-state="pending"] {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+}
+
+.kml-reveal[data-kml-state="visible"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.kml-reveal--ignition[data-kml-state="entering"] {
+  animation: kml-ignition-rise var(--kml-dur-ignition-fast) var(--kml-ease-ignition) both;
+}
+
+.kml-reveal--torque[data-kml-state="entering"] {
+  animation: kml-torque-enter var(--kml-dur-torque-shift) var(--kml-ease-torque) both;
+}
+
+.kml-reveal--precision[data-kml-state="entering"] {
+  animation: kml-precision-align var(--kml-dur-precision) var(--kml-ease-precision) both;
+}
+
+.kml-reveal--regeneration[data-kml-state="entering"] {
+  animation: kml-regen-settle var(--kml-dur-regen) var(--kml-ease-regen) both;
+}
+
+.kml-reveal--trajectory[data-kml-state="entering"] {
+  animation: kml-ignition-rise var(--kml-dur-trajectory) var(--kml-ease-trajectory) both;
+}

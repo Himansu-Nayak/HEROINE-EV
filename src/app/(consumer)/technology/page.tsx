@@ -5,6 +5,8 @@ import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { CockpitMockupCard, HomeFaqAccordion } from '@/components/sections/HomeInteractiveSections';
+import { EnergyPath } from '@/components/motion/EnergyPath';
+import { KineticReveal } from '@/components/motion/KineticReveal';
 
 export const metadata: Metadata = {
   title: 'Connected Technology & Synapse OS 4.0',
@@ -73,6 +75,11 @@ export default function TechnologyPage() {
           <div className="lg:col-span-6 flex justify-center">
             <CockpitMockupCard />
           </div>
+        </Container>
+        <Container className="mt-space-xl">
+          <KineticReveal family="precision">
+            <EnergyPath mode="charge" />
+          </KineticReveal>
         </Container>
       </section>
 

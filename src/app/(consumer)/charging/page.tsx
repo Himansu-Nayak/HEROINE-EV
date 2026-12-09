@@ -5,6 +5,8 @@ import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { HomeFaqAccordion, SavingsTeaserSection } from '@/components/sections/HomeInteractiveSections';
+import { EnergyPath } from '@/components/motion/EnergyPath';
+import { KineticReveal } from '@/components/motion/KineticReveal';
 
 export const metadata: Metadata = {
   title: 'Charging Ecosystem & Decentralized Power',
@@ -139,6 +141,11 @@ export default function ChargingPage() {
               className="w-full h-auto object-cover"
             />
           </div>
+        </Container>
+        <Container className="mt-space-xl">
+          <KineticReveal family="precision">
+            <EnergyPath mode="charge" />
+          </KineticReveal>
         </Container>
       </section>
 

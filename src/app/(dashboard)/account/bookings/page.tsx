@@ -86,6 +86,23 @@ export default function AccountBookingsPage() {
         </button>
       </div>
 
+      <div className="p-4 rounded-xl bg-surface-dark border border-surface-border flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div>
+          <span className="font-mono uppercase text-primary block">
+            Allocation &amp; Payment Lifecycle
+          </span>
+          <p className="text-telemetry-muted mt-0.5">
+            Active holds remain in <span className="font-mono text-pure-white">HELD</span> status without online payment until studio confirmation and gateway activation.
+          </p>
+        </div>
+        <Link
+          href="/vehicles/configure"
+          className="px-4 py-2 rounded-full border border-surface-border text-pure-white font-badge-pill text-[11px] uppercase hover:border-primary"
+        >
+          Configure New Build
+        </Link>
+      </div>
+
       {error && (
         <div role="alert" className="p-4 rounded-xl bg-red-500/15 border border-red-500/40 flex flex-wrap items-center justify-between gap-3">
           <p className="text-red-300 text-sm">{error}</p>

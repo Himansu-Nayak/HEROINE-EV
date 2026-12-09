@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { FOOTER_COLUMNS } from '@/data/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { Container } from '@/components/ui/Container';
+import { MotionSignal } from '@/components/motion/MotionSignal';
+import { MotionPauseControl } from '@/components/motion/MotionPauseControl';
 
 export function ConsumerFooter() {
   const [email, setEmail] = useState('');
@@ -105,7 +107,7 @@ export function ConsumerFooter() {
               Newsletter
             </span>
             <div className="flex items-center gap-space-xs mb-space-xs">
-              <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
+              <MotionSignal accent="primary" size="sm" />
               <span className="font-badge-pill text-badge-pill uppercase text-primary">
                 Telemetry Feed Live
               </span>
@@ -199,6 +201,7 @@ export function ConsumerFooter() {
                 <Icon name="share" className="text-[18px]" />
               </Link>
             </div>
+            <MotionPauseControl />
             <div className="flex items-center gap-space-xs px-space-sm py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-badge-pill uppercase">
               <Icon name="language" className="text-[14px]" />
               <span>Global · EN</span>

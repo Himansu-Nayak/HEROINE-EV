@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
+import { MotionSignal } from '@/components/motion/MotionSignal';
 import { StitchImage } from '@/components/ui/StitchImage';
 
 type LifecycleState = 'D' | 'B' | 'C' | 'E';
@@ -21,7 +22,7 @@ export default function AccountOverviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-space-md">
           <div className="flex flex-wrap items-center gap-space-sm">
             <span className="px-space-sm py-1 rounded-full bg-surface-container-high text-primary font-badge-pill text-badge-pill uppercase tracking-widest flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping" />
+              <MotionSignal accent="primary" size="xs" />
               SYNAPSE CLOUD SYNCED (3s AGO)
             </span>
             <span className="text-surface-border text-label-data">/</span>

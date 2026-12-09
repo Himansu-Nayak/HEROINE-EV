@@ -30,18 +30,21 @@ export default function ChargingLocatorPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-space-lg">
           <div>
             <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-              GEO-TELEMETRY // ENERGY MATRIX v3.1 · Demo Network Telemetry
+              ODISHA EV CHARGING DISCOVERY // PIB 16 DEC 2025 SOURCE
             </span>
             <h1 className="font-headline-lg text-headline-lg-mobile md:text-display-hero text-pure-white uppercase mt-1">
-              Charging &amp; SuperGrid Hubs
+              Discover EV Charging Across Odisha
             </h1>
             <p className="text-telemetry-muted text-sm mt-1">
-              Simulated Bengaluru corridor swap vaults and fast DC terminals (Prototype Demo Data).
+              606 installed EV charging stations reported in Odisha (165 fast, 441 slow; PIB PRID=2204635). Live uptime &amp; connector telemetry integration pending.
             </p>
           </div>
-          <div className="px-4 py-2 rounded-full bg-surface-dark border border-surface-border font-mono text-xs text-primary">
-            SuperGrid v3.1 · Grid Sync 99.88%
-          </div>
+          <Link
+            href="/charging/coverage"
+            className="px-4 py-2 rounded-full bg-surface-dark border border-surface-border hover:border-primary font-mono text-xs text-primary"
+          >
+            View All 30 Odisha Districts →
+          </Link>
         </div>
 
         {/* Filter Bar */}
@@ -56,7 +59,7 @@ export default function ChargingLocatorPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter Indiranagar, Koramangala, Whitefield, Jayanagar..."
+              placeholder="Filter Bhubaneswar, Cuttack, Puri, Rourkela, Sambalpur, Berhampur..."
               className="w-full bg-transparent text-pure-white text-sm outline-none placeholder-telemetry-muted"
             />
           </div>
