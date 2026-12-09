@@ -45,7 +45,13 @@ export async function POST(request: NextRequest) {
       purpose,
       verificationToken,
     });
-  } catch {
-    return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
+    }
+    return NextResponse.json(
+      { ok: false, error: 'OTP verification service unavailable' },
+      { status: 500 }
+    );
   }
 }

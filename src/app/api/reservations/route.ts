@@ -29,6 +29,15 @@ export async function POST(request: NextRequest) {
     }
 
     const verificationToken = (body as { verificationToken?: string }).verificationToken;
+    const requiresOtpGrant =
+      process.env.NODE_ENV === 'production' &&
+      process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+    if (requiresOtpGrant && !verificationToken) {
+      return NextResponse.json(
+        { ok: false, error: 'OTP verification grant is required for reservation submission.' },
+        { status: 401 }
+      );
+    }
     if (verificationToken) {
       const fastCheck = verifyOtpVerificationToken({
         token: verificationToken,

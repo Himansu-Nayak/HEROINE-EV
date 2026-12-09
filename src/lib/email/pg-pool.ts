@@ -61,7 +61,17 @@ function getPool(): Pool {
   const ssl = sslEnabled ? { rejectUnauthorized: true } : undefined;
   const connStr = process.env.DATABASE_URL?.trim();
   if (connStr) {
-    pool = new Pool({ connectionString: connStr, ssl, max: 10, idleTimeoutMillis: 30_000 });
+    pool = new Pool({
+      connectionString: connStr,
+      ssl,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+      statement_timeout: 10_000,
+    });
+    pool.on('error', (err) => {
+      console.error('[pg-pool] idle client error:', err.message);
+    });
     return pool;
   }
   pool = new Pool({
@@ -73,6 +83,11 @@ function getPool(): Pool {
     ssl,
     max: 10,
     idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 10_000,
+  });
+  pool.on('error', (err) => {
+    console.error('[pg-pool] idle client error:', err.message);
   });
   return pool;
 }
