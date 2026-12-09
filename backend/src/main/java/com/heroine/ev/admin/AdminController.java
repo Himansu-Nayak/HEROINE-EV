@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,8 +59,8 @@ public class AdminController {
     }
 
     @GetMapping("/users")
-    @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
-    @Operation(summary = "List user accounts (admin only)")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN') and hasAuthority('ADMIN_USER_READ')")
+    @Operation(summary = "List user accounts (platform admin only)")
     @Transactional(readOnly = true)
     public ApiResponse<List<AuthDtos.AuthUserView>> listUsers() {
         List<AuthDtos.AuthUserView> users = userRepository.findAll().stream()
@@ -69,7 +70,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/status")
-    @PreAuthorize("hasAuthority('ADMIN_USER_UPDATE')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN') and hasAuthority('ADMIN_USER_UPDATE')")
     @Operation(summary = "Update user account status and revoke sessions if disabled/suspended")
     @Transactional
     public ApiResponse<AuthDtos.AuthUserView> updateStatus(
@@ -77,6 +78,9 @@ public class AdminController {
             @Valid @RequestBody UpdateStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (!principal.roles().contains("ADMIN") && !principal.roles().contains("SUPER_ADMIN")) {
+            throw new AccessDeniedException("Platform administrator role required");
+        }
         String nextStatus = req.status().trim().toUpperCase();
         if (!ALLOWED_STATUSES.contains(nextStatus)) {
             throw new BadRequestException("Unsupported status: " + nextStatus);
@@ -98,8 +102,8 @@ public class AdminController {
     }
 
     @GetMapping("/audit-logs")
-    @PreAuthorize("hasAuthority('ADMIN_AUDIT_READ')")
-    @Operation(summary = "List latest 50 audit log entries (admin only)")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN') and hasAuthority('ADMIN_AUDIT_READ')")
+    @Operation(summary = "List latest 50 audit log entries (platform admin only)")
     public ApiResponse<List<AuditLog>> listAuditLogs() {
         return ApiResponse.ok(auditLogRepository.findTop50ByOrderByCreatedAtDesc());
     }

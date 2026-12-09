@@ -69,6 +69,16 @@ public class NotificationWebhookController {
         }
 
         NotificationEvent ev = opt.get();
+        String expectedChannel = switch (provider.trim().toLowerCase()) {
+            case "resend", "smtp", "email" -> "EMAIL";
+            case "sms" -> "SMS";
+            case "whatsapp" -> "WHATSAPP";
+            default -> "";
+        };
+        if (expectedChannel.isEmpty() || !expectedChannel.equalsIgnoreCase(ev.getChannel())) {
+            return ApiResponse.ok(Map.of("status", "ignored_channel_mismatch", "provider", provider));
+        }
+
         String next = payload.status() == null ? "" : payload.status().trim().toUpperCase();
         // Idempotent handling: do not downgrade an already DELIVERED event
         if ("DELIVERED".equals(ev.getStatus())) {

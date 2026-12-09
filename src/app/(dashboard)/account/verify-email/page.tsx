@@ -1,19 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { resendVerification, verifyEmail } from '@/lib/api/endpoints/auth';
 import { ApiClientError } from '@/lib/api/errors';
 
-export default function VerifyEmailPage() {
+function VerifyEmailContent() {
+  const searchParams = useSearchParams();
+  const autoSubmittedRef = useRef(false);
   const [token, setToken] = useState('');
   const [resendEmail, setResendEmail] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const urlToken = searchParams.get('token')?.trim();
+    if (!urlToken || autoSubmittedRef.current) return;
+    autoSubmittedRef.current = true;
+    setToken(urlToken);
+
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/account/verify-email');
+    }
+
+    setBusy(true);
+    setError('');
+    setStatus('');
+    verifyEmail(urlToken)
+      .then(() => {
+        setStatus('Email verified successfully. You may now sign in.');
+      })
+      .catch((err) => {
+        setError(err instanceof ApiClientError ? err.message : 'Verification failed.');
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }, [searchParams]);
+
   async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError('');
     setStatus('');
     if (!token.trim()) {
@@ -33,6 +62,7 @@ export default function VerifyEmailPage() {
 
   async function handleResend(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError('');
     setStatus('');
     if (!resendEmail.includes('@')) {
@@ -73,9 +103,9 @@ export default function VerifyEmailPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
+            className="w-full py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer disabled:opacity-60"
           >
-            Verify Email
+            {busy ? 'Verifying...' : 'Verify Email'}
           </button>
         </form>
 
@@ -94,13 +124,17 @@ export default function VerifyEmailPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer hover:border-primary"
+            className="w-full py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase cursor-pointer hover:border-primary disabled:opacity-60"
           >
             Resend Verification
           </button>
         </form>
 
-        {status && <p className="text-xs text-primary">{status}</p>}
+        {status && (
+          <p role="status" className="text-xs text-primary">
+            {status}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-xs text-error">
             {error}
@@ -112,5 +146,13 @@ export default function VerifyEmailPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-telemetry-muted">Loading...</div>}>
+      <VerifyEmailContent />
+    </Suspense>
   );
 }

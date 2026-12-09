@@ -48,8 +48,9 @@ public class SessionResolverService {
         }
 
         User user = optUser.get();
-        session.setLastUsedAt(now);
-        sessionRepository.save(session);
+        if (sessionRepository.touchLastUsedIfActive(session.getId(), now) != 1) {
+            return Optional.empty();
+        }
 
         Set<String> roleCodes = new HashSet<>();
         Set<String> permCodes = new HashSet<>();

@@ -19,4 +19,8 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
     @Modifying
     @Query("UPDATE AuthSession s SET s.revokedAt = :now WHERE s.user.id = :userId AND s.revokedAt IS NULL")
     int revokeAllForUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying
+    @Query("UPDATE AuthSession s SET s.lastUsedAt = :now WHERE s.id = :id AND s.revokedAt IS NULL AND s.expiresAt > :now")
+    int touchLastUsedIfActive(@Param("id") UUID id, @Param("now") Instant now);
 }

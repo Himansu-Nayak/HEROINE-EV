@@ -11,6 +11,7 @@ import com.heroine.ev.common.security.TokenHashUtil;
 import com.heroine.ev.customer.Customer;
 import com.heroine.ev.customer.CustomerRepository;
 import com.heroine.ev.notification.EmailService;
+import com.heroine.ev.notification.NotificationEventService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ public class AuthService {
     private final PasswordPolicyValidator passwordPolicyValidator;
     private final RateLimiterService rateLimiter;
     private final EmailService emailService;
+    private final NotificationEventService notificationEventService;
     private final AuditService auditService;
 
     public AuthService(
@@ -55,6 +57,7 @@ public class AuthService {
             PasswordPolicyValidator passwordPolicyValidator,
             RateLimiterService rateLimiter,
             EmailService emailService,
+            NotificationEventService notificationEventService,
             AuditService auditService
     ) {
         this.userRepository = userRepository;
@@ -67,6 +70,7 @@ public class AuthService {
         this.passwordPolicyValidator = passwordPolicyValidator;
         this.rateLimiter = rateLimiter;
         this.emailService = emailService;
+        this.notificationEventService = notificationEventService;
         this.auditService = auditService;
     }
 
@@ -124,11 +128,23 @@ public class AuthService {
         }
 
         User user = vt.getUser();
+        boolean firstActivation = !user.isEmailVerified() && "PENDING_VERIFICATION".equals(user.getStatus());
         user.setEmailVerified(true);
         if ("PENDING_VERIFICATION".equals(user.getStatus())) {
             user.setStatus("ACTIVE");
         }
         userRepository.save(user);
+        if (firstActivation) {
+            notificationEventService.queueWithIdempotency(
+                    "WELCOME_EMAIL",
+                    "EMAIL",
+                    user.getEmail(),
+                    "USER",
+                    user.getId().toString(),
+                    "{\"firstName\":\"" + user.getFirstName().replace("\"", "") + "\"}",
+                    "welcome:" + user.getId()
+            );
+        }
         auditService.log(user.getId(), "EMAIL_VERIFIED", "USER", user.getId().toString(),
                 "Customer email verified");
     }
@@ -157,6 +173,12 @@ public class AuthService {
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
 
         Instant now = Instant.now();
+        if (!user.isEmailVerified() || (!"ACTIVE".equals(user.getStatus()) && !"LOCKED".equals(user.getStatus()))) {
+            auditService.log(user.getId(), "LOGIN_DENIED_STATUS", "USER", user.getId().toString(),
+                    "Login denied due to account status=" + user.getStatus());
+            throw new UnauthorizedException("Invalid email or password");
+        }
+
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
             auditService.log(user.getId(), "LOGIN_BLOCKED_LOCKED", "USER", user.getId().toString(),
                     "Login attempt on temporarily locked account");
@@ -173,12 +195,6 @@ public class AuthService {
             userRepository.save(user);
             auditService.log(user.getId(), "LOGIN_FAILED", "USER", user.getId().toString(),
                     "Invalid credentials");
-            throw new UnauthorizedException("Invalid email or password");
-        }
-
-        if (!user.isEmailVerified() || (!"ACTIVE".equals(user.getStatus()) && !"LOCKED".equals(user.getStatus()))) {
-            auditService.log(user.getId(), "LOGIN_DENIED_STATUS", "USER", user.getId().toString(),
-                    "Login denied due to account status=" + user.getStatus());
             throw new UnauthorizedException("Invalid email or password");
         }
 
@@ -230,7 +246,7 @@ public class AuthService {
         rateLimiter.checkLimit("forgot:" + clientIp, 5, 60);
         String normalized = normalizeEmail(email);
         userRepository.findByNormalizedEmail(normalized).ifPresent(user -> {
-            if (!"DISABLED".equals(user.getStatus()) && !"DELETED".equals(user.getStatus())) {
+            if (!"DISABLED".equals(user.getStatus()) && !"DELETED".equals(user.getStatus()) && !"SUSPENDED".equals(user.getStatus())) {
                 String rawToken = TokenHashUtil.generateSecureToken();
                 PasswordResetToken prt = new PasswordResetToken();
                 prt.setUser(user);
@@ -268,6 +284,7 @@ public class AuthService {
         }
         userRepository.save(user);
 
+        resetTokenRepository.invalidateAllUnusedForUser(user.getId(), now);
         sessionRepository.revokeAllForUser(user.getId(), now);
         auditService.log(user.getId(), "PASSWORD_RESET_COMPLETED", "USER", user.getId().toString(),
                 "Password updated and all sessions revoked");

@@ -88,7 +88,10 @@ public class TestRideService {
 
         String prefix = vehicle.getSlug().replaceAll("[^a-zA-Z]", "").toUpperCase();
         prefix = prefix.length() >= 3 ? prefix.substring(0, 3) : "EV";
-        String passCode = "HRN-" + (1000 + RANDOM.nextInt(9000)) + "-" + prefix;
+        byte[] bytes = new byte[5];
+        RANDOM.nextBytes(bytes);
+        String entropy = java.util.HexFormat.of().withUpperCase().formatHex(bytes);
+        String passCode = "HRN-" + entropy + "-" + prefix;
 
         TestRideBooking b = new TestRideBooking();
         b.setPassCode(passCode);
@@ -122,10 +125,16 @@ public class TestRideService {
     }
 
     @Transactional(readOnly = true)
-    public TestRideDtos.TestRideView getByPassCode(String passCode) {
+    public TestRideDtos.TestRideView getByPassCode(String passCode, String clientIp) {
+        rateLimiter.checkLimit("pass-lookup:" + clientIp, 20, 60);
         TestRideBooking b = testRideRepository.findByPassCodeIgnoreCase(passCode.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Test ride pass not found"));
         return toView(b);
+    }
+
+    @Transactional(readOnly = true)
+    public TestRideDtos.TestRideView getByPassCode(String passCode) {
+        return getByPassCode(passCode, "internal");
     }
 
     @Transactional(readOnly = true)

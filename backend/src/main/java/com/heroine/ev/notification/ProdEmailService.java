@@ -17,17 +17,20 @@ public class ProdEmailService implements EmailService {
     private static final Logger log = LoggerFactory.getLogger(ProdEmailService.class);
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
+    private final NotificationEventService notificationEventService;
     private final String mailHost;
     private final String fromAddress;
     private final String siteUrl;
 
     public ProdEmailService(
             ObjectProvider<JavaMailSender> mailSenderProvider,
+            NotificationEventService notificationEventService,
             @Value("${spring.mail.host:}") String mailHost,
             @Value("${app.notifications.email.from:}") String fromAddress,
             @Value("${app.site-url:https://heroineev.com}") String siteUrl
     ) {
         this.mailSenderProvider = mailSenderProvider;
+        this.notificationEventService = notificationEventService;
         this.mailHost = mailHost == null ? "" : mailHost.trim();
         this.fromAddress = fromAddress == null ? "" : fromAddress.trim();
         this.siteUrl = siteUrl == null ? "https://heroineev.com" : siteUrl.trim();
@@ -52,11 +55,15 @@ public class ProdEmailService implements EmailService {
     private void sendOrLogUnconfigured(String type, String toEmail, String subject, String actionUrl) {
         if (!isConfigured()) {
             log.warn("Transactional email disabled (SMTP unconfigured): type={}", type);
+            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"NOT_CONFIGURED\"}");
             return;
         }
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
         if (sender == null) {
             log.warn("Transactional email disabled (JavaMailSender unavailable): type={}", type);
+            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"SENDER_UNAVAILABLE\"}");
             return;
         }
         try {
@@ -70,6 +77,8 @@ public class ProdEmailService implements EmailService {
             log.info("Transactional email dispatched: type={}", type);
         } catch (Exception ex) {
             log.error("Transactional email dispatch failed: type={} error={}", type, ex.getClass().getSimpleName());
+            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"DISPATCH_FAILED\",\"error\":\"" + ex.getClass().getSimpleName() + "\"}");
         }
     }
 }

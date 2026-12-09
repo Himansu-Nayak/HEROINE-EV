@@ -42,8 +42,12 @@ public class TestRideController {
 
     @GetMapping("/api/v1/test-rides/pass/{passCode}")
     @Operation(summary = "Look up a test ride boarding pass by passCode")
-    public ApiResponse<TestRideDtos.TestRideView> getByPassCode(@PathVariable String passCode) {
-        return ApiResponse.ok(testRideService.getByPassCode(passCode));
+    public ApiResponse<TestRideDtos.TestRideView> getByPassCode(
+            @PathVariable String passCode,
+            HttpServletRequest httpReq
+    ) {
+        String ip = httpReq.getRemoteAddr() != null ? httpReq.getRemoteAddr() : "unknown";
+        return ApiResponse.ok(testRideService.getByPassCode(passCode, ip));
     }
 
     @GetMapping("/api/v1/account/test-rides")

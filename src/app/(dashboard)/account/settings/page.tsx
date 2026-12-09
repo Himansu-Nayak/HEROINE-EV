@@ -91,6 +91,7 @@ export default function AccountSettingsPage() {
     setPwMsg('');
     try {
       await changeCustomerPassword(currentPassword, newPassword);
+      await refreshUser();
       setPwMsg('Password updated. All active sessions revoked.');
       setTimeout(() => router.replace('/account/login'), 1000);
     } catch (err) {
@@ -100,6 +101,7 @@ export default function AccountSettingsPage() {
 
   async function handleLogoutAll() {
     await logoutAllSessions();
+    await refreshUser();
     router.replace('/account/login');
   }
 

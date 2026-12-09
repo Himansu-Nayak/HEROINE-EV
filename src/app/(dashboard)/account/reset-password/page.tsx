@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { resetPassword } from '@/lib/api/endpoints/auth';
 import { ApiClientError } from '@/lib/api/errors';
 
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
+  const searchParams = useSearchParams();
+  const initializedRef = useRef(false);
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -13,8 +16,19 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    const urlToken = searchParams.get('token')?.trim();
+    if (!urlToken || initializedRef.current) return;
+    initializedRef.current = true;
+    setToken(urlToken);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/account/reset-password');
+    }
+  }, [searchParams]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError('');
     if (!token.trim()) {
       setError('Reset token is required.');
@@ -49,7 +63,7 @@ export default function ResetPasswordPage() {
 
         {done ? (
           <div className="space-y-4">
-            <p className="text-xs text-primary">
+            <p role="status" className="text-xs text-primary">
               Password updated and all active sessions revoked. Please sign in with your new password.
             </p>
             <Link
@@ -105,7 +119,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer"
+              className="w-full py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer disabled:opacity-60"
             >
               {busy ? 'Updating...' : 'Reset Password'}
             </button>
@@ -117,5 +131,13 @@ export default function ResetPasswordPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-telemetry-muted">Loading...</div>}>
+      <ResetPasswordContent />
+    </Suspense>
   );
 }
