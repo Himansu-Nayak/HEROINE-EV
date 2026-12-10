@@ -19,6 +19,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -27,6 +28,12 @@ public class ReservationService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> ALLOWED_STATUSES = Set.of("HELD", "CONFIRMED", "CANCELLED", "EXPIRED");
+    private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
+            "HELD", Set.of("HELD", "CONFIRMED", "CANCELLED", "EXPIRED"),
+            "CONFIRMED", Set.of("CONFIRMED", "CANCELLED"),
+            "CANCELLED", Set.of("CANCELLED"),
+            "EXPIRED", Set.of("EXPIRED")
+    );
 
     private final ReservationRepository reservationRepository;
     private final VehicleRepository vehicleRepository;
@@ -130,6 +137,10 @@ public class ReservationService {
         }
         Reservation r = reservationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found"));
+        String current = r.getStatus();
+        if (!ALLOWED_TRANSITIONS.getOrDefault(current, Set.of()).contains(next)) {
+            throw new ConflictException("Invalid reservation status transition from " + current + " to " + next);
+        }
         r.setStatus(next);
         r = reservationRepository.save(r);
         notificationService.queue(

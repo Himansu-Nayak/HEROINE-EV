@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,6 +30,12 @@ public class TestRideService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Set<String> ALLOWED_STATUSES = Set.of("SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW");
+    private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
+            "SCHEDULED", Set.of("SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"),
+            "COMPLETED", Set.of("COMPLETED"),
+            "CANCELLED", Set.of("CANCELLED"),
+            "NO_SHOW", Set.of("NO_SHOW")
+    );
 
     private final TestRideRepository testRideRepository;
     private final VehicleRepository vehicleRepository;
@@ -172,6 +179,10 @@ public class TestRideService {
         }
         TestRideBooking b = testRideRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Test ride booking not found"));
+        String current = b.getStatus();
+        if (!ALLOWED_TRANSITIONS.getOrDefault(current, Set.of()).contains(next)) {
+            throw new ConflictException("Invalid test ride status transition from " + current + " to " + next);
+        }
         b.setStatus(next);
         b = testRideRepository.save(b);
         notificationService.queue(
