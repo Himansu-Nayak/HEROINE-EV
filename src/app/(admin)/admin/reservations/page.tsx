@@ -92,6 +92,20 @@ export default function AdminReservationsPage() {
         </button>
       </div>
 
+      <div className="p-4 rounded-xl bg-[#111111] border border-surface-border flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="px-2.5 py-1 rounded-full bg-[#16A66A]/15 text-[#16A66A] font-mono uppercase">
+            Order Schema: Flyway V11 Ready
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-[#F04491]/15 text-[#F04491] font-mono uppercase">
+            Payment Gateway: Unconfigured (Owner Selection Required)
+          </span>
+        </div>
+        <span className="text-telemetry-muted font-mono">
+          Reconciliation &amp; refund transitions require verified gateway webhooks.
+        </span>
+      </div>
+
       <div className="p-4 rounded-xl bg-[#111111] border border-surface-border flex flex-col lg:flex-row gap-3 justify-between">
         <input
           type="search"

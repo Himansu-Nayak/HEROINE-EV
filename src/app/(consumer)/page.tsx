@@ -5,6 +5,9 @@ import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { TelemetryMetric } from '@/components/ui/TelemetryMetric';
+import { MotionSignal } from '@/components/motion/MotionSignal';
+import { EnergyPath } from '@/components/motion/EnergyPath';
+import { KineticReveal } from '@/components/motion/KineticReveal';
 import {
   CockpitMockupCard,
   DealerBannerSearch,
@@ -16,16 +19,19 @@ import {
 export default function HomePage() {
   return (
     <div className="flex flex-col w-full">
-      {/* 1. CINEMATIC HERO SECTION */}
+      {/* 1. CINEMATIC HERO SECTION — KML IGNITION SIGNATURE */}
       <section className="relative w-full min-h-[88vh] flex flex-col justify-between overflow-hidden bg-deep-black">
+        {/* KML Ignition Hairline Trace & Controlled Light Sweep */}
+        <div aria-hidden="true" className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] z-20 overflow-hidden">
+          <div className="kml-hero-trace h-full w-full bg-gradient-to-r from-primary via-brand-pink to-transparent" />
+          <div className="kml-hero-beam absolute top-0 left-0 h-full w-1/3 bg-gradient-to-r from-transparent via-pure-white to-transparent" />
+        </div>
+
         {/* Live Telemetry Status Beacon */}
         <div className="relative z-10 w-full pt-space-lg">
           <Container className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-space-sm bg-surface-dark/80 backdrop-blur-md px-space-md py-1.5 rounded-full border border-surface-border">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
-              </span>
+              <MotionSignal accent="primary" size="sm" />
               <span className="font-badge-pill text-badge-pill uppercase text-pure-white tracking-widest">
                 GEN 3 TELEMETRY CORE ONLINE
               </span>
@@ -48,7 +54,7 @@ export default function HomePage() {
           <Container>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
               <div className="lg:col-span-6 flex flex-col gap-space-md">
-                <div className="inline-flex flex-wrap items-center gap-space-xs">
+                <div className="kml-hero-stagger-1 inline-flex flex-wrap items-center gap-space-xs">
                   <span className="px-space-sm py-1 bg-secondary-container/30 text-secondary font-badge-pill text-badge-pill uppercase rounded-full border border-secondary/40">
                     Hyper-Performance Flagship
                   </span>
@@ -57,7 +63,7 @@ export default function HomePage() {
                   </span>
                 </div>
 
-                <h1 className="font-display-hero text-[2.5rem] sm:text-display-hero leading-[1.05] tracking-tighter text-pure-white uppercase">
+                <h1 className="kml-hero-stagger-2 font-display-hero text-[2.5rem] sm:text-display-hero leading-[1.05] tracking-tighter text-pure-white uppercase">
                   Precision in Motion.
                   <br />
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-pure-white via-primary to-primary-fixed">
@@ -65,23 +71,23 @@ export default function HomePage() {
                   </span>
                 </h1>
 
-                <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
+                <p className="kml-hero-stagger-3 font-body-lg text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
                   Aerodynamic carbon monocoque, dual swappable HyperDrive™ cells, and 165 km
                   real-world range. Engineered without compromise for sensory hyperspeed.
                 </p>
 
                 {/* CTA Cluster */}
-                <div className="flex flex-wrap items-center gap-space-md pt-space-xs">
+                <div className="kml-hero-stagger-4 flex flex-wrap items-center gap-space-md pt-space-xs">
                   <Link
                     href="/test-ride/book"
-                    className="inline-flex items-center justify-center gap-space-sm px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all halo-pink-lg"
+                    className="kml-cta-torque inline-flex items-center justify-center gap-space-sm px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink-lg"
                   >
                     <Icon name="electric_scooter" className="text-[18px]" />
                     <span>Book Priority Test Ride</span>
                   </Link>
                   <a
                     href="#telemetry-cockpit"
-                    className="inline-flex items-center justify-center gap-space-sm px-space-lg py-3.5 rounded-full bg-surface-dark/70 backdrop-blur-md text-pure-white border border-surface-border font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary transition-all"
+                    className="kml-cta-torque inline-flex items-center justify-center gap-space-sm px-space-lg py-3.5 rounded-full bg-surface-dark/70 backdrop-blur-md text-pure-white border border-surface-border font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary"
                   >
                     <Icon name="analytics" className="text-[18px] text-primary" />
                     <span>Explore Vehicle Telemetry</span>
@@ -90,7 +96,12 @@ export default function HomePage() {
               </div>
 
               <div className="lg:col-span-6">
-                <div className="rounded-3xl bg-pure-white p-6 sm:p-8 border border-surface-border shadow-2xl flex items-center justify-center">
+                <div className="kml-hero-product-frame relative rounded-3xl bg-pure-white p-6 sm:p-8 border border-surface-border shadow-2xl flex items-center justify-center">
+                  {/* Corner precision telemetry reticles */}
+                  <span aria-hidden="true" className="absolute top-3 left-3 w-3 h-3 border-t-2 border-l-2 border-primary/70 rounded-tl-sm" />
+                  <span aria-hidden="true" className="absolute top-3 right-3 w-3 h-3 border-t-2 border-r-2 border-brand-pink/70 rounded-tr-sm" />
+                  <span aria-hidden="true" className="absolute bottom-3 left-3 w-3 h-3 border-b-2 border-l-2 border-brand-pink/70 rounded-bl-sm" />
+                  <span aria-hidden="true" className="absolute bottom-3 right-3 w-3 h-3 border-b-2 border-r-2 border-primary/70 rounded-br-sm" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/assets/products/scooter-white-original.png"
@@ -213,7 +224,7 @@ export default function HomePage() {
                 />
                 <div className="absolute bottom-space-md left-space-md right-space-md p-space-sm bg-surface-dark/90 backdrop-blur-md rounded-md border border-surface-border flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-space-sm">
-                    <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
+                    <MotionSignal accent="primary" size="sm" />
                     <span className="font-label-data text-label-data text-pure-white uppercase">
                       HYPERDRIVE™ CELL MATRIX V3.2
                     </span>
@@ -290,7 +301,7 @@ export default function HomePage() {
               <div className="flex items-center gap-space-md pt-space-xs">
                 <Link
                   href="/academy"
-                  className="inline-flex items-center gap-space-xs font-badge-pill text-badge-pill uppercase text-primary hover:text-primary-fixed transition-colors"
+                  className="kml-cta-torque inline-flex items-center gap-space-xs font-badge-pill text-badge-pill uppercase text-primary hover:text-primary-fixed"
                 >
                   <span>Read Battery Safety Whitepaper</span>
                   <Icon name="arrow_forward" className="text-[16px]" />
@@ -298,6 +309,11 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+
+          {/* KML Energy Conduction Interactive Schematic */}
+          <KineticReveal family="precision" className="mt-space-xl">
+            <EnergyPath mode="discharge" />
+          </KineticReveal>
         </Container>
       </section>
 
@@ -308,70 +324,72 @@ export default function HomePage() {
       <section id="charging" className="w-full bg-surface py-space-2xl border-b border-surface-border">
         <Container>
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-space-md mb-space-xl">
-            <div>
-              <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-                Decentralized Power
-              </span>
-              <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
-                The Nationwide SuperGrid™ Network
-              </h2>
-              <p className="font-body-md text-body-md text-telemetry-muted">
-                Automated 90-second battery swaps and 120kW hyperchargers across 48 metropolitan
-                corridors.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-space-sm">
-              <span className="px-space-sm py-1 bg-surface-dark rounded-full border border-surface-border text-telemetry-muted font-label-data text-label-data">
-                <span className="text-primary font-bold">99.8%</span> UPTIME GUARANTEE
-              </span>
-              <Link
-                href="/charging/locator"
-                className="inline-flex items-center gap-space-xs px-space-md py-2 bg-primary text-deep-black font-badge-pill text-badge-pill uppercase rounded-full hover:bg-primary-fixed transition-colors"
-              >
-                <span>Find Stations</span>
-                <Icon name="map" className="text-[16px]" />
-              </Link>
-            </div>
+              <div>
+                <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
+                  Odisha Electric Mobility
+                </span>
+                <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
+                  Discover EV Charging Across Odisha
+                </h2>
+                <p className="font-body-md text-body-md text-telemetry-muted">
+                  Explore EV charging discovery across all 30 districts of Odisha (PIB 16 Dec 2025: 606 installed stations reported; live status subject to verification).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-space-sm">
+                <Link
+                  href="/charging/coverage"
+                  className="px-space-sm py-1 bg-surface-dark rounded-full border border-surface-border text-telemetry-muted hover:text-pure-white font-label-data text-label-data"
+                >
+                  <span className="text-primary font-bold">30 DISTRICTS</span> DIGITAL COVERAGE
+                </Link>
+                <Link
+                  href="/charging/locator"
+                  className="inline-flex items-center gap-space-xs px-space-md py-2 bg-primary text-deep-black font-badge-pill text-badge-pill uppercase rounded-full hover:bg-primary-fixed transition-colors"
+                >
+                  <span>Odisha Locator</span>
+                  <Icon name="map" className="text-[16px]" />
+                </Link>
+              </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-stretch">
             <div className="lg:col-span-8 relative min-h-[380px] rounded-lg overflow-hidden border border-surface-border">
               <StitchImage
                 src="/images/stitch/06-background-image-fbb766cd.png"
-                alt="Bengaluru SuperGrid Network Map"
+                alt="Odisha EV Charging Discovery Map"
                 className="absolute inset-0 w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-deep-black/30 backdrop-blur-[1px]" />
 
               <Link
                 href="/charging/locator"
-                className="absolute top-1/4 left-4 sm:left-1/3 p-2 bg-surface-dark/95 border border-primary rounded-full shadow-lg flex items-center gap-1.5 hover:scale-105 transition-transform"
+                className="kml-card-precision absolute top-1/4 left-4 sm:left-1/3 p-2 bg-surface-dark/95 border border-primary rounded-full shadow-lg flex items-center gap-1.5"
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
+                <MotionSignal accent="primary" size="sm" />
                 <span className="font-badge-pill text-[10px] text-pure-white uppercase pr-1">
-                  Indiranagar Station (8 Swaps Ready)
+                  Bhubaneswar Corridor (Khordha)
                 </span>
               </Link>
 
               <Link
                 href="/charging/locator"
-                className="absolute bottom-1/3 right-4 sm:right-1/4 p-2 bg-surface-dark/95 border border-secondary rounded-full shadow-lg flex items-center gap-1.5 hover:scale-105 transition-transform"
+                className="kml-card-precision absolute bottom-1/3 right-4 sm:right-1/4 p-2 bg-surface-dark/95 border border-secondary rounded-full shadow-lg flex items-center gap-1.5"
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary" />
                 <span className="font-badge-pill text-[10px] text-pure-white uppercase pr-1">
-                  Koramangala SuperGrid Hub
+                  Cuttack · Puri · Rourkela Grid
                 </span>
               </Link>
 
               <div className="absolute bottom-space-md left-space-md bg-surface-dark/90 backdrop-blur-md p-space-sm rounded-md border border-surface-border">
                 <div className="font-label-data text-[11px] text-telemetry-muted uppercase">
-                  Active Region: South Hub 01 · Demo Map
+                  Primary Region: Odisha (30 Districts) · PIB Dec 2025 Source
                 </div>
                 <div className="font-headline-sm text-headline-sm text-pure-white">
-                  Bengaluru Metro Grid
+                  Odisha EV Mobility Network
                 </div>
                 <div className="text-primary font-label-data text-[11px] mt-0.5">
-                  ● 142 Stations Operating
+                  ● 606 Installed Stations Reported (165 Fast / 441 Slow)
                 </div>
               </div>
             </div>

@@ -26,10 +26,11 @@ export const MEGA_MENUS = {
   vehicles: {
     eyebrow: 'Model Portfolio 2025',
     quickLinks: [
+      { label: 'Configure Studio', href: '/vehicles/configure', highlight: true },
       { label: 'Explore All Vehicles', href: '/vehicles' },
       { label: 'Pricing & EMI', href: '/pricing' },
       { label: 'Accessories', href: '/accessories' },
-      { label: 'Compare Vehicles', href: '/vehicles/compare', highlight: true },
+      { label: 'Compare Vehicles', href: '/vehicles/compare' },
     ],
     cards: [
       {

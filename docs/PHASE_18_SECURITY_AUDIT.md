@@ -1,29 +1,6 @@
-# HEROINE-EV — Phase 18 Security & RBAC Audit
+# HEROINE-EV — Phase 18: Security Audit
 
-**Date:** 2026-12-01  
-**Scope:** Admin Dashboard, CRM Leads, Dealer Operations, Test Rides, Reservations, Notification Retries, Audit Trail
-
----
-
-## 1. Role-Based Access Control Matrix
-
-| Capability | CUSTOMER | DEALER_ADMIN | ADMIN |
-| --- | --- | --- | --- |
-| `/api/v1/admin/dashboard/summary` | `403 Forbidden` | Allowed | Allowed |
-| `/api/v1/admin/leads/**` (read, assign, notes, status) | `403 Forbidden` | Allowed | Allowed |
-| `/api/v1/admin/test-rides/**` | `403 Forbidden` | Allowed | Allowed |
-| `/api/v1/admin/reservations/paged` & status | `403 Forbidden` | Allowed | Allowed |
-| `POST /api/v1/admin/reservations/expire-overdue` | `403 Forbidden` | `403 Forbidden` | Allowed |
-| `POST/PUT/PATCH /api/v1/admin/dealers/**` | `403 Forbidden` | `403 Forbidden` | Allowed |
-| `/api/v1/admin/notifications/**` & `/retry` | `403 Forbidden` | `403 Forbidden` | Allowed |
-| `/api/v1/admin/audit-logs/**` | `403 Forbidden` | `403 Forbidden` | Allowed |
-
-All authorization checks are enforced server-side in `SecurityConfig.java` and `@PreAuthorize` annotations in `AdminBusinessController.java`. Unauthenticated requests return `401 Unauthorized`.
-
----
-
-## 2. Audit Trail Integrity
-
-- Every sensitive operational change (`CRM_LEAD_STATUS_UPDATED`, `CRM_LEAD_ASSIGNED`, `CRM_LEAD_NOTE_ADDED`, `DEALER_CREATED`, `DEALER_UPDATED`, `DEALER_ACTIVATED`, `DEALER_DEACTIVATED`, `TEST_RIDE_STATUS_UPDATED`, `RESERVATION_STATUS_UPDATED`, `RESERVATION_HOLD_EXPIRED`, `NOTIFICATION_RETRIED`) is persisted via `AuditService` into `audit_logs` with `actorId`, `action`, `entityType`, `entityId`, `requestId`, `summary`, and `createdAt`.
-- `audit_logs` has no update or delete endpoints.
-- No passwords, tokens, or secrets are logged.
+- **Secret Hygiene:** `.env.local` absent (`ENV_LOCAL=False`), `.gitignore` excludes `.env*`, `0` secrets in Git history, `.next/static` (`BUNDLE_SCAN_CLEAN`), `src/`, or `docs/` (`resend_email.test.mjs` #22 PASS).
+- **Exposed Keys Policy:** **OWNER CONFIRMED** — All seven previously exposed `re_*` keys are confirmed revoked by the owner, and were rejected and never written or reused.
+- **Production Dependency Audit (`npm audit --omit=dev`):** `0` vulnerabilities (`minimatch@11.0.9` is dev-only).
+- **Release Freeze:** No push, no merge to `main`, no production deploy, no DNS/DB changes executed.

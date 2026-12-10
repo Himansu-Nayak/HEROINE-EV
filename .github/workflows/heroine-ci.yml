@@ -25,7 +25,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: node --test tests/*.test.mjs
+      - run: |
+          TEST_FILES=$(find tests -maxdepth 1 -name '*.test.mjs' ! -name 'phase26_postgres_integration.test.mjs' | sort)
+          node --test $TEST_FILES
       - run: npm run build
       - run: node tests/e2e_routes.mjs
 
@@ -69,6 +71,12 @@ jobs:
             echo "Applying $f"
             psql -h 127.0.0.1 -U heroine_ci -d heroine_ci -v ON_ERROR_STOP=1 -f "$f"
           done
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/phase26_postgres_integration.test.mjs
 
   security-hygiene:
     name: Security & Supply-Chain Hygiene

@@ -8,6 +8,7 @@ import { calculateCommuteSavings, formatInr } from '@/lib/formatters';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { Container } from '@/components/ui/Container';
+import { TelemetryCounter } from '@/components/motion/TelemetryCounter';
 
 export function VehicleLineupSection() {
   const [filter, setFilter] = useState<'all' | 'performance' | 'touring'>('all');
@@ -109,7 +110,7 @@ export function VehicleLineupSection() {
             return (
               <article
                 key={vehicle.id}
-                className={`group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} transition-all duration-300 overflow-hidden`}
+                className={`kml-card-precision group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} overflow-hidden`}
               >
                 <div className="relative h-64 w-full bg-pure-white p-4 flex items-center justify-center overflow-hidden">
                   <StitchImage
@@ -199,14 +200,14 @@ export function VehicleLineupSection() {
                   <div className="flex items-center gap-space-sm pt-space-xs">
                     <Link
                       href={`/reserve?model=${vehicle.id}&color=${activeColor.id}`}
-                      className={`flex-1 py-2.5 rounded-full font-badge-pill text-badge-pill uppercase tracking-widest text-center transition-colors ${ctaClass}`}
+                      className={`kml-cta-torque flex-1 py-2.5 rounded-full font-badge-pill text-badge-pill uppercase tracking-widest text-center ${ctaClass}`}
                     >
                       Configure
                     </Link>
                     <Link
                       href={detailHref}
                       aria-label={`View ${vehicle.name} details`}
-                      className="p-2.5 rounded-full border border-surface-border text-pure-white hover:border-primary transition-colors flex items-center justify-center"
+                      className="kml-regen-chip p-2.5 rounded-full border border-surface-border text-pure-white hover:border-primary flex items-center justify-center"
                     >
                       <Icon name="arrow_outward" className="text-[18px]" />
                     </Link>
@@ -291,7 +292,7 @@ export function SavingsTeaserSection() {
                     Standard Petrol 125cc
                   </span>
                   <span className="font-headline-md text-headline-md text-telemetry-muted line-through">
-                    {formatInr(annualPetrol)}/yr
+                    <TelemetryCounter value={annualPetrol} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                   <span className="font-body-sm text-body-sm text-telemetry-muted mt-0.5">
                     Based on ₹103/L fuel
@@ -303,7 +304,7 @@ export function SavingsTeaserSection() {
                     HEROINE Pulse S
                   </span>
                   <span className="font-headline-md text-headline-md text-primary font-bold">
-                    {formatInr(annualEv)}/yr
+                    <TelemetryCounter value={annualEv} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                   <span className="font-body-sm text-body-sm text-pure-white mt-0.5">
                     Dual-Cell Efficiency
@@ -316,7 +317,7 @@ export function SavingsTeaserSection() {
                   Net 3-Year Pocket Savings:
                 </span>
                 <span className="font-headline-sm text-headline-sm text-secondary font-bold">
-                  {formatInr(threeYearSavings)}
+                  <TelemetryCounter value={threeYearSavings} formatter={formatInr} />
                 </span>
               </div>
             </div>

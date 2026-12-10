@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
+import { MotionProvider } from '@/components/motion/MotionProvider';
+import { TrajectoryLine } from '@/components/motion/TrajectoryLine';
 import './globals.css';
 
 // Space Grotesk and JetBrains Mono are loaded via @fontsource CSS imports in globals.css
@@ -54,7 +56,10 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-deep-black font-body-md text-on-surface antialiased selection:bg-primary selection:text-deep-black min-h-screen">
-        {children}
+        <MotionProvider>
+          <TrajectoryLine />
+          {children}
+        </MotionProvider>
       </body>
     </html>
   );

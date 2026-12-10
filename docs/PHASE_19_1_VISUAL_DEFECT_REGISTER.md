@@ -1,0 +1,6 @@
+# HEROINE-EV — Phase 19.1: Visual Defect Register
+
+| ID | Screen / Component | Defect Observed | Root Cause | Resolution | Status |
+| --- | --- | --- | --- | --- | --- |
+| `VD-01` | Desktop Header (`/` at `1440px`) | Initial load showed `scrollWidth: 1776 > 1440` (`overflow: true`) while Google Fonts Material Symbols was loading | `.material-symbols-outlined` ligature text (`expand_more`) expanded horizontally during FOUT before icon font loaded | Constrained `.material-symbols-outlined` to `width: 1em; height: 1em; overflow: hidden; display: inline-flex; flex-shrink: 0;` in `src/app/globals.css` and added `overflow-x-clip` on `<header>` in `ConsumerHeader.tsx`; re-verified `scrollWidth: 1425 <= 1440` (`overflow: false`) | **FIXED & VERIFIED** |
+| `VD-02` | `/vehicles/pulse-s` | `PrecisionAssembly` was present on `apex-gt` and `veloce-urban` (`VehicleModelDetailClient.tsx`) but missing on standalone `/vehicles/pulse-s/page.tsx` | `pulse-s/page.tsx` uses a dedicated component rather than `VehicleModelDetailClient` | Added `PrecisionAssembly` (`HEROINE Pulse S Chassis & Powertrain Stack`) to `src/app/(consumer)/vehicles/pulse-s/page.tsx`; re-verified live in Chrome (`clicked: true`, `explodedActive: true`) | **FIXED & VERIFIED** |

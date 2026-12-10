@@ -1,0 +1,83 @@
+/* HEROINE-EV — Kinetic Motion Language (KML) Interactions */
+
+/* Precision card frame with corner telemetry ticks */
+.kml-card-precision {
+  transition:
+    border-color var(--kml-dur-precision) var(--kml-ease-precision),
+    transform var(--kml-dur-precision) var(--kml-ease-precision),
+    box-shadow var(--kml-dur-precision) var(--kml-ease-precision);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kml-card-precision:hover {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+.kml-card-precision:active {
+  transform: translate3d(0, 0, 0) scale(0.992);
+}
+
+/* Torque CTA response */
+.kml-cta-torque {
+  transition:
+    background-color var(--kml-dur-torque) var(--kml-ease-torque),
+    border-color var(--kml-dur-torque) var(--kml-ease-torque),
+    color var(--kml-dur-torque) var(--kml-ease-torque),
+    transform var(--kml-dur-torque) var(--kml-ease-torque),
+    box-shadow var(--kml-dur-torque) var(--kml-ease-torque);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kml-cta-torque:hover {
+    transform: translate3d(2px, -1px, 0);
+  }
+}
+
+.kml-cta-torque:active {
+  transform: translate3d(0, 0, 0) scale(0.98);
+}
+
+/* Navigation Mega Menu & Modal/Drawer Kinematics */
+@keyframes kml-panel-drop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kml-drawer-slide {
+  0% {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.kml-panel-enter {
+  animation: kml-panel-drop var(--kml-dur-trajectory) var(--kml-ease-trajectory) both;
+}
+
+.kml-drawer-enter {
+  animation: kml-drawer-slide var(--kml-dur-trajectory) var(--kml-ease-trajectory) both;
+}
+
+/* Regenerative return for interactive chips and tabs */
+.kml-regen-chip {
+  transition:
+    background-color var(--kml-dur-regen) var(--kml-ease-regen),
+    color var(--kml-dur-regen) var(--kml-ease-regen),
+    border-color var(--kml-dur-regen) var(--kml-ease-regen),
+    transform var(--kml-dur-regen) var(--kml-ease-regen);
+}
+
+.kml-regen-chip:active {
+  transform: scale(0.97);
+}

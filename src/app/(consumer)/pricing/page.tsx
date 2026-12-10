@@ -8,15 +8,15 @@ import { Container } from '@/components/ui/Container';
 import { StitchImage } from '@/components/ui/StitchImage';
 
 const STATE_SUBSIDIES: Record<string, number> = {
-  'Karnataka (Bengaluru)': 0,
-  'Maharashtra (Mumbai / Pune)': 10000,
-  'Delhi NCR': 15000,
-  'Telangana (Hyderabad)': 5000,
+  'Odisha (All 30 Districts)': 0,
+  'Odisha (Bhubaneswar / Cuttack)': 0,
+  'Odisha (Rourkela / Sambalpur)': 0,
+  'Odisha (Berhampur / Puri)': 0,
 };
 
 export default function PricingPage() {
   const [selectedModelId, setSelectedModelId] = useState('pulse-s');
-  const [stateName, setStateName] = useState('Karnataka (Bengaluru)');
+  const [stateName, setStateName] = useState('Odisha (All 30 Districts)');
   const [downPayment, setDownPayment] = useState(25000);
   const [tenureMonths, setTenureMonths] = useState(36);
   const [interestRate, setInterestRate] = useState(9.5);
