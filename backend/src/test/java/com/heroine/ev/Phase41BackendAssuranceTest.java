@@ -71,6 +71,7 @@ class Phase41BackendAssuranceTest {
         userRepository.save(u);
 
         MvcResult res = mockMvc.perform(post("/api/v1/auth/login")
+                        .with(r -> { r.setRemoteAddr("10.41.0.10"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Requested-With", "HEROINE-EV")
                         .content("{\"email\":\"" + email + "\",\"password\":\"" + pass + "\"}"))
