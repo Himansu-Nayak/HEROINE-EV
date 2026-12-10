@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { reservationSchema } from '@/lib/validation';
+import { buildConfigurationSummary } from '@/lib/configurator/engine';
+import { verifyOtpVerificationToken } from '@/lib/email/otp-service';
 import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
@@ -12,6 +14,35 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const verificationToken = (body as { verificationToken?: string }).verificationToken;
+    const requiresOtpGrant =
+      process.env.NODE_ENV === 'production' &&
+      process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+    if (requiresOtpGrant && !verificationToken) {
+      return NextResponse.json(
+        { ok: false, error: 'OTP verification grant is required for reservation submission.' },
+        { status: 401 }
+      );
+    }
+    if (verificationToken) {
+      const fastCheck = verifyOtpVerificationToken({
+        token: verificationToken,
+        email: parsed.data.email,
+        purpose: 'RESERVATION',
+      });
+      if (!fastCheck.valid) {
+        return NextResponse.json(
+          { ok: false, error: fastCheck.error || 'Invalid OTP verification token' },
+          { status: 401 }
+        );
+      }
+    }
+
+    const configSummary = buildConfigurationSummary({
+      modelSlug: parsed.data.modelId,
+      finishId: parsed.data.colorwayId,
+    });
 
     const d = parsed.data;
     const upstream = await forwardToBackend(request, '/reservations', {
@@ -34,6 +65,7 @@ export async function POST(request: NextRequest) {
         ok: true,
         persisted: true,
         reservationId: String(reservation.reservationCode || reservation.id || ''),
+        configSummary,
         reservation,
       },
       { status: 201 }

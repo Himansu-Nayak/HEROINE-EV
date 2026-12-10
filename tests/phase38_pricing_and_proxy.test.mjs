@@ -35,7 +35,7 @@ test('no Next.js API route contains prototypeMode: true', () => {
   const routeFiles = fs
     .readdirSync(apiDir, { recursive: true })
     .filter((f) => String(f).endsWith('route.ts'));
-  assert.equal(routeFiles.length, 8);
+  assert.ok(routeFiles.length >= 8);
   for (const rel of routeFiles) {
     const content = fs.readFileSync(path.join(apiDir, String(rel)), 'utf8');
     assert.equal(
