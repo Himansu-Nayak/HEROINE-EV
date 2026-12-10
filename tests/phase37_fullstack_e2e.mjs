@@ -474,6 +474,35 @@ async function main() {
     assert.equal(Number(proxyLeadsCount) >= 6, true, `Expected >=6 persisted proxy leads in crm_leads, got ${proxyLeadsCount}`);
     console.log(`PASS: All 6 Next.js /api/* proxy routes persisted cleanly to crm_leads (${proxyLeadsCount} rows).`);
 
+    // 11. CONCURRENT DUPLICATE RESERVATION RACE TEST AGAINST POSTGRESQL 17 PESSIMISTIC LOCK
+    console.log('Step 11: Firing 5 concurrent duplicate reservations against PostgreSQL 17...');
+    const raceEmail = `race.${ts}@example.com`;
+    const raceResponses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        fetch(`${BACKEND_URL}/api/v1/reservations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HEROINE-EV' },
+          body: JSON.stringify({
+            vehicleSlug: 'apex-gt',
+            colorwaySlug: 'midnight-core',
+            city: 'Bhubaneswar',
+            fullName: 'Concurrent Rider',
+            email: raceEmail,
+            phone: '9876543210',
+            acceptTerms: true,
+          }),
+        })
+      )
+    );
+    const raceStatuses = raceResponses.map((r) => r.status);
+    const createdCount = raceStatuses.filter((s) => s === 201).length;
+    const conflictCount = raceStatuses.filter((s) => s === 409).length;
+    assert.equal(createdCount, 1, `Expected exactly 1 reservation 201 Created, got statuses=${raceStatuses.join(',')}`);
+    assert.equal(conflictCount, 4, `Expected 4 duplicate 409 Conflicts, got statuses=${raceStatuses.join(',')}`);
+    const raceDbCount = psqlQuery(`SELECT count(*) FROM reservations WHERE email = '${raceEmail}';`);
+    assert.equal(raceDbCount, '1', `Expected exactly 1 persisted row in reservations for raceEmail, got ${raceDbCount}`);
+    console.log('PASS: Concurrent duplicate reservation race test passed (1x 201, 4x 409, 1 DB row).');
+
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join('; ')}`);
     const unexpectedConsoleErrors = consoleErrors.filter(
       (msg) =>
