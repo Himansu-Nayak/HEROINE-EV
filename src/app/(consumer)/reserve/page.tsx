@@ -293,7 +293,15 @@ function ReserveContent() {
 
 export default function ReservePage() {
   return (
-    <Suspense fallback={<div className="min-h-[60vh] bg-deep-black" />}>
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] bg-deep-black py-space-2xl px-margin-mobile md:px-margin">
+          <h1 className="font-display-hero text-[2.25rem] md:text-display-hero text-pure-white uppercase">
+            Configure &amp; Reserve
+          </h1>
+        </div>
+      }
+    >
       <ReserveContent />
     </Suspense>
   );

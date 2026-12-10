@@ -503,6 +503,74 @@ async function main() {
     assert.equal(raceDbCount, '1', `Expected exactly 1 persisted row in reservations for raceEmail, got ${raceDbCount}`);
     console.log('PASS: Concurrent duplicate reservation race test passed (1x 201, 4x 409, 1 DB row).');
 
+    // 12. CONCURRENT DUPLICATE TEST-RIDE RACE TEST AGAINST POSTGRESQL 17 PESSIMISTIC LOCK
+    console.log('Step 12: Firing 5 concurrent duplicate test-ride bookings against PostgreSQL 17...');
+    const trRaceEmail = `tr.race.${ts}@example.com`;
+    const tomorrowIso = new Date(Date.now() + 86400_000).toISOString().split('T')[0];
+    const trRaceResponses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        fetch(`${BACKEND_URL}/api/v1/test-rides`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HEROINE-EV' },
+          body: JSON.stringify({
+            vehicleSlug: 'apex-gt',
+            variantName: 'Apex GT // Long-Range Touring',
+            experienceMode: 'studio',
+            city: 'Bengaluru',
+            locationName: 'HEROINE Studio Indiranagar',
+            slotDate: tomorrowIso,
+            slotTime: '11:00 AM (Preferred)',
+            fullName: 'Concurrent Test Rider',
+            phone: '9876543210',
+            email: trRaceEmail,
+            consent: true,
+          }),
+        })
+      )
+    );
+    const trRaceStatuses = trRaceResponses.map((r) => r.status);
+    assert.equal(trRaceStatuses.filter((s) => s === 201).length, 1, `Expected 1x 201 for test ride race, got ${trRaceStatuses.join(',')}`);
+    assert.equal(trRaceStatuses.filter((s) => s === 409).length, 4, `Expected 4x 409 for test ride race, got ${trRaceStatuses.join(',')}`);
+    const trRaceDbCount = psqlQuery(`SELECT count(*) FROM test_ride_bookings WHERE email = '${trRaceEmail}';`);
+    assert.equal(trRaceDbCount, '1', `Expected 1 persisted test_ride_bookings row, got ${trRaceDbCount}`);
+    console.log('PASS: Concurrent duplicate test-ride race test passed (1x 201, 4x 409, 1 DB row).');
+
+    // 13. CROSS-CUSTOMER BOLA / IDOR ISOLATION CHECK
+    console.log('Step 13: Verifying cross-customer BOLA/IDOR isolation & DEALER_ADMIN restriction...');
+    const custBEmail = `custb.${ts}@example.com`;
+    const regB = await fetch(`${BACKEND_URL}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HEROINE-EV' },
+      body: JSON.stringify({
+        firstName: 'Customer',
+        lastName: 'Two',
+        email: custBEmail,
+        phone: '9876543211',
+        password: initialPass,
+        acceptTerms: true,
+      }),
+    });
+    assert.equal(regB.status, 201, `Expected 201 registering Customer B, got ${regB.status}`);
+    psqlQuery(`UPDATE users SET email_verified = true, status = 'ACTIVE' WHERE email = '${custBEmail}';`);
+    const loginB = await fetch(`${BACKEND_URL}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'HEROINE-EV' },
+      body: JSON.stringify({ email: custBEmail, password: initialPass }),
+    });
+    assert.equal(loginB.status, 200, `Expected 200 logging in Customer B, got ${loginB.status}`);
+    const setCookieB = loginB.headers.get('set-cookie') || '';
+    const cookieB = setCookieB.split(';')[0];
+    assert(cookieB.length > 0, 'Expected session cookie for Customer B');
+
+    const custBResList = await fetch(`${BACKEND_URL}/api/v1/account/reservations`, { headers: { Cookie: cookieB } });
+    assert.equal(custBResList.status, 200);
+    const custBResJson = await custBResList.json();
+    assert.equal(Array.isArray(custBResJson.data) && custBResJson.data.length === 0, true, 'Customer B must see 0 reservations from Customer A');
+
+    const custBAdminRes = await fetch(`${BACKEND_URL}/api/v1/admin/users`, { headers: { Cookie: cookieB } });
+    assert.equal(custBAdminRes.status, 403, `Customer B must receive 403 on /admin/users, got ${custBAdminRes.status}`);
+    console.log('PASS: Cross-customer BOLA/IDOR isolation and admin RBAC verified.');
+
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join('; ')}`);
     const unexpectedConsoleErrors = consoleErrors.filter(
       (msg) =>

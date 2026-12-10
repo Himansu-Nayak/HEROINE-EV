@@ -71,7 +71,7 @@ public class TestRideService {
             throw new BadRequestException("Test ride slotDate cannot be in the past");
         }
 
-        Vehicle vehicle = vehicleRepository.findBySlugAndActiveTrue(req.vehicleSlug().trim())
+        Vehicle vehicle = vehicleRepository.findBySlugAndActiveTrueForUpdate(req.vehicleSlug().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + req.vehicleSlug()));
 
         String normalizedEmail = req.email().trim().toLowerCase();

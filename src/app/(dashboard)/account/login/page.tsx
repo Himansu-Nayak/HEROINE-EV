@@ -122,7 +122,14 @@ function LoginForm() {
 
 export default function AccountLoginPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-telemetry-muted">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-8 text-center">
+          <h1 className="font-headline-md text-pure-white uppercase">Aura Portal Sign In</h1>
+          <p className="text-xs text-telemetry-muted mt-2">Loading...</p>
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );
