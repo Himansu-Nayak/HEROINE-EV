@@ -103,16 +103,17 @@ try {
   });
   assert.equal(badNews.status, 400);
 
-  const okNews = await fetch(`${BASE}/api/newsletter`, {
+  const offlineNews = await fetch(`${BASE}/api/newsletter`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'pilot@example.com' }),
   });
-  assert.equal(okNews.status, 200);
-  const okNewsJson = await okNews.json();
-  assert.equal(okNewsJson.ok, true);
+  assert.equal(offlineNews.status, 503);
+  const offlineNewsJson = await offlineNews.json();
+  assert.equal(offlineNewsJson.ok, false);
+  assert.equal(offlineNewsJson.persisted, false);
 
-  const okRide = await fetch(`${BASE}/api/test-rides`, {
+  const offlineRide = await fetch(`${BASE}/api/test-rides`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -130,10 +131,11 @@ try {
       consent: true,
     }),
   });
-  assert.equal(okRide.status, 200);
-  const rideJson = await okRide.json();
-  assert.ok(rideJson.passCode.startsWith('HRN-'));
-  console.log('API validation & prototype endpoints verified cleanly.');
+  assert.equal(offlineRide.status, 503);
+  const rideJson = await offlineRide.json();
+  assert.equal(rideJson.ok, false);
+  assert.equal(rideJson.persisted, false);
+  console.log('API validation & truthful 503 backend-offline failure verified cleanly.');
 } finally {
   if (process.platform === 'win32' && server.pid) {
     try {

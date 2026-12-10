@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceBookingSchema } from '@/lib/validation';
+import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,14 +13,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const ticketId = `SVC-${Math.floor(10000 + Math.random() * 89999)}`;
-    return NextResponse.json({
-      ok: true,
-      prototypeMode: true,
-      ticketId,
-      booking: { ...parsed.data, ticketId, status: 'PROTOTYPE_SCHEDULED', createdAt: new Date().toISOString() },
-      notice: 'Prototype service slot recorded. Live Automotive Cloud workshop sync pending.',
+    const d = parsed.data;
+    const message =
+      `Service Booking | Model: ${d.vehicleModel} | VIN/Reg: ${d.registrationOrVin} | Type: ${d.serviceType} | Hub: ${d.centreName} | Date: ${d.date} ${d.timeSlot}${d.notes ? ` | Notes: ${d.notes}` : ''}`.slice(
+        0,
+        1000
+      );
+
+    const upstream = await forwardToBackend(request, '/inquiries', {
+      topic: `[SERVICE_BOOKING] ${d.serviceType}`.slice(0, 80),
+      fullName: d.fullName,
+      email: d.email,
+      phone: d.phone,
+      city: d.centreName.slice(0, 80),
+      message,
     });
+
+    if (!upstream.ok) {
+      return buildBackendErrorResponse(upstream.status, upstream.data);
+    }
+
+    const receipt = (upstream.data.data || {}) as Record<string, unknown>;
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        ticketId: String(receipt.leadId || ''),
+        booking: {
+          ...d,
+          ticketId: String(receipt.leadId || ''),
+          status: String(receipt.status || 'NEW'),
+          createdAt: receipt.createdAt || new Date().toISOString(),
+        },
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }

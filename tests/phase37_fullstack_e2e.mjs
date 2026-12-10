@@ -169,26 +169,27 @@ async function main() {
   backendProc.stdout.on('data', (d) => { backendLogs += d.toString(); });
   backendProc.stderr.on('data', (d) => { backendLogs += d.toString(); });
 
-  const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
-  const frontendProc = spawn(
-    process.execPath,
-    [nextBin, 'start', '-p', String(FRONTEND_PORT), '-H', 'localhost'],
-    {
-      cwd: ROOT,
-      env: { ...process.env, NODE_ENV: 'production' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }
-  );
-
+  let frontendProc;
   let browser;
   try {
     try {
-      await waitForUrl(`${BACKEND_URL}/actuator/health`, 180000);
+      await waitForUrl(`${BACKEND_URL}/actuator/health`, 240000);
     } catch (e) {
       console.error('Backend startup logs tail:\n', backendLogs.slice(-2500));
       throw e;
     }
     console.log('Spring Boot backend healthy (UP)');
+
+    const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+    frontendProc = spawn(
+      process.execPath,
+      [nextBin, 'start', '-p', String(FRONTEND_PORT), '-H', 'localhost'],
+      {
+        cwd: ROOT,
+        env: { ...process.env, NODE_ENV: 'production' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
     await waitForUrl(`${FRONTEND_URL}/`, 30000);
     console.log('Next.js frontend healthy (200)');
 
@@ -402,6 +403,77 @@ async function main() {
     }
     console.log('PASS: 11-viewport x 5-route responsive matrix passed with <=2px overflow.');
 
+    // 10. REAL PERSISTENCE FOR ALL ELIMINATED NEXT.JS /api/* ROUTES
+    console.log('Step 10: Verifying real PostgreSQL persistence for Next.js /api/* proxy routes...');
+    const proxyChecks = [
+      {
+        path: '/api/newsletter',
+        body: { email: `news.${ts}@example.com` },
+      },
+      {
+        path: '/api/support',
+        body: { topic: 'Charging', fullName: 'Phase38 Rider', email: `sup.${ts}@example.com`, message: 'Testing real support ticket persistence into crm_leads.' },
+      },
+      {
+        path: '/api/service-bookings',
+        body: {
+          vehicleModel: 'Pulse S',
+          registrationOrVin: 'OD02EV3801',
+          serviceType: 'Periodic Check',
+          centreName: 'Bhubaneswar Hub',
+          date: '2026-12-20',
+          timeSlot: '10:00 AM',
+          fullName: 'Phase38 Rider',
+          phone: '9876543210',
+          email: `svc.${ts}@example.com`,
+        },
+      },
+      {
+        path: '/api/warranty-claims',
+        body: {
+          vin: 'HRN38VIN0001',
+          category: 'Battery Pack',
+          issueSummary: 'Automated Phase 38 warranty claim persistence verification.',
+          odometerKm: 1200,
+          contactEmail: `wrn.${ts}@example.com`,
+        },
+      },
+      {
+        path: '/api/roadside',
+        body: {
+          incidentType: 'Battery Drain',
+          vinOrReg: 'OD02EV3802',
+          locationText: 'NH16 Bhubaneswar',
+          phone: '9876543210',
+          isSafeLocation: true,
+        },
+      },
+      {
+        path: '/api/careers',
+        body: {
+          roleId: 'embedded-bms',
+          fullName: 'Phase38 Engineer',
+          email: `job.${ts}@example.com`,
+          portfolioUrl: 'https://github.com/Himansu-Nayak',
+          note: 'Engineered deterministic CAN-bus BMS telemetry pipeline in production.',
+        },
+      },
+    ];
+    for (const chk of proxyChecks) {
+      const resp = await fetch(`${FRONTEND_URL}${chk.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(chk.body),
+      });
+      assert.equal(resp.status, 201, `Expected 201 from ${chk.path}, got ${resp.status}`);
+      const json = await resp.json();
+      assert.equal(json.ok, true, `Expected ok: true from ${chk.path}`);
+      assert.equal(json.persisted, true, `Expected persisted: true from ${chk.path}`);
+    }
+    const proxyLeadsCount = psqlQuery(`SELECT count(*) FROM crm_leads WHERE topic LIKE '[%';`);
+    assert.equal(Number(proxyLeadsCount) >= 6, true, `Expected >=6 persisted proxy leads in crm_leads, got ${proxyLeadsCount}`);
+    console.log(`PASS: All 6 Next.js /api/* proxy routes persisted cleanly to crm_leads (${proxyLeadsCount} rows).`);
+
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join('; ')}`);
     const unexpectedConsoleErrors = consoleErrors.filter(
       (msg) =>
@@ -413,7 +485,7 @@ async function main() {
     console.log(`ALL PHASE 37 FULL-STACK E2E CHECKS PASSED (0 page errors, 0 unexpected console errors; ${consoleErrors.length} expected 401/409 auth/conflict responses).`);
   } finally {
     if (browser) await browser.close().catch(() => {});
-    try { frontendProc.kill('SIGKILL'); } catch {}
+    try { frontendProc?.kill('SIGKILL'); } catch {}
     try { backendProc.kill('SIGKILL'); } catch {}
     try { smtpServer.closeAllConnections?.(); smtpServer.close(); } catch {}
   }

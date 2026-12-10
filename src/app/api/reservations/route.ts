@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { reservationSchema } from '@/lib/validation';
+import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,20 +13,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const reservationId = `RES-${Math.floor(100000 + Math.random() * 899999)}`;
-    return NextResponse.json({
-      ok: true,
-      prototypeMode: true,
-      reservationId,
-      reservation: {
-        ...parsed.data,
-        reservationId,
-        status: 'PROTOTYPE_HELD',
-        createdAt: new Date().toISOString(),
-      },
-      notice:
-        'Prototype reservation configuration saved locally. Payment gateway and VIN allocation require production backend.',
+    const d = parsed.data;
+    const upstream = await forwardToBackend(request, '/reservations', {
+      vehicleSlug: d.modelId,
+      colorwaySlug: d.colorwayId,
+      city: d.city,
+      fullName: d.fullName,
+      email: d.email,
+      phone: d.phone,
+      acceptTerms: d.consent,
     });
+
+    if (!upstream.ok) {
+      return buildBackendErrorResponse(upstream.status, upstream.data);
+    }
+
+    const reservation = (upstream.data.data || {}) as Record<string, unknown>;
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        reservationId: String(reservation.reservationCode || reservation.id || ''),
+        reservation,
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }

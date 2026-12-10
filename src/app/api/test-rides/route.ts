@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
+import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,23 +17,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const passCode = `HRN-${Math.floor(100 + Math.random() * 899)}-${parsed.data.modelId
-      .slice(0, 3)
-      .toUpperCase()}`;
-
-    return NextResponse.json({
-      ok: true,
-      prototypeMode: true,
-      passCode,
-      booking: {
-        ...parsed.data,
-        passCode,
-        status: 'PROTOTYPE_CONFIRMED',
-        createdAt: new Date().toISOString(),
-      },
-      notice:
-        'Prototype booking recorded locally. Live dealer calendar DMS integration is pending backend connection.',
+    const d = parsed.data;
+    const upstream = await forwardToBackend(request, '/test-rides', {
+      vehicleSlug: d.modelId,
+      variantName: d.variant,
+      experienceMode: d.experienceMode,
+      city: d.city,
+      locationName: d.locationName,
+      slotDate: d.date,
+      slotTime: d.timeSlot,
+      fullName: d.fullName,
+      phone: d.phone,
+      email: d.email,
+      consent: d.consent,
     });
+
+    if (!upstream.ok) {
+      return buildBackendErrorResponse(upstream.status, upstream.data);
+    }
+
+    const booking = (upstream.data.data || {}) as Record<string, unknown>;
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        passCode: String(booking.passCode || ''),
+        booking,
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }
