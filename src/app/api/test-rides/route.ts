@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       });
       if (!fastCheck.valid) {
         return NextResponse.json(
-          { ok: false, error: fastCheck.error || 'Invalid OTP verification token' },
+          { ok: false, error: fastCheck.reason || 'Invalid OTP verification token' },
           { status: 401 }
         );
       }
