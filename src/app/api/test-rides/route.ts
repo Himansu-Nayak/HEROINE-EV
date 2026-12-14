@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
 import { verifyOtpVerificationToken } from '@/lib/email/otp-service';
+import { createDurableTestRideBooking } from '@/lib/operations/durable-workflows';
+import { isPostgresConfigured } from '@/lib/email/pg-pool';
 import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
@@ -40,6 +43,32 @@ export async function POST(request: NextRequest) {
           { status: 401 }
         );
       }
+    }
+
+    if (process.env.HEROINE_NEXT_PG_DIRECT === 'true' && isPostgresConfigured()) {
+      const direct = await createDurableTestRideBooking({
+        email: parsed.data.email,
+        fullName: parsed.data.fullName,
+        city: parsed.data.city,
+        vehicleSlug: parsed.data.modelId,
+        slotDate: parsed.data.date,
+        slotTime: parsed.data.timeSlot,
+        correlationId: request.headers.get('x-request-id') || randomUUID(),
+      });
+      if (!direct.ok) {
+        return NextResponse.json(
+          { ok: false, persisted: false, error: direct.error },
+          { status: direct.conflict ? 409 : 400 }
+        );
+      }
+      return NextResponse.json(
+        {
+          ok: true,
+          persisted: true,
+          passCode: direct.passCode,
+        },
+        { status: 201 }
+      );
     }
 
     const d = parsed.data;
