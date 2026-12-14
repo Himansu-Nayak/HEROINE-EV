@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
         correlationId: request.headers.get('x-request-id') || randomUUID(),
       });
       if (!hold.ok) {
-        return NextResponse.json({ ok: false, persisted: false, error: hold.error }, { status: hold.status });
+        return NextResponse.json({ ok: false, persisted: false, error: hold.error }, { status: hold.conflict ? 409 : 400 });
       }
       return NextResponse.json(
         {
