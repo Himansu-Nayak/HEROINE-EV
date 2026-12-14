@@ -24,7 +24,7 @@ export function MotionPauseControl({ className = '' }: { className?: string }) {
       type="button"
       onClick={togglePaused}
       aria-pressed={isPaused}
-      aria-label={isPaused ? 'Resume ambient telemetry motion' : 'Pause ambient telemetry motion'}
+      aria-label={isPaused ? 'Resume Motion (ambient telemetry)' : 'Pause Motion (ambient telemetry)'}
       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-border bg-surface-dark hover:border-primary/60 text-[10px] font-mono uppercase tracking-wider text-on-surface-variant hover:text-pure-white transition-colors cursor-pointer ${className}`}
     >
       <Icon

@@ -44,12 +44,10 @@ export function isPostgresConfigured(): boolean {
 }
 
 export function assertDurablePersistenceReady(): void {
-  const isProdRuntime =
-    process.env.NODE_ENV === 'production' &&
-    process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+  const isProdRuntime = process.env.NODE_ENV === 'production';
   if (isProdRuntime && !isPostgresConfigured()) {
     throw new EmailConfigError(
-      'PostgreSQL persistence is required in production (NEXT_PUBLIC_PROTOTYPE_MODE=false); in-memory fallback is disabled'
+      'PostgreSQL persistence is required in production; in-memory fallback is disabled'
     );
   }
 }

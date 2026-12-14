@@ -41,7 +41,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
               aria-label="Toggle Owner Sidebar"
-              className="md:hidden p-2 rounded-full border border-surface-border text-pure-white hover:border-primary cursor-pointer"
+              className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-full border border-surface-border text-pure-white hover:border-primary cursor-pointer"
             >
               <Icon name={sidebarOpen ? 'close' : 'menu'} className="text-[20px]" />
             </button>

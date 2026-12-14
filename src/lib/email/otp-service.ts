@@ -35,9 +35,7 @@ const runtimeFallbackSecret = randomBytes(32).toString('hex');
 
 function getOtpSecret(): string {
   const configured = process.env.OTP_HASH_SECRET?.trim();
-  const isProdRuntime =
-    process.env.NODE_ENV === 'production' &&
-    process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+  const isProdRuntime = process.env.NODE_ENV === 'production';
   if (isProdRuntime && (!configured || configured.length < 32)) {
     throw new Error('OTP_HASH_SECRET (min 32 chars) is required in production');
   }

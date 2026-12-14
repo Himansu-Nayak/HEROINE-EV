@@ -23,8 +23,8 @@ export async function POST(request: NextRequest) {
 
     const verificationToken = (body as { verificationToken?: string }).verificationToken;
     const requiresOtpGrant =
-      process.env.NODE_ENV === 'production' &&
-      process.env.NEXT_PUBLIC_PROTOTYPE_MODE === 'false';
+      process.env.HEROINE_REQUIRE_OTP_GRANT === 'true' ||
+      process.env.HEROINE_NEXT_PG_DIRECT === 'true';
     if (requiresOtpGrant && !verificationToken) {
       return NextResponse.json(
         { ok: false, error: 'OTP verification grant is required for test ride booking.' },

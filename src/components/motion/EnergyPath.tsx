@@ -104,7 +104,7 @@ export function EnergyPath({
       <svg
         viewBox="0 0 640 160"
         className="w-full h-auto block"
-        role="img"
+        role="group"
         aria-label="Interactive HyperDrive dual-battery energy conduction schematic"
       >
         {/* Base circuit bus */}

@@ -183,10 +183,10 @@ export function VehicleLineupSection() {
                               setSelectedColors((prev) => ({ ...prev, [vehicle.id]: cw.id }))
                             }
                             style={{ backgroundColor: cw.hex }}
-                            className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                            className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
                               isSelected
-                                ? `border-2 ${cw.ringClass} scale-125`
-                                : 'border border-surface-border hover:scale-110'
+                                ? `border-2 ${cw.ringClass} scale-110`
+                                : 'border border-surface-border hover:scale-105'
                             }`}
                           />
                         );

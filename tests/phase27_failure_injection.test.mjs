@@ -117,6 +117,17 @@ test('Security regression: OTP_HASH_SECRET and PostgreSQL fail closed in product
     );
 
     assert.throws(() => pgPool.assertDurablePersistenceReady(), /PostgreSQL persistence is required/);
+
+    process.env.NEXT_PUBLIC_PROTOTYPE_MODE = 'true';
+    assert.throws(
+      () =>
+        otpService.issueOtpVerificationToken({
+          email: 'sec@odisha-ev.in',
+          purpose: 'RESERVATION',
+        }),
+      /OTP_HASH_SECRET/
+    );
+    assert.throws(() => pgPool.assertDurablePersistenceReady(), /PostgreSQL persistence is required/);
   } finally {
     process.env.NODE_ENV = prevNodeEnv;
     process.env.NEXT_PUBLIC_PROTOTYPE_MODE = prevProto;
