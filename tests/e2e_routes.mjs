@@ -1,12 +1,20 @@
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 
 const PORT = 3099;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-const server = spawn('npx', ['next', 'start', '-p', String(PORT)], {
-  shell: true,
-  stdio: ['ignore', 'pipe', 'pipe'],
+const server = spawn(
+  process.execPath,
+  [resolve('node_modules/next/dist/bin/next'), 'start', '-p', String(PORT)],
+  {
+    windowsHide: true,
+    stdio: 'ignore',
+  }
+);
+const serverExit = new Promise((resolveExit) => {
+  server.once('exit', (code, signal) => resolveExit({ code, signal }));
 });
 
 async function waitForServer() {
@@ -137,13 +145,12 @@ try {
   assert.equal(rideJson.persisted, false);
   console.log('API validation & truthful 503 backend-offline failure verified cleanly.');
 } finally {
-  if (process.platform === 'win32' && server.pid) {
-    try {
-      execSync(`taskkill /pid ${server.pid} /T /F`, { stdio: 'ignore' });
-    } catch {
-      server.kill();
-    }
-  } else {
+  if (server.exitCode === null && !server.killed) {
     server.kill();
   }
+  const stopped = await Promise.race([
+    serverExit.then(() => true),
+    new Promise((resolveExit) => setTimeout(() => resolveExit(false), 5000)),
+  ]);
+  if (!stopped) throw new Error('Next.js smoke-test server did not stop within 5 seconds');
 }

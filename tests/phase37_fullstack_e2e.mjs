@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
+import { assertDisposablePostgres } from './helpers/disposable-postgres-guard.mjs';
 
 const ROOT = process.cwd();
-const PSQL = 'C:\\Program Files\\PostgreSQL\\17\\bin\\psql.exe';
-const DB_NAME = 'heroine_p37_fullstack';
 const SMTP_PORT = 2525;
 const BACKEND_PORT = 8080;
 const FRONTEND_PORT = 3000;
@@ -29,10 +28,12 @@ const VIEWPORTS = [
 ];
 
 function psqlQuery(sql) {
+  const psqlPath = process.env.HEROINE_TEST_PSQL;
+  if (!psqlPath) throw new Error('Disposable PostgreSQL guard: PostgreSQL client path is missing.');
   return execFileSync(
-    PSQL,
-    ['-h', '127.0.0.1', '-U', 'postgres', '-d', DB_NAME, '-t', '-A', '-c', sql],
-    { env: { ...process.env, PGPASSWORD: 'postgres' }, encoding: 'utf8' }
+    psqlPath,
+    ['-X', '-h', process.env.DB_HOST, '-p', process.env.DB_PORT, '-U', process.env.DB_USERNAME, '-d', process.env.DB_NAME, '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', sql],
+    { env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD }, encoding: 'utf8' }
   ).trim();
 }
 
@@ -132,6 +133,7 @@ function findJarFile() {
 }
 
 async function main() {
+  await assertDisposablePostgres();
   const jarPath = findJarFile();
   const { server: smtpServer, messages: capturedEmails } = await startSmtpSink(SMTP_PORT);
   console.log(`SMTP sink listening on 127.0.0.1:${SMTP_PORT}`);
@@ -154,11 +156,11 @@ async function main() {
       env: {
         ...process.env,
         SPRING_PROFILES_ACTIVE: 'prod',
-        DB_HOST: '127.0.0.1',
-        DB_PORT: '5432',
-        DB_NAME,
-        DB_USERNAME: 'postgres',
-        DB_PASSWORD: 'postgres',
+        DB_HOST: process.env.DB_HOST,
+        DB_PORT: process.env.DB_PORT,
+        DB_NAME: process.env.DB_NAME,
+        DB_USERNAME: process.env.DB_USERNAME,
+        DB_PASSWORD: process.env.DB_PASSWORD,
         APP_CORS_ALLOWED_ORIGINS: FRONTEND_URL,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

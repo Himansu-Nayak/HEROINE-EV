@@ -4,6 +4,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { assertDisposablePostgres } from './helpers/disposable-postgres-guard.mjs';
+
+// Run identity must be verified before temporary compilation, cleanup SQL, or DB tests.
+await assertDisposablePostgres();
 
 const outDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp-p26-pg-'));
 execFileSync(
@@ -49,11 +53,6 @@ const workflows = require(path.join(outDir, 'lib/operations/durable-workflows.js
 const outbox = require(path.join(outDir, 'lib/email/outbox-service.js'));
 const resendClient = require(path.join(outDir, 'lib/email/resend-client.js'));
 
-process.env.DB_HOST = process.env.DB_HOST || '127.0.0.1';
-process.env.DB_PORT = process.env.DB_PORT || '5432';
-process.env.DB_NAME = process.env.DB_NAME || 'HEROINE-EV_TEST';
-process.env.DB_USERNAME = process.env.DB_USERNAME || 'postgres';
-process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'postgres';
 process.env.OTP_HASH_SECRET =
   process.env.OTP_HASH_SECRET || 'phase26_local_test_secret_min_32_characters_long';
 process.env.RESEND_API_KEY = 're_test_mock_key';
