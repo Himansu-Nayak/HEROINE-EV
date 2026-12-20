@@ -8,6 +8,7 @@ import {
 import { sendTransactionalEmail } from './email-service';
 import type { EmailTemplateId } from './email-types';
 import { maskEmail } from './email-validators';
+import { BoundedExpiryStore } from '../util/bounded-expiry-store';
 
 export type OutboxStatus =
   | 'PENDING'
@@ -36,7 +37,11 @@ export interface OutboxRecord {
   updatedAt: number;
 }
 
-const memoryOutbox = new Map<string, OutboxRecord>();
+const MAX_IN_MEMORY_OUTBOX_RECORDS = 10_000;
+const TERMINAL_RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const memoryOutbox = new BoundedExpiryStore<OutboxRecord>({
+  maxEntries: MAX_IN_MEMORY_OUTBOX_RECORDS,
+});
 const DEFAULT_LEASE_MS = 60 * 1000;
 
 export async function enqueueOutboxNotification(
@@ -254,6 +259,7 @@ export async function processNotificationOutboxBatch(params?: {
         item.claimedAt = null;
         item.lastErrorCode = null;
         item.updatedAt = doneNow;
+        memoryOutbox.set(item.id, item, doneNow + TERMINAL_RECORD_TTL_MS);
       }
     } else if (nextAttempt >= item.maxAttempts) {
       failedFinal += 1;
@@ -273,6 +279,7 @@ export async function processNotificationOutboxBatch(params?: {
         item.claimedBy = null;
         item.claimedAt = null;
         item.updatedAt = doneNow;
+        memoryOutbox.set(item.id, item, doneNow + TERMINAL_RECORD_TTL_MS);
       }
     } else {
       retryScheduled += 1;

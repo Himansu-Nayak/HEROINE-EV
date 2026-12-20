@@ -10,9 +10,21 @@ $psql = Join-Path $pgBin 'psql.exe'
 $createdb = Join-Path $pgBin 'createdb.exe'
 $runId = 'p48-' + (Get-Date -Format 'yyyyMMddHHmmss') + '-' + [guid]::NewGuid().ToString('N')
 $runRoot = Join-Path $env:TEMP ('heroine-phase48-' + $runId)
+function New-RandomHex([int]$ByteCount) {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $bytes = New-Object byte[] $ByteCount
+        $rng.GetBytes($bytes)
+        return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+    }
+    finally {
+        $rng.Dispose()
+    }
+}
+
 $dataDirectory = Join-Path $runRoot 'data'
 $passwordFile = Join-Path $runRoot 'initdb-password.txt'
-$password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$password = New-RandomHex 32
 $database = 'h48_' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $pgStarted = $false
 $failure = $null
@@ -72,7 +84,7 @@ try {
 
     Invoke-Checked $createdb @('-h', '127.0.0.1', '-p', "$script:port", '-U', 'phase48_owner', '-T', 'template0', '-E', 'UTF8', $database) 'createdb'
     $sqlDataDirectory = $dataDirectory.Replace('\', '/')
-    $markerSql = "CREATE TABLE public.phase48_test_identity(singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), run_id text NOT NULL, data_directory text NOT NULL, database_name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()); INSERT INTO public.phase48_test_identity(singleton,run_id,data_directory,database_name) VALUES(true,'$runId','$sqlDataDirectory','$database'); COMMENT ON DATABASE `"$database`" IS 'HEROINE-EV disposable Phase 48.0.1 run $runId';"
+    $markerSql = "CREATE SCHEMA phase48_guard; CREATE TABLE phase48_guard.phase48_test_identity(singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), run_id text NOT NULL, data_directory text NOT NULL, database_name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()); INSERT INTO phase48_guard.phase48_test_identity(singleton,run_id,data_directory,database_name) VALUES(true,'$runId','$sqlDataDirectory','$database'); COMMENT ON DATABASE `"$database`" IS 'HEROINE-EV disposable Phase 48.0.1 run $runId';"
     Invoke-Psql $database $markerSql
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 
@@ -89,14 +101,14 @@ try {
     $env:DB_NAME = $database
     $env:DB_USERNAME = 'phase48_owner'
     $env:DB_PASSWORD = $password
-    $env:OTP_HASH_SECRET = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $env:OTP_HASH_SECRET = New-RandomHex 32
     $env:RESEND_API_KEY = 're_test_mock_key'
     $env:RESEND_FROM_EMAIL = 'Heroine-EV Test <noreply@example.invalid>'
 
     Push-Location $repoRoot
     try {
         Invoke-Checked 'node' @('--test', 'tests/phase48_disposable_postgres_guard.test.mjs') 'Disposable guard configuration tests'
-        Invoke-Checked 'mvn' @('-f', 'backend/pom.xml', '-B', '-Dtest=PostgresMigrationVerificationTest', 'test') 'PostgreSQL migration verification test'
+        Invoke-Checked 'mvn' @('-f', 'backend/pom.xml', '-B', '-Pdisposable-postgres', '-Dtest=PostgresMigrationVerificationTest', 'test') 'PostgreSQL migration verification test'
         Invoke-Checked 'node' @('--test', 'tests/phase26_postgres_integration.test.mjs') 'Phase 26 PostgreSQL integration test'
     }
     finally { Pop-Location }
@@ -105,10 +117,17 @@ catch { $failure = $_ }
 finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     if ($pgStarted) {
-        $stopOutput = & $pgCtl -D $dataDirectory -m fast -w stop 2>&1
+        $stopOutput = & $pgCtl -D $dataDirectory -m fast -w -t 60 stop 2>&1
         if ($LASTEXITCODE -ne 0) {
-            $failure = "Could not stop the Phase 48 temporary PostgreSQL instance: $($stopOutput -join ' ')"
-        } else { $pgStarted = $false }
+            $stopOutput = & $pgCtl -D $dataDirectory -m immediate -w -t 30 stop 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                $failure = "Could not stop the Phase 48 temporary PostgreSQL instance: $($stopOutput -join ' ')"
+            } else {
+                $pgStarted = $false
+            }
+        } else {
+            $pgStarted = $false
+        }
     }
     if (Test-Path -LiteralPath $runRoot) {
         $markerPath = Join-Path $runRoot 'phase48-owner.json'

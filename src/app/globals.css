@@ -33,17 +33,17 @@
   --font-body-sm: "Inter", var(--font-geist-sans), sans-serif;
   --font-mono: "JetBrains Mono", var(--font-geist-mono), monospace;
 
-  /* Kinetic Telemetry Color Palette */
-  --color-deep-black: #0B0B0B;
-  --color-surface-container-lowest: #0E0E0E;
+  /* Kinetic Telemetry Color Palette — Architectural Black / Deep Ground / Crisp White / Heroine Pink / Electric Green */
+  --color-deep-black: #0E0E0E;
+  --color-surface-container-lowest: #111111;
   --color-onyx: #111111;
-  --color-background: #131313;
-  --color-surface: #131313;
-  --color-surface-dim: #131313;
-  --color-surface-dark: #161616;
-  --color-surface-container-low: #1C1B1B;
-  --color-surface-container: #201F1F;
-  --color-surface-border: #242424;
+  --color-background: #111111;
+  --color-surface: #111111;
+  --color-surface-dim: #111111;
+  --color-surface-dark: #171717;
+  --color-surface-container-low: #1C1C1C;
+  --color-surface-container: #212121;
+  --color-surface-border: #262626;
   --color-surface-container-high: #2A2A2A;
   --color-surface-container-highest: #353534;
   --color-surface-variant: #353534;
@@ -176,7 +176,7 @@
   body {
     margin: 0;
     padding: 0;
-    background-color: #0b0b0b;
+    background-color: #0e0e0e;
     color: #e5e2e1;
   }
 
@@ -210,6 +210,12 @@
   overflow: hidden;
   vertical-align: middle;
   flex-shrink: 0;
+}
+
+.material-symbols-outlined::before {
+  content: attr(data-icon);
+  display: inline-block;
+  line-height: 1;
 }
 
 /* Phosphor halo utilities */

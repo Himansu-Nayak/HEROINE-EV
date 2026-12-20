@@ -70,7 +70,7 @@ export default function AccountBookingsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-badge-pill text-badge-pill text-primary uppercase">
-            Aura Portal // Orders &amp; Rides
+            Owner Portal // Orders &amp; Rides
           </span>
           <h1 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
             Orders &amp; Test Rides

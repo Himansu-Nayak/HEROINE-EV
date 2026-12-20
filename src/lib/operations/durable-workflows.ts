@@ -90,6 +90,31 @@ const memoryAuditHistory: Array<{
   createdAt: number;
 }> = [];
 
+const MAX_IN_MEMORY_WORKFLOW_RECORDS = 5000;
+const MAX_IN_MEMORY_AUDIT_RECORDS = 10_000;
+
+function enforceMapBound<T>(
+  map: Map<string, T>,
+  maxEntries: number,
+  terminalStatuses: ReadonlySet<string>,
+  getStatus: (value: T) => string
+): void {
+  if (map.size < maxEntries) return;
+  for (const [key, value] of map) {
+    if (map.size < maxEntries) break;
+    if (terminalStatuses.has(getStatus(value))) map.delete(key);
+  }
+  while (map.size >= maxEntries) {
+    const firstKey = map.keys().next().value;
+    if (firstKey === undefined) break;
+    map.delete(firstKey);
+  }
+}
+
+const RESERVATION_TERMINAL_STATUSES = new Set(['CANCELLED', 'EXPIRED']);
+const TEST_RIDE_TERMINAL_STATUSES = new Set(['COMPLETED', 'CANCELLED', 'NO_SHOW']);
+const SERVICE_TICKET_TERMINAL_STATUSES = new Set(['RESOLVED', 'CLOSED']);
+
 const RESERVATION_TRANSITIONS: Record<ReservationHoldStatus, ReservationHoldStatus[]> = {
   CONFIGURATION_CREATED: ['RESERVATION_REQUESTED', 'HELD', 'CANCELLED', 'EXPIRED'],
   RESERVATION_REQUESTED: ['HELD', 'CANCELLED', 'EXPIRED'],
@@ -167,6 +192,9 @@ async function appendAudit(
     correlationId: params.correlationId ?? null,
     createdAt: params.nowMs,
   });
+  if (memoryAuditHistory.length > MAX_IN_MEMORY_AUDIT_RECORDS) {
+    memoryAuditHistory.splice(0, memoryAuditHistory.length - MAX_IN_MEMORY_AUDIT_RECORDS);
+  }
 }
 
 export async function createDurableReservationHold(params: {
@@ -281,6 +309,12 @@ export async function createDurableReservationHold(params: {
     }
   }
 
+  enforceMapBound(
+    memoryReservations,
+    MAX_IN_MEMORY_WORKFLOW_RECORDS,
+    RESERVATION_TERMINAL_STATUSES,
+    (record) => record.status
+  );
   memoryReservations.set(reservationCode, {
     id,
     reservationCode,
@@ -571,6 +605,12 @@ export async function createDurableTestRideBooking(params: {
     }
   }
 
+  enforceMapBound(
+    memoryTestRides,
+    MAX_IN_MEMORY_WORKFLOW_RECORDS,
+    TEST_RIDE_TERMINAL_STATUSES,
+    (record) => record.status
+  );
   memoryTestRides.set(passCode, {
     id,
     passCode,
@@ -768,6 +808,12 @@ export async function createDurableServiceTicket(params: {
     return { ok: true, ticketCode, workflowStatus: 'NEW' };
   }
 
+  enforceMapBound(
+    memoryServiceTickets,
+    MAX_IN_MEMORY_WORKFLOW_RECORDS,
+    SERVICE_TICKET_TERMINAL_STATUSES,
+    (record) => record.workflowStatus
+  );
   memoryServiceTickets.set(ticketCode, {
     id,
     ticketCode,

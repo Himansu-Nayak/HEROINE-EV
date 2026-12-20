@@ -125,7 +125,7 @@ function InquiryFormContent() {
                 href="/dealers"
                 className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary"
               >
-                Explore Studios
+                Explore Odisha Network
               </Link>
             </div>
           </div>
@@ -166,7 +166,7 @@ function InquiryFormContent() {
                   list="dealer-cities"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="Bengaluru, Mumbai, Delhi..."
+                  placeholder="Bhubaneswar, Cuttack, Rourkela, Sambalpur, Puri..."
                   className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                 />
                 <datalist id="dealer-cities">
@@ -230,7 +230,7 @@ function InquiryFormContent() {
                   required
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Share your questions about vehicles, test rides, or studio appointments..."
+                  placeholder="Share your questions about vehicles, test rides, or Odisha network appointments..."
                   className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                 />
               </div>

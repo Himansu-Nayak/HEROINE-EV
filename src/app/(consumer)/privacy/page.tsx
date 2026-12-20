@@ -6,6 +6,7 @@ import { Container } from '@/components/ui/Container';
 export const metadata: Metadata = {
   title: 'Privacy Policy (Placeholder)',
   description: 'HEROINE-EV Privacy Policy & Rider Telemetry Data Sovereignty Charter.',
+  alternates: { canonical: '/privacy' },
 };
 
 export default function PrivacyPage() {

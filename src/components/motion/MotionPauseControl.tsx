@@ -10,7 +10,7 @@ export function MotionPauseControl({ className = '' }: { className?: string }) {
   if (isReducedMotion) {
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-surface-border bg-surface-dark text-[10px] font-mono uppercase tracking-wider text-telemetry-muted ${className}`}
+        className={`${className || 'inline-flex'} items-center gap-1.5 px-2.5 py-1 rounded-full border border-surface-border bg-surface-dark text-[10px] font-mono uppercase tracking-wider text-telemetry-muted`}
         title="System reduced-motion preference is active"
       >
         <Icon name="accessibility_new" className="text-[13px] text-primary" />
@@ -25,7 +25,7 @@ export function MotionPauseControl({ className = '' }: { className?: string }) {
       onClick={togglePaused}
       aria-pressed={isPaused}
       aria-label={isPaused ? 'Resume Motion — Resume ambient telemetry motion' : 'Pause Motion — Pause ambient telemetry motion'}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-border bg-surface-dark hover:border-primary/60 text-[10px] font-mono uppercase tracking-wider text-on-surface-variant hover:text-pure-white transition-colors cursor-pointer ${className}`}
+      className={`${className || 'inline-flex'} items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-border bg-surface-dark hover:border-primary/60 text-[10px] font-mono uppercase tracking-wider text-on-surface-variant hover:text-pure-white transition-colors cursor-pointer`}
     >
       <Icon
         name={isPaused ? 'play_circle' : 'pause_circle'}

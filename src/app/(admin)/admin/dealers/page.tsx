@@ -126,7 +126,7 @@ export default function AdminDealersPage() {
         <form onSubmit={handleCreate} className="p-5 rounded-2xl bg-[#111111] border border-[#16A66A]/40 space-y-4">
           <h2 className="font-headline-sm text-pure-white uppercase">Create Dealer Studio</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-            <input required placeholder="Slug (e.g. pune-koregaon)" value={slug} onChange={(e) => setSlug(e.target.value)} className="px-3 py-2.5 rounded-lg bg-[#0E0E0E] border border-surface-border text-pure-white" />
+            <input required placeholder="Slug (e.g. bhubaneswar-patrapada)" value={slug} onChange={(e) => setSlug(e.target.value)} className="px-3 py-2.5 rounded-lg bg-[#0E0E0E] border border-surface-border text-pure-white" />
             <input required placeholder="Studio Name" value={name} onChange={(e) => setName(e.target.value)} className="px-3 py-2.5 rounded-lg bg-[#0E0E0E] border border-surface-border text-pure-white" />
             <input required placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} className="px-3 py-2.5 rounded-lg bg-[#0E0E0E] border border-surface-border text-pure-white" />
             <input required placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} className="px-3 py-2.5 rounded-lg bg-[#0E0E0E] border border-surface-border text-pure-white sm:col-span-2" />

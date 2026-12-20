@@ -27,7 +27,7 @@ export function BrandLogo({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src="/assets/brand/heroine-ev-wordmark.png"
-          alt="HEROINE-EV — Elegance in Motion"
+          alt="HEROINE-EV — Odisha. Powered by Electric."
           width={1093}
           height={305}
           decoding="sync"

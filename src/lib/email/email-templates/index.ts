@@ -100,7 +100,7 @@ export function renderEmailTemplate(
 
     case 'test-ride-confirmation': {
       const model = str(data, 'modelId', 'Pulse S');
-      const city = str(data, 'city', 'Bengaluru');
+      const city = str(data, 'city', 'Bhubaneswar');
       const slotDate = str(data, 'slotDate', 'TBD');
       const slotTime = str(data, 'slotTime', 'TBD');
       const subject = `Test Ride Pass ${ref} — HEROINE ${model}`;
@@ -149,13 +149,13 @@ export function renderEmailTemplate(
     case 'reservation-confirmation': {
       const model = str(data, 'modelId', 'Pulse S');
       const colorway = str(data, 'colorway', 'Standard');
-      const city = str(data, 'city', 'Bengaluru');
+      const city = str(data, 'city', 'Bhubaneswar');
       const subject = `Allocation Hold ${ref} — HEROINE ${model}`;
       const text = `Hi ${name}, your non-payment allocation hold ${ref} for ${model} (${colorway}) in ${city} is HELD. No payment was collected online.`;
       const html = renderHeroineEmailHtml({
         eyebrow: 'CHASSIS ALLOCATION // HELD',
         title: `Allocation Hold ${ref}`,
-        bodyHtml: `<p style="margin:0 0 12px 0;">Hi ${escapeHtml(name)}, your non-payment allocation hold is recorded. Our studio team will confirm final allocation.</p>
+        bodyHtml: `<p style="margin:0 0 12px 0;">Hi ${escapeHtml(name)}, your non-payment allocation hold is recorded. The Odisha team will confirm final allocation.</p>
           ${specBox(row('Reservation', ref) + row('Model', model) + row('Finish', colorway) + row('City', city) + row('Status', 'HELD (Non-Payment)'))}`,
         ctaLabel: 'View Bookings',
         ctaUrl: `${siteUrl}/account/bookings`,

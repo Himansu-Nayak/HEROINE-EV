@@ -27,7 +27,7 @@ export default function AccountOverviewPage() {
             </span>
             <span className="text-surface-border text-label-data">/</span>
             <span className="font-label-data text-label-data text-telemetry-muted">
-              DEMO TELEMETRY // VERIFIED SIMULATION
+              ILLUSTRATIVE PREVIEW // NOT LIVE VEHICLE DATA
             </span>
           </div>
           <div className="flex items-center gap-space-sm">
@@ -127,7 +127,7 @@ export default function AccountOverviewPage() {
               45-Min Trial Pass Active · #APX-GT-772
             </h2>
             <p className="text-sm text-telemetry-muted mt-1">
-              HEROINE Studio Indiranagar · Bring your driving licence and closed-toe shoes.
+              Test-ride requests are confirmed by the Odisha team after location and slot review. Bring your driving licence and closed-toe shoes.
             </p>
           </div>
           <Link
@@ -169,7 +169,7 @@ export default function AccountOverviewPage() {
               <div className="flex items-center gap-space-xs mb-1">
                 <span className="w-2 h-2 rounded-full bg-primary" />
                 <span className="font-badge-pill text-badge-pill uppercase text-primary tracking-widest">
-                  Aura Cockpit Online
+                  Owner Cockpit Online
                 </span>
               </div>
               <h2 className="font-headline-md text-headline-md text-pure-white uppercase">
@@ -297,7 +297,7 @@ export default function AccountOverviewPage() {
                   State of Charge (SoC)
                 </span>
                 <span className="font-badge-pill text-badge-pill text-secondary mt-1">
-                  SUPERGRID READY
+                  HEROINE OS READY
                 </span>
               </div>
             </div>

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
-import { verifyOtpVerificationToken } from '@/lib/email/otp-service';
+import { consumeOtpVerificationToken } from '@/lib/email/otp-service';
 import { createDurableTestRideBooking } from '@/lib/operations/durable-workflows';
 import { isPostgresConfigured } from '@/lib/email/pg-pool';
 import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
@@ -32,14 +32,16 @@ export async function POST(request: NextRequest) {
       );
     }
     if (verificationToken) {
-      const fastCheck = verifyOtpVerificationToken({
+      // Consume the durable, single-use grant atomically before any record is created.
+      const grant = await consumeOtpVerificationToken({
         token: verificationToken,
         email: parsed.data.email,
         purpose: 'TEST_RIDE',
+        operation: 'TEST_RIDE_SUBMIT',
       });
-      if (!fastCheck.valid) {
+      if (!grant.valid) {
         return NextResponse.json(
-          { ok: false, error: fastCheck.reason || 'Invalid OTP verification token' },
+          { ok: false, error: grant.reason || 'Invalid or already-used OTP verification grant' },
           { status: 401 }
         );
       }

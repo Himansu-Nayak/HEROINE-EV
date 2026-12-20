@@ -131,14 +131,19 @@ function ReserveContent() {
 
             <div className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border space-y-4">
               <div>
-                <span className="font-label-data text-xs uppercase text-telemetry-muted block mb-2">
+                <span id="select-model-label" className="font-label-data text-xs uppercase text-telemetry-muted block mb-2">
                   Select Model
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="group"
+                  aria-labelledby="select-model-label"
+                >
                   {VEHICLES.map((v) => (
                     <button
                       key={v.id}
                       type="button"
+                      aria-pressed={modelId === v.id}
                       onClick={() => {
                         setModelId(v.id);
                         setColorwayId(v.colorways[0].id);
@@ -163,14 +168,20 @@ function ReserveContent() {
               </div>
 
               <div>
-                <span className="font-label-data text-xs uppercase text-telemetry-muted block mb-2">
+                <span id="select-colorway-label" className="font-label-data text-xs uppercase text-telemetry-muted block mb-2">
                   Colorway: {activeColor.name}
                 </span>
-                <div className="flex flex-wrap gap-2">
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-labelledby="select-colorway-label"
+                >
                   {selectedModel.colorways.map((c) => (
                     <button
                       key={c.id}
                       type="button"
+                      aria-pressed={activeColor.id === c.id}
+                      aria-label={`Select ${selectedModel.name} colorway ${c.name}`}
                       onClick={() => setColorwayId(c.id)}
                       className={`px-3 py-1.5 rounded-full border text-xs cursor-pointer flex items-center gap-2 ${
                         activeColor.id === c.id
@@ -267,7 +278,7 @@ function ReserveContent() {
                 <h2 className="font-headline-md text-pure-white uppercase">Reservation Details</h2>
 
                 {error && (
-                  <div role="alert" className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
+                  <div id="res-error" role="alert" className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
                     {error}
                   </div>
                 )}
@@ -299,6 +310,8 @@ function ReserveContent() {
                     id="res-name"
                     type="text"
                     required
+                    aria-invalid={error !== '' && fullName.trim().length < 2}
+                    aria-describedby={error ? 'res-error' : undefined}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Aarav Mehta"
@@ -314,6 +327,10 @@ function ReserveContent() {
                     id="res-email"
                     type="email"
                     required
+                    aria-invalid={
+                      error !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+                    }
+                    aria-describedby={error ? 'res-error' : undefined}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="rider@example.com"
@@ -329,6 +346,8 @@ function ReserveContent() {
                     id="res-phone"
                     type="tel"
                     required
+                    aria-invalid={error !== '' && !phoneRegex.test(phone.trim())}
+                    aria-describedby={error ? 'res-error' : undefined}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="9876543210"
@@ -339,6 +358,8 @@ function ReserveContent() {
                 <label className="flex items-start gap-3 text-xs text-on-surface-variant cursor-pointer">
                   <input
                     type="checkbox"
+                    aria-invalid={error !== '' && !consent}
+                    aria-describedby={error ? 'res-error' : undefined}
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                     className="mt-0.5 accent-primary"

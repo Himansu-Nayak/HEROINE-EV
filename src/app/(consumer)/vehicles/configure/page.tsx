@@ -5,7 +5,8 @@ import { VehicleConfiguratorClient } from '@/components/configurator/VehicleConf
 export const metadata: Metadata = {
   title: 'Vehicle Configurator & Color Studio',
   description:
-    'Configure your HEROINE Pulse S, Apex GT, or Veloce Urban with verified finishes, compatible modular accessories, and direct allocation hold handoff.',
+    'Configure your HEROINE Pulse S, Apex GT, or Veloce Urban with published colorways, accessory options (pricing and compatibility to be confirmed), and allocation hold handoff.',
+  alternates: { canonical: '/vehicles/configure' },
 };
 
 export default function VehicleConfigurePage() {

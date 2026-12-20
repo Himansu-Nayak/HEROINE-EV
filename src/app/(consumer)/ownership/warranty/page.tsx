@@ -65,8 +65,9 @@ export default function WarrantyPortalPage() {
             </h1>
             <p className="text-telemetry-muted">
               Transparent diagnostic claim tracking for HyperDrive™ packs, mid-drive powertrain, and
-              Synapse OS hardware. Final commercial warranty schedules are confirmed upon vehicle
-              delivery.
+              HEROINE OS hardware. Final commercial warranty schedules are confirmed upon vehicle
+              delivery. Prototype claim receipts are recorded as submitted requests, not approved
+              warranty decisions.
             </p>
           </div>
           <div className="lg:col-span-5 h-52 rounded-2xl overflow-hidden border border-surface-border">
@@ -97,7 +98,7 @@ export default function WarrantyPortalPage() {
             {
               title: 'Chassis & Connected Core',
               target: 'Terms to be confirmed',
-              desc: 'Covers structural aluminum/carbon sub-frame and 5G eSIM telemetry module.',
+              desc: 'Proposed coverage for the chassis and connected cockpit hardware; connected telemetry features are on the roadmap and terms are to be confirmed.',
             },
           ].map((cat) => (
             <div key={cat.title} className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border">
@@ -132,7 +133,7 @@ export default function WarrantyPortalPage() {
                 >
                   <option>HyperDrive™ Battery Pack</option>
                   <option>Mid-Drive Motor &amp; Inverter</option>
-                  <option>Synapse OS Cockpit &amp; Sensors</option>
+                  <option>HEROINE OS Cockpit &amp; Sensors</option>
                   <option>Chassis &amp; Suspension</option>
                 </select>
                 <input

@@ -59,7 +59,7 @@ export function AccessoryStudio({
                       <span className="font-mono text-[10px] text-primary uppercase block">
                         {acc.badge}
                       </span>
-                      <h4 className="font-headline-sm text-sm text-pure-white">{acc.name}</h4>
+                      <h3 className="font-headline-sm text-sm text-pure-white">{acc.name}</h3>
                     </div>
                     <button
                       type="button"

@@ -201,7 +201,7 @@ export function VehicleModelDetailClient({
                     {vehicle.specs.battery}
                   </span>
                   <span className="font-body-sm text-on-surface-variant">
-                    {vehicle.specs.chargingTime} · SuperGrid™ 90s Swap Compatible
+                    {vehicle.specs.chargingTime} · Swappable Pack Architecture
                   </span>
                 </div>
               </div>
@@ -216,15 +216,14 @@ export function VehicleModelDetailClient({
                       {activeMode.name} Profile
                     </h3>
                   </div>
-                  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Riding modes">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Select riding mode">
                     {modes.map((m) => {
                       const active = m.name === activeMode.name;
                       return (
                         <button
                           key={m.name}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
+                          aria-pressed={active}
                           onClick={() => setActiveModeName(m.name)}
                           className={`px-3.5 py-1.5 rounded-full font-badge-pill text-badge-pill uppercase cursor-pointer transition-colors ${
                             active

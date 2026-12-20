@@ -109,7 +109,7 @@ export default function AccountSettingsPage() {
     <div className="px-margin-mobile md:px-margin py-space-xl space-y-6 max-w-3xl">
       <div>
         <span className="font-badge-pill text-badge-pill text-primary uppercase">
-          Aura Portal // Data Sovereignty
+          Owner Portal // Data &amp; Privacy
         </span>
         <h1 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
           Account, Security &amp; Telemetry
@@ -234,13 +234,13 @@ export default function AccountSettingsPage() {
         {[
           {
             label: 'Zero-Tracking GPS Stripping',
-            desc: 'Strip location coordinates before performance telemetry syncs to Synapse Cloud.',
+            desc: 'Strip location coordinates before performance telemetry syncs to HEROINE OS Cloud.',
             val: stripLocation,
             set: setStripLocation,
           },
           {
             label: 'Over-the-Air (OTA) Firmware Pre-Stage',
-            desc: 'Download verified Synapse OS packages while docked on Wi-Fi.',
+            desc: 'Download verified HEROINE OS packages while docked on Wi-Fi.',
             val: otaAutoInstall,
             set: setOtaAutoInstall,
           },

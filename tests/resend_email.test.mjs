@@ -26,6 +26,8 @@ execFileSync(
     'src/lib/email/email-service.ts',
     'src/lib/email/otp-service.ts',
     'src/lib/email/payment-notifications.ts',
+    '--rootDir',
+    'src',
     '--outDir',
     outDir,
     '--module',
@@ -41,14 +43,14 @@ execFileSync(
 );
 
 const require = createRequire(import.meta.url);
-const emailConfig = require(path.join(outDir, 'email-config.js'));
-const pgPool = require(path.join(outDir, 'pg-pool.js'));
-const emailStore = require(path.join(outDir, 'email-store.js'));
-const resendClient = require(path.join(outDir, 'resend-client.js'));
-const templates = require(path.join(outDir, 'email-templates', 'index.js'));
-const emailService = require(path.join(outDir, 'email-service.js'));
-const otpService = require(path.join(outDir, 'otp-service.js'));
-const paymentNotifications = require(path.join(outDir, 'payment-notifications.js'));
+const emailConfig = require(path.join(outDir, 'lib/email', 'email-config.js'));
+const pgPool = require(path.join(outDir, 'lib/email', 'pg-pool.js'));
+const emailStore = require(path.join(outDir, 'lib/email', 'email-store.js'));
+const resendClient = require(path.join(outDir, 'lib/email', 'resend-client.js'));
+const templates = require(path.join(outDir, 'lib/email', 'email-templates', 'index.js'));
+const emailService = require(path.join(outDir, 'lib/email', 'email-service.js'));
+const otpService = require(path.join(outDir, 'lib/email', 'otp-service.js'));
+const paymentNotifications = require(path.join(outDir, 'lib/email', 'payment-notifications.js'));
 const { verifySvixSignature } = await import('../src/app/api/webhooks/resend/route.ts').catch(() => ({
   verifySvixSignature: null,
 }));
@@ -188,7 +190,7 @@ test('12-17. Secure OTP generation, expiry, max attempts, single-use, cooldown &
     },
   });
 
-  const t0 = 1_700_000_000_000;
+  const t0 = Date.now();
   const issued = await otpService.issueEmailOtp({ email: 'otp@example.com', clientIp: '10.0.0.1', nowMs: t0 });
   assert.equal(issued.ok, true);
   assert.match(capturedOtp, /^\d{6}$/);
@@ -331,7 +333,7 @@ test('23. PostgreSQL transaction lock prevents concurrent double-consumption of 
     },
   });
 
-  const t0 = 1_700_000_000_000;
+  const t0 = Date.now();
   const issued = await otpService.issueEmailOtp({ email: 'race@example.com', clientIp: '10.0.0.9', nowMs: t0 });
   assert.equal(issued.persistenceMode, 'postgresql');
   assert.match(capturedOtp, /^\d{6}$/);

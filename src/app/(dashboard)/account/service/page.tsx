@@ -6,7 +6,7 @@ export default function AccountServicePage() {
     <div className="px-margin-mobile md:px-margin py-space-xl space-y-6">
       <div>
         <span className="font-badge-pill text-badge-pill text-primary uppercase">
-          Aura Portal // Maintenance Ledger
+          Owner Portal // Service Ledger
         </span>
         <h1 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
           Service &amp; Telemetry Logs
@@ -15,7 +15,7 @@ export default function AccountServicePage() {
 
       <div className="rounded-2xl bg-surface-dark border border-surface-border divide-y divide-surface-border">
         {[
-          { date: 'OCT 2025', title: 'OTA Synapse 4.2 Core Calibration (Demo Log)', status: 'VERIFIED' },
+          { date: 'OCT 2025', title: 'OTA HEROINE OS 4.2 Core Calibration (Demo Log)', status: 'DEMO RECORD' },
           { date: 'SEP 2025', title: '1,000 km Initial Torque & Brake Inspection (Demo Log)', status: 'COMPLETED' },
         ].map((log) => (
           <div key={log.title} className="p-space-lg flex flex-wrap items-center justify-between gap-4">

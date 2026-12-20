@@ -17,8 +17,9 @@ export default function InvestorsPage() {
         </span>
         <h1 className="font-headline-lg text-pure-white uppercase">Investor Relations</h1>
         <p className="text-telemetry-muted leading-relaxed">
-          Quarterly manufacturing disclosures, SuperGrid™ corridor deployment metrics, and governance
-          filings will be published in this portal (placeholder).
+          Quarterly disclosures to be published as verified; Odisha network verification status is
+          tracked transparently and physical locations are listed only after documentary
+          confirmation. Corporate filings will be published in this portal (placeholder).
         </p>
         <Link href="/newsroom" className="inline-block text-sm font-label-data uppercase text-primary hover:underline">
           View Latest Corporate Dispatches →

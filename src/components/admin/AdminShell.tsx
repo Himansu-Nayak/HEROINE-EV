@@ -146,7 +146,10 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
 
       <main className="pt-16 md:pl-60 min-h-screen">
         {loading ? (
-          <div className="p-8 text-sm text-telemetry-muted">Verifying staff session...</div>
+          <div className="p-8">
+            <h1 className="font-headline-md text-pure-white uppercase">Operations Console</h1>
+            <p className="mt-2 text-sm text-telemetry-muted">Verifying staff session...</p>
+          </div>
         ) : !user ? (
           <div className="p-8 max-w-xl mx-auto">
             <div className="p-6 rounded-2xl bg-[#111111] border border-surface-border space-y-4">

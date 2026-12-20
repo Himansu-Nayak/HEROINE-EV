@@ -44,27 +44,29 @@ export default function AdminReportsPage() {
         </h1>
       </div>
 
-      {/* Business Intelligence: Honest Revenue Distinction */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      {/* Honest metrics: only values supported by API data are shown. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <div className="p-4 rounded-xl bg-[#111111] border border-surface-border">
-          <span className="font-mono text-telemetry-muted uppercase block">Non-Payment HELD Value</span>
-          <span className="font-headline-sm text-lg text-pure-white mt-1 block">Persisted Holds Only</span>
-          <span className="text-[11px] text-telemetry-muted">Never counted as captured revenue</span>
+          <span className="font-mono text-telemetry-muted uppercase block">
+            Audit Events (Current Filter)
+          </span>
+          <span className="font-headline-sm text-lg text-pure-white mt-1 block">
+            {data ? data.totalItems : loading ? 'Loading...' : 'Unavailable'}
+          </span>
+          <span className="text-[11px] text-telemetry-muted">
+            Count reported by the backend audit-log API
+          </span>
         </div>
         <div className="p-4 rounded-xl bg-[#111111] border border-surface-border">
-          <span className="font-mono text-telemetry-muted uppercase block">Quoted Accessory Value</span>
-          <span className="font-headline-sm text-lg text-[#F04491] mt-1 block">Quotation Required</span>
-          <span className="text-[11px] text-telemetry-muted">5 accessories awaiting pricing approval</span>
-        </div>
-        <div className="p-4 rounded-xl bg-[#111111] border border-surface-border">
-          <span className="font-mono text-telemetry-muted uppercase block">Confirmed Order Value</span>
-          <span className="font-headline-sm text-lg text-pure-white mt-1 block">₹0 (No Paid Orders)</span>
-          <span className="text-[11px] text-telemetry-muted">Requires verified gateway webhook</span>
-        </div>
-        <div className="p-4 rounded-xl bg-[#111111] border border-surface-border">
-          <span className="font-mono text-telemetry-muted uppercase block">Captured Revenue</span>
-          <span className="font-headline-sm text-lg text-primary mt-1 block">Not Yet Available</span>
-          <span className="text-[11px] text-telemetry-muted">Payment gateway not yet selected</span>
+          <span className="font-mono text-telemetry-muted uppercase block">
+            Orders &amp; Payment Revenue
+          </span>
+          <span className="font-headline-sm text-lg text-pure-white mt-1 block">
+            Not exposed here
+          </span>
+          <span className="text-[11px] text-telemetry-muted">
+            No hardcoded monetary totals; online settlement remains gated until gateway approval
+          </span>
         </div>
       </div>
 

@@ -135,14 +135,14 @@ test('OTP grant prevents replay, wrong purpose, wrong customer, expiry, and conc
       token,
       email: 'rider@odisha-ev.in',
       purpose: 'RESERVATION',
-      operation: 'RES-1',
+      operation: 'RESERVATION_SUBMIT',
       nowMs: now,
     }),
     consumeOtpVerificationToken({
       token,
       email: 'rider@odisha-ev.in',
       purpose: 'RESERVATION',
-      operation: 'RES-2',
+      operation: 'RESERVATION_SUBMIT',
       nowMs: now,
     }),
   ]);
@@ -153,7 +153,7 @@ test('OTP grant prevents replay, wrong purpose, wrong customer, expiry, and conc
     token,
     email: 'rider@odisha-ev.in',
     purpose: 'RESERVATION',
-    operation: 'RES-3',
+    operation: 'RESERVATION_SUBMIT',
     nowMs: now,
   });
   assert.equal(replay.valid, false);

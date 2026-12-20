@@ -9,9 +9,10 @@ import { EnergyPath } from '@/components/motion/EnergyPath';
 import { KineticReveal } from '@/components/motion/KineticReveal';
 
 export const metadata: Metadata = {
-  title: 'Charging Ecosystem & Decentralized Power',
+  title: 'EV Charging & Odisha Charging Station Discovery',
   description:
-    'Power Your Journey. Home Dock Pro 65-minute charging, SuperGrid™ 90-second automated battery swaps, and dual HyperDrive™ architecture.',
+    'Explore 400+ EV stations reported across Odisha (606 installed public stations reported by PIB, 16 Dec 2025) with source-qualified discovery across all 30 districts. HEROINE-EV ownership and live status remain pending verification.',
+  alternates: { canonical: '/charging' },
 };
 
 export default function ChargingPage() {
@@ -29,29 +30,31 @@ export default function ChargingPage() {
         <Container className="relative z-10 py-space-2xl">
           <div className="max-w-4xl">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest mb-4">
-              Decentralized Energy Architecture
+              Odisha Charging &amp; Home Energy
             </span>
             <h1 className="font-display-hero text-[2.25rem] md:text-display-hero text-pure-white uppercase leading-[1.05]">
               POWER YOUR JOURNEY.
               <br />
-              <span className="text-primary">CHARGING SHOULD FEEL EFFORTLESS.</span>
+              <span className="text-primary">ODISHA. POWERED BY ELECTRIC.</span>
             </h1>
             <p className="font-body-lg text-on-surface-variant max-w-2xl mt-4">
-              Unplug the range myth. Charge at home from any 15A domestic socket, dock indoors via
-              Home Dock Pro, or swap dual cells at a SuperGrid™ vault in 90 seconds.
+              Charge removable HyperDrive™ packs at home from a 15A domestic socket, and explore
+              source-qualified EV charging discovery across all 30 districts of Odisha. Reported
+              statewide installations total 606 (165 fast, 441 slow) per PIB PRID=2204635, dated
+              16 Dec 2025 — not all affiliated with HEROINE-EV.
             </p>
             <div className="flex flex-wrap gap-3 mt-6">
               <Link
                 href="/charging/locator"
                 className="px-space-xl py-3.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary-fixed"
               >
-                Explore SuperGrid Map
+                Explore Odisha Discovery
               </Link>
               <Link
-                href="/charging/calculator"
+                href="/charging/coverage"
                 className="px-space-xl py-3.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary"
               >
-                Launch Cost Simulator
+                30-District Coverage
               </Link>
             </div>
           </div>
@@ -62,31 +65,31 @@ export default function ChargingPage() {
       <section id="home-dock" className="py-space-2xl bg-surface border-b border-surface-border">
         <Container>
           <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-            Three Power Modes
+            Charging Pathways
           </span>
           <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1 mb-space-xl">
-            CHARGING TAILORED TO YOUR LIFE.
+            CHARGING TAILORED TO ODISHA RIDING.
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
             {[
               {
                 icon: 'home',
-                badge: 'HOME DOCK PRO · 65 MIN 0-80%',
-                title: 'Living Room Smart Dock',
-                desc: 'Slide each 8.2 kg HyperDrive™ module out and dock indoors on any standard 15A domestic socket with zero basement rewiring.',
+                badge: 'HOME DOCK PRO · PUBLISHED 65 MIN 0-80%',
+                title: 'Home Docking',
+                desc: 'Remove the HyperDrive™ pack and charge indoors on a standard 15A domestic socket with the compatible home dock. Final dock specifications to be confirmed.',
               },
               {
-                icon: 'autorenew',
-                badge: 'SUPERGRID™ VAULT · 90 SECONDS',
-                title: 'Robotic Battery Swap',
-                desc: 'Pull into a SuperGrid™ hub, tap your NFC helmet or phone, and exchange depleted cells for freshly balanced 100% packs.',
+                icon: 'map',
+                badge: 'ODISHA DISCOVERY · 30 DISTRICTS',
+                title: 'Statewide Charging Discovery',
+                desc: 'Explore district-level discovery backed by a cited statewide PIB report. Station pins, live uptime, and HEROINE-EV-owned hubs appear only after verification.',
               },
               {
                 icon: 'bolt',
-                badge: 'ONBOARD PORT · 120KW CORRIDOR',
-                title: 'Direct Chassis & DC Fast',
-                desc: 'Plug directly into the scooter chassis port overnight or top up at public Type-2 / DC hubs across 48 metropolitan corridors.',
+                badge: 'PUBLIC CHARGING · REPORTED STATEWIDE',
+                title: 'Reported Public Stations',
+                desc: '606 installed public EV charging stations (165 fast, 441 slow) were reported across Odisha as of 16 Dec 2025. These include independently reported stations, not a HEROINE-EV asset list.',
               },
             ].map((card) => (
               <div
@@ -174,7 +177,7 @@ export default function ChargingPage() {
                 href="/charging/locator"
                 className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase"
               >
-                Find SuperGrid Hubs
+                Odisha Charging Discovery
               </Link>
             </div>
           </div>

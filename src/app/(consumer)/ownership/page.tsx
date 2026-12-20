@@ -8,25 +8,25 @@ import { StitchImage } from '@/components/ui/StitchImage';
 export const metadata: Metadata = {
   title: 'Ownership & After-Sales Hub',
   description:
-    'Every Journey. Every Moment. Explore HEROINE-EV scheduled service booking, hyper-service centres, warranty portal, 24/7 roadside assistance, and owner support.',
+    'Explore HEROINE-EV scheduled service requests, service-centre verification status, warranty portal, roadside assistance requests, and owner support across Odisha.',
 };
 
 const CARE_PILLARS = [
   {
     icon: 'build',
-    badge: '6-STEP SCHEDULER',
+    badge: 'ONLINE REQUEST',
     title: 'Book Service & Maintenance',
-    desc: 'Schedule workshop diagnostics or mobile doorstep maintenance vans in minutes.',
+    desc: 'Submit a service request for central Odisha coordination; centre or doorstep arrangements are confirmed after enquiry.',
     href: '/ownership/service/book',
     cta: 'Schedule Service',
   },
   {
     icon: 'location_on',
-    badge: 'DEMO SERVICE NETWORK',
+    badge: 'ODISHA SERVICE NETWORK',
     title: 'Service Centre Locator',
-    desc: 'Find authorized hyper-service hubs, battery swap bays, and diagnostic stations.',
+    desc: 'Check service network verification status across Odisha — physical centres are listed only after documentary confirmation.',
     href: '/ownership/service-centres',
-    cta: 'Find Hubs',
+    cta: 'View Service Status',
   },
   {
     icon: 'verified_user',
@@ -40,7 +40,7 @@ const CARE_PILLARS = [
     icon: 'sos',
     badge: 'HIGH-PRIORITY UX',
     title: 'Roadside Assistance (SOS)',
-    desc: 'Rapid triage dispatch request with optional GPS coordinates and mobile swap vans.',
+    desc: 'Submit a breakdown request with location and safety status; dispatch coverage is confirmed after triage.',
     href: '/ownership/roadside',
     cta: 'Emergency Dispatch',
     urgent: true,
@@ -55,11 +55,11 @@ const CARE_PILLARS = [
   },
   {
     icon: 'dashboard',
-    badge: 'AURA PORTAL',
+    badge: 'OWNER PORTAL',
     title: 'Your Owner Telemetry Dashboard',
     desc: 'View live simulated battery SoC, remote chassis locks, and digital fleet documents.',
     href: '/account',
-    cta: 'Launch Aura Portal',
+    cta: 'Launch Owner Portal',
   },
 ];
 
@@ -83,8 +83,8 @@ export default function OwnershipHubPage() {
               Every Journey. Every Moment. We&apos;re Here.
             </h1>
             <p className="font-body-lg text-on-surface-variant mt-4">
-              Engineered peace of mind with proactive Synapse OS diagnostics, mobile maintenance
-              vans, and high-priority roadside support.
+              Engineered peace of mind with planned HEROINE OS diagnostics, service request
+              workflows, and high-priority roadside support requests across all 30 Odisha districts.
             </p>
           </div>
         </Container>

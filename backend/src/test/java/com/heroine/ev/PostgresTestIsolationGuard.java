@@ -79,23 +79,31 @@ final class PostgresTestIsolationGuard {
 
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("""
-                     SELECT current_database(), current_user, inet_server_addr()::text, inet_server_port(),
+                     SELECT current_database(), current_user, host(inet_server_addr()), inet_server_port(),
                             current_setting('data_directory'), current_setting('server_version_num')::integer,
                             current_setting('server_encoding'), current_setting('client_encoding'),
                             run_id, data_directory, database_name
-                       FROM public.phase48_test_identity WHERE singleton = true
+                       FROM phase48_guard.phase48_test_identity WHERE singleton = true
                      """)) {
             if (!rs.next()) throw new IllegalStateException("Disposable PostgreSQL guard: database run marker row is absent.");
             int version = rs.getInt(6);
-            if (!database.equals(rs.getString(1)) || !username.equals(rs.getString(2)) ||
-                    !host.equals(rs.getString(3)) || Integer.parseInt(port) != rs.getInt(4) ||
-                    !normalize(dataDirectory).equals(normalize(rs.getString(5))) ||
-                    version < 170000 || version >= 180000 ||
-                    !"UTF8".equals(rs.getString(7)) || !"UTF8".equals(rs.getString(8)) ||
-                    !runId.equals(rs.getString(9)) ||
-                    !normalize(dataDirectory).equals(normalize(rs.getString(10))) ||
-                    !database.equals(rs.getString(11))) {
-                throw new IllegalStateException("Disposable PostgreSQL guard: connected server identity does not match this run.");
+            List<String> mismatches = new java.util.ArrayList<>();
+            if (!database.equals(rs.getString(1))) mismatches.add("database");
+            if (!username.equals(rs.getString(2))) mismatches.add("user");
+            if (!host.equals(rs.getString(3))) mismatches.add("server_address");
+            if (Integer.parseInt(port) != rs.getInt(4)) mismatches.add("server_port");
+            if (!normalize(dataDirectory).equals(normalize(rs.getString(5)))) mismatches.add("data_directory");
+            if (version < 170000 || version >= 180000) mismatches.add("server_version");
+            if (!"UTF8".equals(rs.getString(7))) mismatches.add("server_encoding");
+            if (!"UTF8".equals(rs.getString(8))) mismatches.add("client_encoding");
+            if (!runId.equals(rs.getString(9))) mismatches.add("run_id");
+            if (!normalize(dataDirectory).equals(normalize(rs.getString(10)))) mismatches.add("marked_data_directory");
+            if (!database.equals(rs.getString(11))) mismatches.add("marked_database");
+            if (!mismatches.isEmpty()) {
+                throw new IllegalStateException(
+                        "Disposable PostgreSQL guard: connected server identity does not match this run ("
+                                + String.join(", ", mismatches) + ")."
+                );
             }
         } catch (IllegalStateException e) {
             throw e;

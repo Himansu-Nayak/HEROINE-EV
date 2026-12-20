@@ -5,12 +5,30 @@ import { resolve } from 'node:path';
 const PORT = 3099;
 const BASE = `http://127.0.0.1:${PORT}`;
 
+// Synthetic, non-secret smoke-test environment: satisfies the production startup
+// guard without connecting to any real service. The backend URL is intentionally
+// unreachable so offline API failure paths remain testable.
+const SMOKE_ENV = {
+  ...process.env,
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgresql://smoke_placeholder:smoke_placeholder@127.0.0.1:55432/heroine_smoke_placeholder',
+  OTP_HASH_SECRET: 'smoke-test-only-otp-hash-secret-32-chars',
+  NEXT_PUBLIC_SITE_URL: 'https://heroineev.com',
+  NEXT_PUBLIC_API_BASE_URL: 'http://127.0.0.1:58123/api/v1',
+  RESEND_API_KEY: 're_smoke_placeholder_only',
+  RESEND_FROM_EMAIL: 'HEROINE-EV <no-reply@heroineev.com>',
+  RESEND_WEBHOOK_SECRET: 'whsec_smoke_placeholder_only',
+  ADMIN_NOTIFICATION_EMAIL: 'ops@heroineev.com',
+  HEROINE_TRUSTED_PROXY_HOPS: '0',
+};
+
 const server = spawn(
   process.execPath,
   [resolve('node_modules/next/dist/bin/next'), 'start', '-p', String(PORT)],
   {
     windowsHide: true,
     stdio: 'ignore',
+    env: SMOKE_ENV,
   }
 );
 const serverExit = new Promise((resolveExit) => {
@@ -99,6 +117,15 @@ try {
       // Check security header
       assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      const csp = res.headers.get('content-security-policy') || '';
+      assert.ok(csp.includes("default-src 'self'"), 'CSP default-src missing');
+      assert.ok(csp.includes('object-src \'none\''), 'CSP object-src missing');
+      assert.ok(!csp.includes('*'), 'CSP must not contain wildcard sources');
+      assert.equal(res.headers.get('x-dns-prefetch-control'), 'off');
+      assert.ok(res.headers.get('referrer-policy'));
+      assert.ok(res.headers.get('permissions-policy'));
+      // HSTS must remain off unless explicitly enabled for a verified HTTPS deployment.
+      assert.equal(res.headers.get('strict-transport-security'), null);
     }
   }
   console.log(`All ${routes.length} routes returned HTTP 200 + security headers verified`);

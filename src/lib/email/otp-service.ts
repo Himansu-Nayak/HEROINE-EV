@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeE
 import { sendTransactionalEmail } from './email-service';
 import { emailAddressSchema } from './email-validators';
 import { assertDurablePersistenceReady, isPostgresConfigured, withPgTransaction } from './pg-pool';
+import { BoundedExpiryStore } from '../util/bounded-expiry-store';
 
 interface OtpChallenge {
   hashHex: string;
@@ -16,6 +17,10 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_COOLDOWN_MS = 60 * 1000;
 const IP_WINDOW_MS = 15 * 60 * 1000;
 const IP_MAX_REQUESTS = 10;
+const EXPECTED_OPERATION_BY_PURPOSE: Record<string, string> = {
+  RESERVATION: 'RESERVATION_SUBMIT',
+  TEST_RIDE: 'TEST_RIDE_SUBMIT',
+};
 
 interface OtpGrantRecord {
   jti: string;
@@ -28,9 +33,10 @@ interface OtpGrantRecord {
   consumedByOperation?: string;
 }
 
-const challenges = new Map<string, OtpChallenge>();
-const ipRequests = new Map<string, number[]>();
-const otpGrants = new Map<string, OtpGrantRecord>();
+const MAX_IN_MEMORY_OTP_RECORDS = 5000;
+const challenges = new BoundedExpiryStore<OtpChallenge>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
+const ipRequests = new BoundedExpiryStore<number[]>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
+const otpGrants = new BoundedExpiryStore<OtpGrantRecord>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
 const runtimeFallbackSecret = randomBytes(32).toString('hex');
 
 function getOtpSecret(): string {
@@ -53,45 +59,40 @@ function hashOtp(otp: string, saltHex: string): string {
 async function checkIpRateLimit(clientIp: string, now: number): Promise<boolean> {
   if (isPostgresConfigured()) {
     const bucketKey = `otp:ip:${clientIp}`;
+    // Single-statement atomic upsert: concurrent requests serialize on the row
+    // lock, reset an expired window, and increment only while under the limit.
     return withPgTransaction(async (client) => {
-      const res = await client.query<{ window_start: string; request_count: number }>(
-        'SELECT window_start, request_count FROM rate_limit_buckets WHERE bucket_key = $1 FOR UPDATE',
-        [bucketKey]
+      const res = await client.query<{ request_count: number }>(
+        `INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count, updated_at)
+         VALUES ($1, $2, 1, $2)
+         ON CONFLICT (bucket_key) DO UPDATE
+         SET window_start = CASE
+               WHEN (EXTRACT(EPOCH FROM ($2::timestamptz - rate_limit_buckets.window_start)) * 1000) >= $3::numeric
+               THEN $2
+               ELSE rate_limit_buckets.window_start
+             END,
+             request_count = CASE
+               WHEN (EXTRACT(EPOCH FROM ($2::timestamptz - rate_limit_buckets.window_start)) * 1000) >= $3::numeric
+               THEN 1
+               ELSE rate_limit_buckets.request_count + 1
+             END,
+             updated_at = $2
+         WHERE (EXTRACT(EPOCH FROM ($2::timestamptz - rate_limit_buckets.window_start)) * 1000) >= $3::numeric
+            OR rate_limit_buckets.request_count < $4
+         RETURNING request_count`,
+        [bucketKey, new Date(now).toISOString(), IP_WINDOW_MS, IP_MAX_REQUESTS]
       );
-      const nowIso = new Date(now).toISOString();
-      if (!res.rows[0]) {
-        await client.query(
-          'INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count, updated_at) VALUES ($1, $2, 1, $2)',
-          [bucketKey, nowIso]
-        );
-        return true;
-      }
-      const winStart = new Date(res.rows[0].window_start).getTime();
-      if (now - winStart >= IP_WINDOW_MS) {
-        await client.query(
-          'UPDATE rate_limit_buckets SET window_start = $1, request_count = 1, updated_at = $1 WHERE bucket_key = $2',
-          [nowIso, bucketKey]
-        );
-        return true;
-      }
-      if (res.rows[0].request_count >= IP_MAX_REQUESTS) {
-        return false;
-      }
-      await client.query(
-        'UPDATE rate_limit_buckets SET request_count = request_count + 1, updated_at = $1 WHERE bucket_key = $2',
-        [nowIso, bucketKey]
-      );
-      return true;
+      return (res.rowCount ?? 0) === 1;
     });
   }
 
   const list = (ipRequests.get(clientIp) || []).filter((ts) => now - ts < IP_WINDOW_MS);
   if (list.length >= IP_MAX_REQUESTS) {
-    ipRequests.set(clientIp, list);
+    ipRequests.set(clientIp, list, now + IP_WINDOW_MS);
     return false;
   }
   list.push(now);
-  ipRequests.set(clientIp, list);
+  ipRequests.set(clientIp, list, now + IP_WINDOW_MS);
   return true;
 }
 
@@ -196,13 +197,17 @@ export async function issueEmailOtp(params: {
         message: 'Please wait before requesting another verification code.',
       };
     }
-    challenges.set(scopeKey, {
-      hashHex,
-      saltHex,
-      expiresAt: now + OTP_TTL_MS,
-      attempts: 0,
-      lastSentAt: now,
-    });
+    challenges.set(
+      scopeKey,
+      {
+        hashHex,
+        saltHex,
+        expiresAt: now + OTP_TTL_MS,
+        attempts: 0,
+        lastSentAt: now,
+      },
+      now + OTP_TTL_MS
+    );
   }
 
   const delivery = await sendTransactionalEmail({
@@ -343,7 +348,7 @@ export function issueOtpVerificationToken(params: {
     issuedAt: now,
     expiresAt,
     consumedAt: null,
-  });
+  }, expiresAt);
 
   const payload = Buffer.from(
     JSON.stringify({
@@ -444,6 +449,21 @@ export async function consumeOtpVerificationToken(params: {
   nowMs?: number;
 }): Promise<{ valid: boolean; jti?: string; reason?: string }> {
   assertDurablePersistenceReady();
+  const operation = (params.operation || '').trim();
+  if (!operation || operation.length > 128) {
+    return { valid: false, reason: 'Invalid verification grant operation' };
+  }
+  if (!params.email || !params.purpose || !params.token) {
+    return { valid: false, reason: 'Verification grant email, purpose, and token are required' };
+  }
+  const normalizedPurpose = params.purpose.trim().toUpperCase();
+  const expectedOperation = EXPECTED_OPERATION_BY_PURPOSE[normalizedPurpose];
+  if (expectedOperation && expectedOperation !== operation) {
+    return {
+      valid: false,
+      reason: `Verification grant operation mismatch for purpose ${normalizedPurpose}`,
+    };
+  }
   const check = verifyOtpVerificationToken(params);
   if (!check.valid || !check.jti) {
     return { valid: false, reason: check.reason || 'Invalid verification token' };
@@ -451,7 +471,6 @@ export async function consumeOtpVerificationToken(params: {
 
   const now = params.nowMs ?? Date.now();
   const emailHash = hashEmail(params.email.trim().toLowerCase());
-  const normalizedPurpose = params.purpose.trim().toUpperCase();
 
   if (isPostgresConfigured()) {
     return withPgTransaction(async (client) => {
@@ -464,7 +483,7 @@ export async function consumeOtpVerificationToken(params: {
            AND consumed_at IS NULL
            AND expires_at > $1
          RETURNING jti`,
-        [new Date(now).toISOString(), params.operation, check.jti, emailHash, normalizedPurpose]
+        [new Date(now).toISOString(), operation, check.jti, emailHash, normalizedPurpose]
       );
       if (res.rowCount === 0) {
         return { valid: false, reason: 'Verification grant already consumed, unknown, or expired' };
@@ -484,7 +503,7 @@ export async function consumeOtpVerificationToken(params: {
     return { valid: false, reason: 'Verification grant expired or mismatched' };
   }
   grant.consumedAt = now;
-  grant.consumedByOperation = params.operation;
+  grant.consumedByOperation = operation;
   return { valid: true, jti: check.jti };
 }
 

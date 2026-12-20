@@ -7,7 +7,7 @@ import { supportTicketSchema } from '@/lib/validation';
 
 const TOPICS = [
   { title: 'Battery Charging & Home Dock', desc: '15A socket requirements, LED charge indicators & thermal cooling.' },
-  { title: 'Synapse OS 4.0 & Pairing', desc: 'Phone-as-Key Bluetooth setup, NFC cards & guardian geofences.' },
+  { title: 'HEROINE OS & Pairing (Roadmap)', desc: 'Phone-as-Key Bluetooth setup, NFC cards & guardian geofences planned for rollout - availability to be confirmed.' },
   { title: 'Registration & Subsidies', desc: 'RTO onboarding, HSRP plates & state incentive documentation.' },
   { title: 'Service & Warranty Claims', desc: 'Periodic inspection schedules and claim escalation.' },
 ];

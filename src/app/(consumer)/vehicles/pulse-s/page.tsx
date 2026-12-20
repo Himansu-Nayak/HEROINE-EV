@@ -16,12 +16,12 @@ const TECH_SPEC_ROWS = [
   { label: '0–40 km/h Sprint', value: '2.9 seconds' },
   { label: 'True Top Velocity', value: '105 km/h (electronically governed)' },
   { label: 'Battery Architecture', value: '3.94 kWh Dual Removable HyperDrive™ (2 × 1.97 kWh)' },
-  { label: 'Pack Weight', value: '8.2 kg per removable cell (cast aluminum IP67)' },
+  { label: 'Pack Weight', value: 'Final production specification to be confirmed' },
   { label: 'Peak Motor Output', value: '11.5 kW Mid-Drive PMSM / 148 Nm @ Rear Wheel' },
   { label: 'Home Dock Pro Charge', value: '0–80% in 65 minutes (15A domestic socket)' },
-  { label: 'SuperGrid™ Station Swap', value: '90 seconds automated dual-cell swap' },
-  { label: 'Connected Core', value: 'HEROINE OS 4.0 · 5G eSIM · Smart NFC · OTA' },
-  { label: 'Braking & Safety', value: 'Dual-Channel ABS + Regenerative Eco-Brake + Guardian Fence' },
+  { label: 'Removable Pack System', value: 'Dual removable HyperDrive™ packs · dock compatibility to be confirmed' },
+  { label: 'Connected Core', value: 'HEROINE OS 4.0 — connected feature availability to be confirmed' },
+  { label: 'Braking & Safety', value: 'Regenerative braking; final brake and safety specification to be confirmed' },
 ];
 
 export default function PulseSDetailPage() {
@@ -118,8 +118,8 @@ export default function PulseSDetailPage() {
               Sculpted by wind. Forged in carbon.
             </h2>
             <p className="text-telemetry-muted font-body-md">
-              Switch between calibrated Synapse OS drive curves to preview live telemetry targets
-              before your test ride.
+              Switch between mode profiles to preview indicative range and speed targets for
+              each Pulse S drive mode.
             </p>
 
             {/* Drive Mode Segmented Switcher */}
@@ -253,9 +253,9 @@ export default function PulseSDetailPage() {
               HyperDrive™ Dual-Bay Architecture
             </h2>
             <p className="text-telemetry-muted font-body-md">
-              Two hot-swappable 60V 30Ah cast-aluminum battery modules unlock seamlessly from the
-              floorboard. Charge indoors via Home Dock Pro in 65 minutes or exchange at any
-              SuperGrid™ automated vault in 90 seconds.
+              Two removable 60V 30Ah cast-aluminum battery modules unlock from the floorboard.
+              Charge indoors with the compatible home dock (published 0–80% in about 65 minutes)
+              or explore verified public charging through the Odisha discovery portal.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link

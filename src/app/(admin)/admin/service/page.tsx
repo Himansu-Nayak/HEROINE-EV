@@ -27,13 +27,12 @@ export default function AdminServiceOperationsPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter service request types">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter service request types">
         {(['ALL', 'SERVICE', 'WARRANTY', 'ROADSIDE', 'SUPPORT'] as const).map((t) => (
           <button
             key={t}
             type="button"
-            role="tab"
-            aria-selected={filter === t}
+            aria-pressed={filter === t}
             onClick={() => setFilter(t)}
             className={`px-3.5 py-1.5 rounded-full font-mono text-xs uppercase cursor-pointer ${
               filter === t

@@ -59,118 +59,58 @@ export const ODISHA_CHARGING_SUMMARY = {
   sourceUrl: 'https://www.pib.gov.in/PressReleasePage.aspx?PRID=2204635',
   stateMappingUrl: 'https://odishatransport.gov.in/evmapping',
   reportedDate: '2025-12-16',
+  heroineEvOwnedStationsVerified: 0,
+  heroineEvOperatedStationsVerified: 0,
+  partnerStationsVerified: 0,
+  plannedStationsVerified: 0,
+  underDevelopmentStationsVerified: 0,
+  claimScope:
+    'Statewide reported installations in Odisha. Independent of HEROINE-EV ownership; live uptime and per-district counts are not verified.',
   methodologyNote:
-    'Reported 5-year cumulative EV charging station installations in Odisha as of 16 December 2025 (165 fast + 441 slow). Installation count does not guarantee real-time live uptime; live OCPP telemetry integration is pending.',
+    'Reported 5-year cumulative EV charging station installations in Odisha as of 16 December 2025 (165 fast + 441 slow). Installation count does not guarantee real-time live uptime or HEROINE-EV affiliation; live OCPP telemetry integration is pending.',
 };
 
-export type ChargingStationStatus =
-  | 'OPERATIONAL'
-  | 'PLANNED'
-  | 'TEMPORARILY_UNAVAILABLE'
-  | 'UNVERIFIED'
-  | 'DECOMMISSIONED';
-
-export interface OdishaChargingDirectoryEntry {
+export interface OdishaChargingDiscoveryNode {
   id: string;
-  name: string;
   districtId: string;
   districtName: string;
-  city: string;
-  pinCode: string;
-  chargerCategory: 'fast' | 'slow' | 'hybrid';
-  connectorSummary: string;
-  operator: string;
-  status: ChargingStationStatus;
-  lastVerifiedAt: string;
+  primaryCity: string;
+  region: OdishaDistrictRecord['region'];
+  /** Category is always independent/unverified until source-backed data is added. */
+  category: 'INDEPENDENT_REPORTED_STATEWIDE_ONLY' | 'UNVERIFIED_DISTRICT_DISCOVERY';
+  stationCount: number | null;
+  countNote: string;
+  ownedByHeroineEv: false;
+  liveTelemetryVerified: false;
+  verifiedAt: string;
   sourceRef: string;
+  /** Deliberately no coordinates: no verified geolocation exists. */
+  coordinates: null;
 }
 
-export const ODISHA_CHARGING_DIRECTORY: OdishaChargingDirectoryEntry[] = [
-  {
-    id: 'od-khordha-bbsr-01',
-    name: 'Bhubaneswar EV Corridor Node (Khordha)',
-    districtId: 'khordha',
-    districtName: 'Khordha',
-    city: 'Bhubaneswar',
-    pinCode: '751001',
-    chargerCategory: 'fast',
-    connectorSummary: 'Connector availability verified via Odisha Transport EV Mapping',
-    operator: 'Odisha Public EV Grid',
-    status: 'UNVERIFIED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-  {
-    id: 'od-cuttack-01',
-    name: 'Cuttack Civic Charging Corridor',
-    districtId: 'cuttack',
-    districtName: 'Cuttack',
-    city: 'Cuttack',
-    pinCode: '753001',
-    chargerCategory: 'hybrid',
-    connectorSummary: 'AC/DC public charging corridor (status unverified live)',
-    operator: 'Odisha Public EV Grid',
-    status: 'UNVERIFIED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-  {
-    id: 'od-puri-01',
-    name: 'Puri – Konark Coastal EV Corridor',
-    districtId: 'puri',
-    districtName: 'Puri',
-    city: 'Puri',
-    pinCode: '752001',
-    chargerCategory: 'fast',
-    connectorSummary: 'Coastal corridor charging discovery node',
-    operator: 'Odisha Public EV Grid',
-    status: 'PLANNED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-  {
-    id: 'od-sundargarh-rkl-01',
-    name: 'Rourkela Industrial EV Node (Sundargarh)',
-    districtId: 'sundargarh',
-    districtName: 'Sundargarh',
-    city: 'Rourkela',
-    pinCode: '769001',
-    chargerCategory: 'fast',
-    connectorSummary: 'Northern Odisha EV corridor node',
-    operator: 'Odisha Public EV Grid',
-    status: 'UNVERIFIED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-  {
-    id: 'od-sambalpur-01',
-    name: 'Sambalpur Western Corridor Hub',
-    districtId: 'sambalpur',
-    districtName: 'Sambalpur',
-    city: 'Sambalpur',
-    pinCode: '768001',
-    chargerCategory: 'slow',
-    connectorSummary: 'Western Odisha public charging node',
-    operator: 'Odisha Public EV Grid',
-    status: 'UNVERIFIED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-  {
-    id: 'od-ganjam-bpm-01',
-    name: 'Berhampur Southern EV Node (Ganjam)',
-    districtId: 'ganjam',
-    districtName: 'Ganjam',
-    city: 'Berhampur',
-    pinCode: '760001',
-    chargerCategory: 'hybrid',
-    connectorSummary: 'Southern Odisha public charging node',
-    operator: 'Odisha Public EV Grid',
-    status: 'UNVERIFIED',
-    lastVerifiedAt: '2025-12-16',
-    sourceRef: 'odishatransport.gov.in/evmapping',
-  },
-];
+/**
+ * District-level discovery placeholders. They intentionally contain NO
+ * fabricated addresses, station names, operators, pin codes, coordinates, or
+ * per-district station counts. The only quantified claim is the statewide PIB
+ * reported total (606), which cannot be mapped to individual districts here.
+ */
+export const ODISHA_CHARGING_DISCOVERY: OdishaChargingDiscoveryNode[] =
+  ODISHA_DISTRICTS.map((d) => ({
+    id: `discovery-${d.id}`,
+    districtId: d.id,
+    districtName: d.name,
+    primaryCity: d.primaryCity,
+    region: d.region,
+    category: 'UNVERIFIED_DISTRICT_DISCOVERY',
+    stationCount: null,
+    countNote:
+      'Per-district station count not verified. Statewide PIB reported total: 606 installed stations (16 Dec 2025); HEROINE-EV ownership: 0 verified.',
+    ownedByHeroineEv: false,
+    liveTelemetryVerified: false,
+    verifiedAt: '2026-12-19',
+    sourceRef: 'https://www.pib.gov.in/PressReleasePage.aspx?PRID=2204635',
+    coordinates: null,
+  }));
 
 export const ODISHA_PRIMARY_CITIES = [
   'Bhubaneswar · OD',

@@ -53,7 +53,7 @@ export function ConsumerFooter() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/assets/brand/heroine-ev-logo.png"
-              alt="HEROINE-EV — Elegance in Motion"
+              alt="HEROINE-EV — Odisha. Powered by Electric."
               width={204}
               height={185}
               loading="lazy"
@@ -109,11 +109,11 @@ export function ConsumerFooter() {
             <div className="flex items-center gap-space-xs mb-space-xs">
               <MotionSignal accent="primary" size="sm" />
               <span className="font-badge-pill text-badge-pill uppercase text-primary">
-                Telemetry Feed Live
+                Odisha Updates
               </span>
             </div>
             <p className="font-body-sm text-body-sm text-telemetry-muted mb-space-xs">
-              Direct engineering dispatches and rollout updates.
+              Odisha network updates and platform dispatches. No spam.
             </p>
             <form onSubmit={handleSubscribe} className="flex flex-col gap-space-xs" noValidate>
               <div className="flex items-center rounded-full bg-surface-dark border border-surface-border px-space-sm py-1.5 focus-within:border-primary">
@@ -152,10 +152,18 @@ export function ConsumerFooter() {
           </div>
         </div>
 
+        <p className="font-body-sm text-body-sm text-telemetry-muted border-b border-surface-border py-space-md">
+          400+ EV charging stations have been reported statewide across Odisha (606 installed
+          public stations: 165 fast, 441 slow; PIB PRID=2204635, 16 Dec 2025). HEROINE-EV does not
+          claim ownership or operation of independently reported stations; HEROINE-EV owned,
+          partner, and planned station counts remain 0 verified pending documentary and live
+          telemetry confirmation.
+        </p>
+
         <div className="pt-space-lg flex flex-col md:flex-row items-center justify-between gap-gutter">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-space-md">
             <span className="font-label-data text-label-data text-telemetry-muted">
-              © 2025 HEROINE MOTOR CORP.
+              © 2026 HEROINE-EV · KAMPA INFRA AND RENEWABLE ENERGY DEVELOPER PRIVATE LIMITED
             </span>
             <Link
               href="/privacy"
@@ -204,7 +212,7 @@ export function ConsumerFooter() {
             <MotionPauseControl />
             <div className="flex items-center gap-space-xs px-space-sm py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-badge-pill uppercase">
               <Icon name="language" className="text-[14px]" />
-              <span>Global · EN</span>
+              <span>Odisha · EN</span>
             </div>
           </div>
         </div>

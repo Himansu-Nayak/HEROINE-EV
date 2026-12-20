@@ -5,6 +5,7 @@ import {
   pgQuery,
   withPgTransaction,
 } from '../email/pg-pool';
+import { BoundedExpiryStore } from '../util/bounded-expiry-store';
 
 export type IdempotencyStatus = 'PROCESSING' | 'COMPLETED' | 'FAILED_RETRYABLE';
 
@@ -34,7 +35,10 @@ export type IdempotencyAcquireResult =
   | { outcome: 'CONFLICT_MISMATCH'; error: string }
   | { outcome: 'IN_PROGRESS'; error: string };
 
-const memoryIdempotency = new Map<string, IdempotencyRecord>();
+const MAX_MEMORY_IDEMPOTENCY_RECORDS = 10_000;
+const memoryIdempotency = new BoundedExpiryStore<IdempotencyRecord>({
+  maxEntries: MAX_MEMORY_IDEMPOTENCY_RECORDS,
+});
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LEASE_MS = 30 * 1000;
 

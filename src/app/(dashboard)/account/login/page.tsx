@@ -54,9 +54,9 @@ function LoginForm() {
     <div className="px-margin-mobile md:px-margin py-space-2xl flex flex-col items-center justify-center gap-6">
       <div className="w-full max-w-md p-space-xl rounded-2xl bg-surface-dark border border-surface-border space-y-5">
         <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-          Aura Security Enclave // Session Auth
+          Owner Security // Session Auth
         </span>
-        <h1 className="font-headline-md text-pure-white uppercase">Aura Portal Sign In</h1>
+        <h1 className="font-headline-md text-pure-white uppercase">Owner Portal Sign In</h1>
         <p className="text-xs text-telemetry-muted">
           Sign in with your verified HEROINE-EV rider account. Sessions are protected by HttpOnly
           server-managed cookies.
@@ -101,7 +101,7 @@ function LoginForm() {
             disabled={submitting}
             className="w-full py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase cursor-pointer disabled:opacity-60"
           >
-            {submitting ? 'Authenticating...' : 'Sign In to Aura Portal'}
+            {submitting ? 'Authenticating...' : 'Sign In to Owner Portal'}
           </button>
         </form>
 
@@ -130,7 +130,7 @@ export default function AccountLoginPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center">
-          <h1 className="font-headline-md text-pure-white uppercase">Aura Portal Sign In</h1>
+          <h1 className="font-headline-md text-pure-white uppercase">Owner Portal Sign In</h1>
           <p className="text-xs text-telemetry-muted mt-2">Loading...</p>
         </div>
       }

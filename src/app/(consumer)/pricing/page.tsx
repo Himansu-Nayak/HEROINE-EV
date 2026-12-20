@@ -59,8 +59,12 @@ export default function PricingPage() {
                   onClick={() => setSelectedModelId(v.id)}
                   role="button"
                   tabIndex={0}
+                  aria-pressed={active}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') setSelectedModelId(v.id);
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedModelId(v.id);
+                    }
                   }}
                   className={`rounded-2xl bg-surface-dark border p-space-lg transition-all cursor-pointer ${
                     active ? 'border-primary halo-green' : 'border-surface-border hover:border-outline'
@@ -243,19 +247,19 @@ export default function PricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
             {[
               {
-                badge: 'SUPERGRID ACCESS',
+                badge: 'CHARGING NETWORK (ROADMAP)',
                 title: 'First-Year Network Onboarding',
-                desc: 'Complimentary SuperGrid™ swap credits for early Pulse S reservations (final terms to be confirmed).',
+                desc: 'Future charging and ownership benefit packages for early Pulse S reservations. Final terms are to be confirmed and no verified charging credits are currently offered.',
               },
               {
                 badge: 'CORPORATE LEASE',
-                title: 'Zero-Down EV Fleet Plan',
-                desc: 'Tax-advantaged corporate salary sacrifice options available via partner fintech desks.',
+                title: 'Future Fleet Programme (Terms Pending)',
+                desc: 'Corporate fleet and salary-sacrifice structures are planned. Final terms, finance partners and availability are not yet confirmed.',
               },
               {
                 badge: 'EXCHANGE BONUS',
-                title: 'ICE Trade-In Valuation',
-                desc: 'Instant studio appraisal for existing 110cc–160cc petrol two-wheelers at Experience Centers.',
+                title: 'ICE Trade-In Interest (Planned)',
+                desc: 'A trade-in valuation programme for petrol two-wheelers is planned. No live appraisal, assured value or bonus is currently offered.',
               },
             ].map((offer) => (
               <div
@@ -270,10 +274,10 @@ export default function PricingPage() {
                   <p className="text-sm text-telemetry-muted mt-2">{offer.desc}</p>
                 </div>
                 <Link
-                  href="/test-ride/book"
+                  href="/contact/inquiry?topic=Vehicle%20Inquiry"
                   className="text-xs font-label-data uppercase text-primary hover:underline"
                 >
-                  Check Eligibility at Studio →
+                  Enquire About Offers
                 </Link>
               </div>
             ))}
@@ -292,7 +296,9 @@ export default function PricingPage() {
               Financial Partner Network
             </h2>
             <p className="text-sm text-telemetry-muted mt-1 max-w-2xl">
-              Financing options and lender availability vary by city and studio; active loan eligibility is confirmed at your HEROINE-EV studio.
+              Lender logos are shown as indicative ecosystem references only. No active partnership,
+              rate or approval is claimed or guaranteed; financing availability is to be confirmed
+              directly with the relevant lender.
             </p>
           </div>
 

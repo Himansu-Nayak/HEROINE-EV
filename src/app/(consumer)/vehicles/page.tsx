@@ -42,8 +42,8 @@ export default function VehiclesCataloguePage() {
               Find Your Kind of Electric.
             </h1>
             <p className="font-body-lg text-body-lg text-on-surface-variant mt-4">
-              Every HEROINE-EV chassis shares our swappable HyperDrive™ cell ecosystem, Synapse OS
-              4.0 telemetry core, and carbon-reinforced geometry.
+              The HEROINE-EV range is built around published HyperDrive™ battery and powertrain
+              specifications, with HEROINE OS connected features planned for future rollout.
             </p>
           </div>
         </Container>
@@ -53,9 +53,13 @@ export default function VehiclesCataloguePage() {
       <section className="py-space-2xl bg-surface">
         <Container>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md p-space-md rounded-2xl bg-surface-dark border border-surface-border mb-space-xl">
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Filter by category"
+            >
               {[
-                { id: 'all', label: 'All Models (3)' },
+                { id: 'all', label: `All Models (${VEHICLES.length})` },
                 { id: 'performance', label: 'Supersport' },
                 { id: 'touring', label: 'Grand Touring' },
                 { id: 'urban', label: 'City Lightweight' },
@@ -63,6 +67,7 @@ export default function VehiclesCataloguePage() {
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={category === tab.id}
                   onClick={() => setCategory(tab.id as typeof category)}
                   className={`px-4 py-2 rounded-full font-badge-pill text-badge-pill uppercase transition-all cursor-pointer ${
                     category === tab.id
@@ -177,6 +182,8 @@ export default function VehiclesCataloguePage() {
                               <button
                                 key={cw.id}
                                 type="button"
+                                aria-label={`Select ${vehicle.name} finish ${cw.name}`}
+                                aria-pressed={selected}
                                 onClick={() =>
                                   setSelectedColors((prev) => ({ ...prev, [vehicle.id]: cw.id }))
                                 }
@@ -205,10 +212,10 @@ export default function VehiclesCataloguePage() {
                           Configure &amp; Reserve
                         </Link>
                         <Link
-                          href={vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles/compare?a=${vehicle.id}`}
+                          href={`/vehicles/${vehicle.slug}`}
                           className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary transition-all"
                         >
-                          {vehicle.slug === 'pulse-s' ? 'Full Pulse S Dossier' : 'Compare Specs'}
+                          {`Full ${vehicle.name} Dossier`}
                         </Link>
                         <Link
                           href={`/test-ride/book?model=${vehicle.id}`}

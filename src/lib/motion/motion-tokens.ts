@@ -36,7 +36,7 @@ export const KML_FAMILIES: Record<KmlFamily, KmlFamilySpec> = {
   'energy-flow': {
     id: 'energy-flow',
     label: 'Energy Flow',
-    purpose: 'Visualize battery architecture, conduction, and SuperGrid charging.',
+    purpose: 'Visualize battery architecture, conduction, and Odisha charging discovery.',
     durationMs: 1400,
     easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
     reducedAlternative: 'Static illuminated SVG circuit pathway.',

@@ -33,13 +33,25 @@ const VARIANTS: Record<string, string[]> = {
 function getTomorrowIso(): string {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
+
+const BOOKING_STEPS = [
+  { num: 1, label: 'Vehicle & Trim' },
+  { num: 2, label: 'Studio or Doorstep' },
+  { num: 3, label: 'Schedule' },
+  { num: 4, label: 'Rider Details' },
+] as const;
 
 function TestRideBookContent() {
   const searchParams = useSearchParams();
-  const initialModel = searchParams.get('model') || 'pulse-s';
+  const requestedModel = searchParams.get('model') || '';
+  const initialModel = VEHICLES.some((v) => v.id === requestedModel) ? requestedModel : 'pulse-s';
   const initialStudio = searchParams.get('studio') || '';
+  const initialCity = (searchParams.get('city') || '').split('·')[0].trim() || 'Bhubaneswar';
 
   const [vehicles, setVehicles] = useState<VehicleSummaryDto[]>([]);
   const [dealers, setDealers] = useState<DealerView[]>([]);
@@ -49,8 +61,8 @@ function TestRideBookContent() {
   const [vehicleSlug, setVehicleSlug] = useState(initialModel);
   const [variantName, setVariantName] = useState(VARIANTS[initialModel]?.[0] || VARIANTS['pulse-s'][0]);
   const [experienceMode, setExperienceMode] = useState<'studio' | 'doorstep'>('studio');
-  const [dealerSlug, setDealerSlug] = useState(initialStudio || 'indiranagar');
-  const [city, setCity] = useState('Bengaluru');
+  const [dealerSlug, setDealerSlug] = useState(initialStudio);
+  const [city, setCity] = useState(initialCity);
   const [doorstepAddress, setDoorstepAddress] = useState('');
   const [slotDate, setSlotDate] = useState(getTomorrowIso);
   const [slotTime, setSlotTime] = useState(PREFERRED_TIME_WINDOWS[1]);
@@ -71,13 +83,19 @@ function TestRideBookContent() {
       setVehicles(vList);
       setDealers(dList);
       if (dList.length > 0) {
-        const matched = dList.find((d) => d.slug === initialStudio) || dList[0];
+        const studioMatch = initialStudio
+          ? dList.find((d) => d.slug === initialStudio)
+          : undefined;
+        const cityMatch = dList.find(
+          (d) => d.city.toLowerCase() === initialCity.toLowerCase()
+        );
+        const matched = studioMatch || cityMatch || dList[0];
         setDealerSlug(matched.slug);
         setCity(matched.city);
       }
       setLoadingCatalog(false);
     });
-  }, [initialStudio]);
+  }, [initialStudio, initialCity]);
 
   const activeDealer = dealers.find((d) => d.slug === dealerSlug) || dealers[0];
   const staticVehicle = VEHICLES.find((v) => v.id === vehicleSlug) || VEHICLES[0];
@@ -101,7 +119,7 @@ function TestRideBookContent() {
 
     const locationName =
       experienceMode === 'studio'
-        ? activeDealer?.name || 'HEROINE Space Indiranagar (Demo Location)'
+        ? activeDealer?.name || 'Odisha Test Ride Concierge (Location Confirmed After Enquiry)'
         : doorstepAddress.trim();
 
     if (experienceMode === 'doorstep' && locationName.length < 4) {
@@ -165,7 +183,7 @@ function TestRideBookContent() {
             Schedule Your Test Ride
           </h1>
           <p className="text-sm text-telemetry-muted mt-2 max-w-2xl">
-            Submit your preferred date and time window. Live slot capacity is not automated; our studio team confirms exact bay readiness via your boarding pass.
+            Submit your preferred date and time window. Live slot capacity is not automated; the Odisha team confirms exact location details and availability after reviewing your request.
           </p>
         </div>
 
@@ -222,12 +240,18 @@ function TestRideBookContent() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
             <form onSubmit={handleSubmit} noValidate className="lg:col-span-8 p-space-xl rounded-2xl bg-surface-dark border border-surface-border space-y-6">
               {/* Step Indicator */}
-              <div className="flex flex-wrap gap-2 pb-4 border-b border-surface-border">
-                {[1, 2, 3, 4].map((num) => (
+              <div
+                className="flex flex-wrap gap-2 pb-4 border-b border-surface-border"
+                role="group"
+                aria-label="Booking steps"
+              >
+                {BOOKING_STEPS.map(({ num, label }) => (
                   <button
                     key={num}
                     type="button"
                     onClick={() => setStep(num)}
+                    aria-current={step === num ? 'step' : undefined}
+                    aria-label={`Step ${num} of ${BOOKING_STEPS.length}: ${label}`}
                     className={`px-3.5 py-1.5 rounded-full text-xs font-badge-pill uppercase cursor-pointer ${
                       step === num
                         ? 'bg-primary text-deep-black'
@@ -240,7 +264,7 @@ function TestRideBookContent() {
               </div>
 
               {error && (
-                <div role="alert" className="p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
+                <div id="tr-error" role="alert" className="p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
                   {error}
                 </div>
               )}
@@ -253,6 +277,7 @@ function TestRideBookContent() {
                       <button
                         key={v.slug}
                         type="button"
+                        aria-pressed={vehicleSlug === v.slug}
                         onClick={() => handleVehicleSelect(v.slug)}
                         className={`p-4 rounded-xl border text-left cursor-pointer ${
                           vehicleSlug === v.slug
@@ -302,6 +327,7 @@ function TestRideBookContent() {
                       <button
                         key={mode}
                         type="button"
+                        aria-pressed={experienceMode === mode}
                         onClick={() => setExperienceMode(mode)}
                         className={`flex-1 py-3 px-4 rounded-xl border font-badge-pill text-xs uppercase cursor-pointer ${
                           experienceMode === mode
@@ -317,7 +343,7 @@ function TestRideBookContent() {
                   {experienceMode === 'studio' ? (
                     <div>
                       <label htmlFor="tr-dealer" className="block text-xs font-label-data uppercase text-telemetry-muted mb-1.5">
-                        Authorized Studio {loadingCatalog ? '(Loading...)' : ''}
+                        Odisha Network Location {loadingCatalog ? '(Loading...)' : ''}
                       </label>
                       <select
                         id="tr-dealer"
@@ -355,6 +381,12 @@ function TestRideBookContent() {
                           type="text"
                           value={doorstepAddress}
                           onChange={(e) => setDoorstepAddress(e.target.value)}
+                          aria-invalid={
+                            error !== '' &&
+                            experienceMode === 'doorstep' &&
+                            doorstepAddress.trim().length < 4
+                          }
+                          aria-describedby={error ? 'tr-error' : undefined}
                           placeholder="Street, Landmark, PIN"
                           className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                         />
@@ -396,6 +428,8 @@ function TestRideBookContent() {
                         id="tr-date"
                         type="date"
                         min={getTomorrowIso()}
+                        aria-invalid={error !== '' && !slotDate}
+                        aria-describedby={error ? 'tr-error' : undefined}
                         value={slotDate}
                         onChange={(e) => setSlotDate(e.target.value)}
                         className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
@@ -450,6 +484,8 @@ function TestRideBookContent() {
                         id="tr-name"
                         type="text"
                         required
+                        aria-invalid={error !== '' && fullName.trim().length < 2}
+                        aria-describedby={error ? 'tr-error' : undefined}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Aarav Mehta"
@@ -464,6 +500,8 @@ function TestRideBookContent() {
                         id="tr-phone"
                         type="tel"
                         required
+                        aria-invalid={error !== '' && !phoneRegex.test(phone.trim())}
+                        aria-describedby={error ? 'tr-error' : undefined}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="9876543210"
@@ -478,6 +516,10 @@ function TestRideBookContent() {
                         id="tr-email"
                         type="email"
                         required
+                        aria-invalid={
+                          error !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+                        }
+                        aria-describedby={error ? 'tr-error' : undefined}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="rider@example.com"
@@ -489,6 +531,8 @@ function TestRideBookContent() {
                   <label className="flex items-start gap-3 text-xs text-on-surface-variant cursor-pointer">
                     <input
                       type="checkbox"
+                      aria-invalid={error !== '' && !consent}
+                      aria-describedby={error ? 'tr-error' : undefined}
                       checked={consent}
                       onChange={(e) => setConsent(e.target.checked)}
                       className="mt-0.5 accent-primary"
@@ -519,7 +563,7 @@ function TestRideBookContent() {
             </form>
 
             {/* Summary Sidebar */}
-            <aside className="lg:col-span-4 space-y-4">
+            <aside aria-label="Booking summary" className="lg:col-span-4 space-y-4">
               <div className="rounded-2xl overflow-hidden border border-surface-border bg-surface-dark">
                 <div className="h-44 bg-pure-white p-3 flex items-center justify-center">
                   <StitchImage src={displayImage} alt={staticVehicle.alt} className="max-h-36 w-auto object-contain" />
@@ -547,7 +591,21 @@ function TestRideBookContent() {
 
 export default function TestRideBookPage() {
   return (
-    <Suspense fallback={<div className="min-h-[60vh] bg-deep-black" />}>
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] bg-deep-black py-space-2xl">
+          <Container className="max-w-5xl">
+            <span className="font-badge-pill text-badge-pill text-secondary uppercase tracking-widest">
+              Test Ride Booking // Preference-Based Scheduling
+            </span>
+            <h1 className="font-display-hero text-[2rem] md:text-display-hero text-pure-white uppercase mt-1">
+              Schedule Your Test Ride
+            </h1>
+            <p className="text-sm text-telemetry-muted mt-2">Loading booking form…</p>
+          </Container>
+        </div>
+      }
+    >
       <TestRideBookContent />
     </Suspense>
   );

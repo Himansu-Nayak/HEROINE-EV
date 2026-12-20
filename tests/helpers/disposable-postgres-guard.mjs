@@ -90,13 +90,13 @@ export async function assertDisposablePostgres(env = process.env) {
     await client.connect();
     const result = await client.query(`
       SELECT current_database() AS database_name, current_user AS database_user,
-             inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
+             host(inet_server_addr())::text AS server_address, inet_server_port() AS server_port,
              current_setting('data_directory') AS data_directory,
              current_setting('server_version_num')::integer AS server_version_num,
              current_setting('server_encoding') AS server_encoding,
              current_setting('client_encoding') AS client_encoding,
              run_id, data_directory AS marked_data_directory, database_name AS marked_database
-        FROM public.phase48_test_identity WHERE singleton = true
+        FROM phase48_guard.phase48_test_identity WHERE singleton = true
     `);
     const identity = result.rows[0];
     if (!identity) throw new Error('Disposable PostgreSQL guard: database run marker row is absent.');
@@ -109,7 +109,21 @@ export async function assertDisposablePostgres(env = process.env) {
       Number(identity.server_version_num) >= 180000 || identity.server_encoding !== 'UTF8' ||
       identity.client_encoding !== 'UTF8'
     ) {
-      throw new Error('Disposable PostgreSQL guard: connected server identity does not match the current isolated run.');
+      const mismatches = [
+        identity.database_name !== config.database ? 'database' : null,
+        identity.marked_database !== config.database ? 'marked_database' : null,
+        identity.server_address !== '127.0.0.1' ? 'server_address' : null,
+        Number(identity.server_port) !== config.port ? 'server_port' : null,
+        normalized(identity.data_directory) !== normalized(config.dataDirectory) ? 'data_directory' : null,
+        normalized(identity.marked_data_directory) !== normalized(config.dataDirectory) ? 'marked_data_directory' : null,
+        identity.run_id !== config.runId ? 'run_id' : null,
+        Number(identity.server_version_num) < 170000 || Number(identity.server_version_num) >= 180000 ? 'server_version' : null,
+        identity.server_encoding !== 'UTF8' ? 'server_encoding' : null,
+        identity.client_encoding !== 'UTF8' ? 'client_encoding' : null,
+      ].filter(Boolean);
+      throw new Error(
+        `Disposable PostgreSQL guard: connected server identity does not match the current isolated run (${mismatches.join(', ')}).`
+      );
     }
     return {
       database: identity.database_name, user: identity.database_user,

@@ -99,10 +99,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             <span className="font-badge-pill text-badge-pill uppercase text-telemetry-muted tracking-widest">
               Owner Telemetry
             </span>
-            <p className="font-headline-sm text-headline-sm text-pure-white mt-1">Aura Portal</p>
+            <p className="font-headline-sm text-headline-sm text-pure-white mt-1">Owner Portal</p>
           </div>
 
-          <nav aria-label="Aura Portal Navigation" className="flex flex-col gap-1">
+          <nav aria-label="Owner Portal Navigation" className="flex flex-col gap-1">
             {SIDEBAR_LINKS.map((item) => {
               const active = pathname === item.href;
               return (

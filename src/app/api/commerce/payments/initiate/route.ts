@@ -40,6 +40,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Fail closed before any live gateway adapter call unless authoritative
+    // pricing explicitly marks the configuration as payment-eligible.
+    if (!pricing.paymentEligible) {
+      return NextResponse.json(
+        {
+          ok: false,
+          errorCode: 'PRICING_NOT_ELIGIBLE',
+          error: 'Online payment blocked: selected configuration is not eligible for payment.',
+          pricing,
+        },
+        { status: 422 }
+      );
+    }
+
     const init = await initiateGatewayPayment({
       orderRef: body.orderRef || `ORD-${Date.now()}`,
       amountInr: pricing.totalPayableInr,

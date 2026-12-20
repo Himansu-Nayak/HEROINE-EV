@@ -51,7 +51,7 @@ const TECH_SPECS = [
 const FAQS = [
   {
     q: 'How does the 5.91 kWh Tri-Modular battery pack work?',
-    a: 'Apex GT houses three modular HyperDrive™ cells that balance discharge evenly for 210 km IDC range and can be charged together via Fast Dock or swapped individually at SuperGrid™ stations.',
+    a: 'Apex GT is designed around three modular HyperDrive™ cells that balance discharge for a published 210 km IDC range. Packs can be charged via the compatible fast dock or removed individually for indoor charging.',
   },
   {
     q: 'Is Apex GT suitable for highway and intercity riding?',

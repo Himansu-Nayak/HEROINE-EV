@@ -19,7 +19,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
       const data = await fetchDealerBySlug(slug);
       setDealer(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load studio profile.');
+      setError(err instanceof Error ? err.message : 'Unable to load registry entry.');
     } finally {
       setLoading(false);
     }
@@ -32,7 +32,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
         if (active) setDealer(data);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load studio profile.');
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load registry entry.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -47,7 +47,10 @@ export function DealerDetailClient({ slug }: { slug: string }) {
       <div className="flex flex-col w-full bg-deep-black py-space-2xl">
         <Container>
           <div className="p-space-xl rounded-2xl bg-surface-dark border border-surface-border text-telemetry-muted">
-            Loading studio details...
+            <h1 className="font-headline-md text-pure-white uppercase mb-2">
+              Odisha Network Registry Entry
+            </h1>
+            Loading registry entry...
           </div>
         </Container>
       </div>
@@ -59,8 +62,8 @@ export function DealerDetailClient({ slug }: { slug: string }) {
       <div className="flex flex-col w-full bg-deep-black py-space-2xl">
         <Container className="max-w-3xl">
           <div role="alert" className="p-space-xl rounded-2xl bg-surface-dark border border-red-500/40 space-y-4">
-            <h1 className="font-headline-md text-pure-white uppercase">Studio Not Found</h1>
-            <p className="text-sm text-red-300">{error || 'Requested studio could not be found.'}</p>
+            <h1 className="font-headline-md text-pure-white uppercase">Registry Entry Not Found</h1>
+            <p className="text-sm text-red-300">{error || 'Requested registry entry could not be found.'}</p>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
@@ -73,7 +76,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
                 href="/dealers"
                 className="px-5 py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase"
               >
-                All Studios
+                Odisha Network Registry
               </Link>
             </div>
           </div>
@@ -96,7 +99,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
         <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/55 to-transparent" />
         <Container className="relative z-10 py-space-2xl">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest mb-3">
-            {dealer.flagship ? 'Flagship Studio' : 'Experience Studio'} · {dealer.city}
+            {dealer.flagship ? 'Registry Entry' : 'Network Entry'} · {dealer.city} · Verification Pending
           </span>
           <h1 className="font-display-hero text-[2rem] md:text-display-hero text-pure-white uppercase leading-tight">
             {dealer.name}
@@ -112,7 +115,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
               Book Test Ride
             </Link>
             <Link
-              href={`/contact/inquiry?city=${encodeURIComponent(dealer.city)}&topic=${encodeURIComponent(`Studio Inquiry — ${dealer.name}`)}`}
+              href={`/contact/inquiry?city=${encodeURIComponent(dealer.city)}&topic=${encodeURIComponent(`Network Inquiry — ${dealer.name}`)}`}
               className="px-6 py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest"
             >
               Submit Inquiry
@@ -121,7 +124,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
               href="/dealers"
               className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary"
             >
-              All Studios
+              Odisha Network Registry
             </Link>
           </div>
         </Container>
@@ -141,7 +144,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
               </p>
             </div>
             <div className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border">
-              <span className="font-badge-pill text-[10px] text-primary uppercase">Navigation</span>
+              <span className="font-badge-pill text-[10px] text-primary uppercase">Registry Address</span>
               <p className="text-sm text-telemetry-muted mt-2 mb-3">{dealer.address}</p>
               <a
                 href={mapsUrl}
@@ -149,7 +152,7 @@ export function DealerDetailClient({ slug }: { slug: string }) {
                 rel="noopener noreferrer"
                 className="text-xs font-label-data uppercase text-primary hover:underline"
               >
-                Open in Maps →
+                Verify Address in Maps →
               </a>
             </div>
           </div>

@@ -15,7 +15,7 @@ export function SmartConfigurationSummary({
   summary: VehicleConfigurationSummary;
   onReset: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [shareState, setShareState] = useState<'idle' | 'copied' | 'url'>('idle');
 
   const query = serializeConfigToSearchParams(summary.selections).toString();
   const reserveHref = `/reserve?${query}`;
@@ -25,12 +25,12 @@ export function SmartConfigurationSummary({
     const shareUrl = `${window.location.origin}/vehicles/configure?${query}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      setShareState('copied');
+      window.setTimeout(() => setShareState('idle'), 2500);
     } catch {
       window.history.replaceState(null, '', `/vehicles/configure?${query}`);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      setShareState('url');
+      window.setTimeout(() => setShareState('idle'), 2500);
     }
   }
 
@@ -86,8 +86,17 @@ export function SmartConfigurationSummary({
             onClick={handleShare}
             className="kml-regen-chip inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-surface-border text-xs font-badge-pill uppercase text-pure-white hover:border-primary cursor-pointer min-h-[44px]"
           >
-            <Icon name={copied ? 'check' : 'share'} className="text-[15px] text-primary" />
-            <span>{copied ? 'Link Copied' : 'Share Config'}</span>
+            <Icon
+              name={shareState === 'copied' ? 'check' : shareState === 'url' ? 'link' : 'share'}
+              className="text-[15px] text-primary"
+            />
+            <span>
+              {shareState === 'copied'
+                ? 'Link Copied'
+                : shareState === 'url'
+                  ? 'Link in URL'
+                  : 'Share Config'}
+            </span>
           </button>
           <Link
             href={reserveHref}

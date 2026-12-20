@@ -2,7 +2,10 @@
   "name": "heroine-ev",
   "version": "1.0.0",
   "private": true,
-  "description": "HEROINE-EV — Elegance in Motion | Hyper-Electric Mobility Platform",
+  "description": "HEROINE-EV — Odisha. Powered by Electric. | Odisha-Wide Electric Mobility Platform",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

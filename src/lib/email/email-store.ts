@@ -1,12 +1,17 @@
 import type { EmailAuditRecord, EmailDeliveryStatus, EmailTemplateId } from './email-types';
 import { maskEmail } from './email-validators';
 import { assertDurablePersistenceReady, isPostgresConfigured, pgQuery, withPgTransaction } from './pg-pool';
+import { BoundedExpiryStore } from '../util/bounded-expiry-store';
 
 const MAX_RECORDS = 500;
 const records: EmailAuditRecord[] = [];
 const idempotencyIndex = new Map<string, EmailAuditRecord>();
 const providerMsgIndex = new Map<string, EmailAuditRecord>();
-const processedWebhookIds = new Set<string>();
+const WEBHOOK_EVENT_TTL_MS = 24 * 60 * 60 * 1000;
+const processedWebhookIds = new BoundedExpiryStore<true>({
+  maxEntries: MAX_RECORDS * 10,
+  defaultTtlMs: WEBHOOK_EVENT_TTL_MS,
+});
 
 function mapPgRow(row: Record<string, unknown>): EmailAuditRecord {
   return {
@@ -82,8 +87,18 @@ export async function recordEmailEvent(params: {
   records.unshift(record);
   if (records.length > MAX_RECORDS) {
     const removed = records.pop();
-    if (removed?.idempotencyKey) idempotencyIndex.delete(removed.idempotencyKey);
-    if (removed?.providerMessageId) providerMsgIndex.delete(removed.providerMessageId);
+    if (
+      removed?.idempotencyKey &&
+      idempotencyIndex.get(removed.idempotencyKey)?.id === removed.id
+    ) {
+      idempotencyIndex.delete(removed.idempotencyKey);
+    }
+    if (
+      removed?.providerMessageId &&
+      providerMsgIndex.get(removed.providerMessageId)?.id === removed.id
+    ) {
+      providerMsgIndex.delete(removed.providerMessageId);
+    }
   }
   if (params.idempotencyKey) idempotencyIndex.set(params.idempotencyKey, record);
   if (params.providerMessageId) providerMsgIndex.set(params.providerMessageId, record);
@@ -138,11 +153,7 @@ export async function applyWebhookEvent(params: {
   if (processedWebhookIds.has(params.svixId)) {
     return { duplicate: true, matched: false };
   }
-  processedWebhookIds.add(params.svixId);
-  if (processedWebhookIds.size > MAX_RECORDS * 2) {
-    const first = processedWebhookIds.values().next().value;
-    if (first) processedWebhookIds.delete(first);
-  }
+  processedWebhookIds.set(params.svixId, true);
 
   const existing = providerMsgIndex.get(params.providerMessageId);
   if (!existing) {

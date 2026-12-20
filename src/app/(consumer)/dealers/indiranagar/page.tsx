@@ -3,9 +3,11 @@ import type { Metadata } from 'next';
 import { DealerDetailClient } from '@/components/dealers/DealerDetailClient';
 
 export const metadata: Metadata = {
-  title: 'HEROINE Studio Indiranagar Flagship',
+  title: 'Network Registry Entry — Verification Pending | HEROINE-EV Odisha',
   description:
-    'Visit the Indiranagar Flagship Experience Studio (Demo Location) for Pulse S, Apex GT, and Veloce Urban test rides.',
+    'Historic registry route retained for compatibility. HEROINE-EV physical network entries in Odisha are published only after documentary verification; book a test ride or submit an inquiry online.',
+  alternates: { canonical: '/dealers/indiranagar' },
+  robots: { index: false, follow: true },
 };
 
 export default function IndiranagarStudioPage() {

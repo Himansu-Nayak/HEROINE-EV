@@ -6,6 +6,7 @@ import { Container } from '@/components/ui/Container';
 export const metadata: Metadata = {
   title: 'Compliance & Certifications',
   description: 'HEROINE-EV homologation targets, battery safety standards, and compliance roadmap.',
+  alternates: { canonical: '/compliance' },
 };
 
 export default function CompliancePage() {

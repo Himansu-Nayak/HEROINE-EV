@@ -7,7 +7,8 @@ export type ReconciliationDiscrepancyType =
   | 'AMOUNT_MISMATCH'
   | 'CURRENCY_MISMATCH'
   | 'DELAYED_PAYMENT'
-  | 'REFUND_MISMATCH';
+  | 'REFUND_MISMATCH'
+  | 'PAYMENT_MAPPING_MISMATCH';
 
 export interface ReconciliationInput {
   orderRef: string;

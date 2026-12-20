@@ -87,7 +87,7 @@ export default function ServiceBookPage() {
               Care That Keeps You Moving.
             </h1>
             <p className="text-telemetry-muted mt-2">
-              Book an authorized Hyper-Service bay or request a mobile maintenance van.
+              Submit a service request for central Odisha coordination or request mobile service follow-up.
             </p>
           </div>
           <div className="lg:col-span-5 h-44 rounded-2xl overflow-hidden border border-surface-border">
@@ -149,7 +149,7 @@ export default function ServiceBookPage() {
                     type="text"
                     value={registrationOrVin}
                     onChange={(e) => setRegistrationOrVin(e.target.value)}
-                    placeholder="KA 01 EV 9042 or HRN-EV-2025..."
+                    placeholder="OD registration or HRN-EV-2025..."
                     className="w-full bg-surface-container-lowest border border-surface-border rounded-full px-4 py-2.5 text-pure-white outline-none focus:border-primary"
                   />
                 </div>
@@ -181,7 +181,7 @@ export default function ServiceBookPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6 border-t border-surface-border">
                 <div>
                   <label htmlFor="svc-centre" className="font-label-data text-xs uppercase text-telemetry-muted block mb-1.5">
-                    3. Demo Service Centre
+                    3. Service Desk (Centre Assigned After Enquiry)
                   </label>
                   <select
                     id="svc-centre"

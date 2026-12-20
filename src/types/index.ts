@@ -69,7 +69,7 @@ export interface ExperienceStudio {
   fastSwapBays: number;
 }
 
-export interface SuperGridHub {
+export interface ChargingNetworkHub {
   id: string;
   name: string;
   area: string;
@@ -111,7 +111,7 @@ export interface NewsArticle {
 export interface CareerRole {
   id: string;
   title: string;
-  department: 'Powertrain & Battery' | 'Synapse OS & Firmware' | 'Industrial Design' | 'SuperGrid Ops';
+  department: 'Powertrain & Battery' | 'HEROINE OS & Firmware' | 'Industrial Design' | 'Charging Network Ops';
   location: string;
   type: string;
   level: string;

@@ -50,11 +50,18 @@ const {
 } = req(path.join(outDir, 'lib', 'commerce', 'gateway-adapter.js'));
 const { reconcileOrderPayments } = req(path.join(outDir, 'lib', 'commerce', 'reconciliation.js'));
 
-test('Authoritative pricing blocks payment when accessories have TBA pricing or gateway unconfigured', () => {
+test('Authoritative pricing blocks Veloce Urban activation until owner pricing decision, and blocks unverified accessories/gateway', () => {
   const baseOnly = calculateAuthoritativePricing({ vehicleId: 'pulse-s', finishId: 'cyber-quartz' });
   assert.equal(baseOnly.verifiedVehicleBaseInr, 139900);
   assert.equal(baseOnly.quotationRequired, false);
   assert.equal(baseOnly.paymentEligible, false);
+
+  const pulseReady = calculateAuthoritativePricing(
+    { vehicleId: 'pulse-s', finishId: 'cyber-quartz' },
+    { gatewayConfigured: true }
+  );
+  assert.equal(pulseReady.paymentEligible, true);
+  assert.deepEqual(pulseReady.blockedReasons, []);
 
   const withAcc = calculateAuthoritativePricing(
     { vehicleId: 'apex-gt', finishId: 'midnight-core', accessoryIds: ['home-dock-pro'] },
@@ -64,12 +71,15 @@ test('Authoritative pricing blocks payment when accessories have TBA pricing or 
   assert.equal(withAcc.totalPayableInr, null);
   assert.equal(withAcc.paymentEligible, false);
 
-  const readyWhenGatewayConfigured = calculateAuthoritativePricing(
+  const veloceBlocked = calculateAuthoritativePricing(
     { vehicleId: 'veloce-urban', finishId: 'pure-polar' },
     { gatewayConfigured: true }
   );
-  assert.equal(readyWhenGatewayConfigured.totalPayableInr, 119900);
-  assert.equal(readyWhenGatewayConfigured.paymentEligible, true);
+  assert.equal(veloceBlocked.paymentEligible, false);
+  assert.ok(
+    veloceBlocked.blockedReasons.some((reason) => reason.includes('PHASE48.1-PRICING-001')),
+    'Veloce Urban must block pricing activation pending owner decision'
+  );
 });
 
 test('Payment state machine enforces valid transitions and refund eligibility', () => {

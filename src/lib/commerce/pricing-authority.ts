@@ -1,5 +1,6 @@
 import { buildConfigurationSummary } from '../configurator/engine';
 import type { VehicleConfiguration } from '../configurator/types';
+import { getPricingActivationBlocker } from '../pricing/owner-decisions';
 
 export interface PricingLineItem {
   itemType: 'VEHICLE' | 'ACCESSORY';
@@ -67,13 +68,17 @@ export function calculateAuthoritativePricing(
       'Selected accessories have unconfirmed pricing ("Price to be announced") — studio quotation required.'
     );
   }
+  const pricingActivationBlocker = getPricingActivationBlocker(vehicle.slug);
+  if (pricingActivationBlocker) {
+    blockedReasons.push(pricingActivationBlocker);
+  }
   if (!gatewayConfigured) {
     blockedReasons.push(
       'No authorized payment gateway is configured — checkout operates in non-payment allocation hold (HELD) mode.'
     );
   }
 
-  const paymentEligible = pricingComplete && gatewayConfigured;
+  const paymentEligible = pricingComplete && gatewayConfigured && !pricingActivationBlocker;
   const totalPayableInr = pricingComplete ? summary.facts.verifiedSubtotalInr : null;
 
   return {

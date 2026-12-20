@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ODISHA_DISTRICTS, type OdishaDistrictRecord } from '@/data/odisha';
+import { ODISHA_NETWORK_DISCLOSURE, ODISHA_VERIFIED_NETWORK } from '@/data/odisha-network';
 import { Container } from '@/components/ui/Container';
 
 export default function OdishaCoveragePage() {
@@ -27,16 +28,52 @@ export default function OdishaCoveragePage() {
       <Container>
         <div className="max-w-3xl mb-space-xl">
           <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-            Statewide Digital Coverage // 30 Official Districts
+            STATEWIDE DIGITAL COVERAGE // 30 OFFICIAL DISTRICTS
           </span>
           <h1 className="font-display-hero text-[2rem] md:text-display-hero text-pure-white uppercase mt-1 leading-[1.05]">
             Odisha 30-District Service Matrix
           </h1>
           <p className="font-body-md text-telemetry-muted mt-2">
-            Online registration, enquiries, reservations, and service requests are available across
-            all 30 districts of Odisha. Physical dealer &amp; service-centre addresses are shown only
-            once verified.
+            Online enquiries, reservations, test-ride requests, service requests, and warranty
+            claims are available across all 30 districts of Odisha. Physical dealer, studio, and
+            service-centre addresses are shown only once verified. HEROINE-EV currently has{' '}
+            {ODISHA_VERIFIED_NETWORK.districtsWithVerifiedPhysicalPresence} districts with verified
+            physical presence.
           </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-space-lg">
+          <div className="p-4 rounded-xl bg-surface-dark border border-surface-border">
+            <span className="font-label-data text-[11px] text-telemetry-muted uppercase block">
+              Reported Statewide Stations
+            </span>
+            <span className="font-headline-md text-pure-white">
+              {ODISHA_VERIFIED_NETWORK.reportedStatewideInstalledStations}
+            </span>
+            <span className="text-[11px] text-telemetry-muted block">
+              PIB PRID=2204635 · {ODISHA_VERIFIED_NETWORK.reportedDate}
+            </span>
+          </div>
+          <div className="p-4 rounded-xl bg-surface-dark border border-surface-border">
+            <span className="font-label-data text-[11px] text-telemetry-muted uppercase block">
+              HEROINE-EV Verified Stations
+            </span>
+            <span className="font-headline-md text-secondary">
+              {ODISHA_VERIFIED_NETWORK.heroineEvOwnedVerified}
+            </span>
+            <span className="text-[11px] text-telemetry-muted block">
+              Pending documentary &amp; telemetry evidence
+            </span>
+          </div>
+          <div className="p-4 rounded-xl bg-surface-dark border border-surface-border">
+            <span className="font-label-data text-[11px] text-telemetry-muted uppercase block">
+              Digital Service Districts
+            </span>
+            <span className="font-headline-md text-primary">
+              {ODISHA_VERIFIED_NETWORK.districtsWithDigitalServiceCoverage}
+            </span>
+            <span className="text-[11px] text-telemetry-muted block">All Odisha districts</span>
+          </div>
         </div>
 
         <div className="flex flex-col md:flex-row gap-3 justify-between mb-space-lg">
@@ -96,6 +133,9 @@ export default function OdishaCoveragePage() {
             </div>
           ))}
         </div>
+        <p className="mt-space-lg text-[11px] font-label-data text-telemetry-muted leading-relaxed">
+          {ODISHA_NETWORK_DISCLOSURE}
+        </p>
       </Container>
     </div>
   );

@@ -16,33 +16,41 @@ const ENERGY_NODES: Record<EnergyNodeId, EnergyNodeInfo> = {
   'pack-a': {
     id: 'pack-a',
     label: 'HyperDrive™ Cell A',
-    metric: '1.97 kWh · IP67',
-    detail: 'Primary swappable lithium-ion module with active thermal balancing.',
+    metric: '1.97 kWh · Pack A',
+    detail: 'Primary removable lithium-ion module within the published dual-pack architecture.',
   },
   'pack-b': {
     id: 'pack-b',
     label: 'HyperDrive™ Cell B',
-    metric: '1.97 kWh · 90s Swap',
-    detail: 'Parallel dual-pack module enabling 3.94 kWh combined architecture.',
+    metric: '1.97 kWh · Pack B',
+    detail: 'Second removable module forming the published 3.94 kWh dual-pack architecture.',
   },
   inverter: {
     id: 'inverter',
-    label: 'Vector Drive Controller',
-    metric: '94% Efficiency',
-    detail: 'High-frequency FOC inverter modulating peak torque delivery.',
+    label: 'Drive Controller',
+    metric: 'Power Control',
+    detail: 'Illustrative controller stage managing energy flow between packs and motor.',
   },
   'hub-motor': {
     id: 'hub-motor',
-    label: 'PMSM Drive Unit',
-    metric: '11 kW · 32 Nm',
-    detail: 'Direct-response electric propulsion delivering 0–40 km/h in 2.6s.',
+    label: 'Mid-Drive PMSM',
+    metric: '11.5 kW · 148 Nm',
+    detail: 'Published Pulse S output: 11.5 kW peak and 148 Nm at the wheel, 0–40 km/h in 2.9s.',
   },
   regen: {
     id: 'regen',
     label: 'Regenerative Loop',
-    metric: 'Up to 18% Recovery',
-    detail: 'Deceleration energy routes back through the controller into both cells.',
+    metric: 'Energy Recovery',
+    detail: 'Deceleration energy can be recovered through the controller; behaviour depends on mode and conditions.',
   },
+};
+
+const NODE_TITLES: Record<EnergyNodeId, string> = {
+  'pack-a': 'CELL A',
+  'pack-b': 'CELL B',
+  inverter: 'CONTROLLER',
+  'hub-motor': '11.5kW MOTOR',
+  regen: 'REGEN BUS',
 };
 
 export function EnergyPath({
@@ -70,15 +78,15 @@ export function EnergyPath({
           <span className="font-badge-pill text-[10px] uppercase tracking-widest text-primary">
             KML Energy Conduction · Illustrative Schematic
           </span>
-          <h3 className="font-headline-sm text-base text-pure-white uppercase mt-0.5">
+          <h2 className="font-headline-sm text-base text-pure-white uppercase mt-0.5">
             HyperDrive™ Dual-Cell Power Bus
-          </h3>
+          </h2>
         </div>
         <div className="inline-flex rounded-full bg-deep-black border border-surface-border p-0.5" role="group" aria-label="Power flow mode">
           {(
             [
               { id: 'discharge', label: 'Drive' },
-              { id: 'charge', label: 'SuperGrid' },
+              { id: 'charge', label: 'Charge' },
               { id: 'regen', label: 'Regen' },
             ] as const
           ).map((m) => (
@@ -160,10 +168,10 @@ export function EnergyPath({
 
         {/* Interactive Nodes */}
         {[
-          { id: 'pack-a' as const, x: 24, y: 20, w: 120, h: 44, title: 'CELL A' },
-          { id: 'pack-b' as const, x: 24, y: 96, w: 120, h: 44, title: 'CELL B' },
-          { id: 'inverter' as const, x: 256, y: 56, w: 128, h: 48, title: 'VECTOR FOC' },
-          { id: 'hub-motor' as const, x: 484, y: 56, w: 132, h: 48, title: '11kW MOTOR' },
+          { id: 'pack-a' as const, x: 24, y: 20, w: 120, h: 44 },
+          { id: 'pack-b' as const, x: 24, y: 96, w: 120, h: 44 },
+          { id: 'inverter' as const, x: 244, y: 56, w: 152, h: 48 },
+          { id: 'hub-motor' as const, x: 470, y: 56, w: 146, h: 48 },
         ].map((node) => {
           const isActive = selected === node.id;
           return (
@@ -174,7 +182,7 @@ export function EnergyPath({
               tabIndex={0}
               role="button"
               aria-pressed={isActive}
-              aria-label={`Inspect ${ENERGY_NODES[node.id].label}`}
+              aria-label={`${NODE_TITLES[node.id]} — inspect ${ENERGY_NODES[node.id].label}`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -201,7 +209,7 @@ export function EnergyPath({
                 fontFamily="monospace"
                 fontWeight="600"
               >
-                {node.title}
+                {NODE_TITLES[node.id]}
               </text>
             </g>
           );
@@ -217,7 +225,7 @@ export function EnergyPath({
           tabIndex={0}
           role="button"
           aria-pressed={selected === 'regen'}
-          aria-label="Inspect Regenerative Loop"
+          aria-label="REGEN BUS — inspect Regenerative Loop"
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();

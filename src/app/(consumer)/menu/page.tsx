@@ -7,9 +7,10 @@ import { StitchImage } from '@/components/ui/StitchImage';
 import { VEHICLES } from '@/data/vehicles';
 
 export const metadata: Metadata = {
-  title: 'Flagship Experience & Architecture Tour',
+  title: 'Odisha Mobility Ecosystem & Experience Tour',
   description:
-    'Move Beyond Ordinary. Explore the full HEROINE-EV ecosystem across bespoke vehicles, HyperDrive™ technology, SuperGrid™ charging, and Aura ownership.',
+    'Odisha. Powered by Electric. Explore HEROINE-EV vehicles, charging discovery across all 30 districts, and source-qualified statewide station reporting.',
+  alternates: { canonical: '/menu' },
 };
 
 export default function MenuExperiencePage() {
@@ -26,7 +27,7 @@ export default function MenuExperiencePage() {
         <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/50 to-transparent" />
         <Container className="relative z-10 py-space-2xl">
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest mb-4">
-            Flagship Experience // 2025
+            Odisha Mobility Ecosystem // 2026
           </span>
           <h1 className="font-display-hero text-[2.5rem] md:text-display-hero uppercase text-pure-white leading-[1.05] max-w-4xl">
             MOVE BEYOND ORDINARY.{' '}
@@ -47,7 +48,7 @@ export default function MenuExperiencePage() {
               href="/test-ride/book"
               className="px-space-xl py-3.5 rounded-full border border-brand-pink text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink transition-all"
             >
-              Book At-Home Trial
+              Book Test Ride
             </Link>
           </div>
         </Container>
@@ -109,7 +110,7 @@ export default function MenuExperiencePage() {
         </Container>
       </section>
 
-      {/* Core Tech & SuperGrid Ecosystem */}
+      {/* Core Tech & Odisha Network Ecosystem */}
       <section className="py-space-2xl bg-deep-black border-b border-surface-border">
         <Container className="grid grid-cols-1 lg:grid-cols-2 gap-gutter">
           <div className="p-space-xl rounded-xl bg-surface-dark border border-surface-border flex flex-col justify-between gap-6">
@@ -118,11 +119,12 @@ export default function MenuExperiencePage() {
                 02 // Core Technology Architecture
               </span>
               <h2 className="font-headline-md text-pure-white uppercase mt-2">
-                HyperDrive™ &amp; Synapse OS 4.0
+                HyperDrive™ &amp; HEROINE OS
               </h2>
               <p className="text-telemetry-muted mt-2">
-                Dual swappable 8.2 kg aerospace cells paired with 5G eSIM telemetry, Phone-as-Key
-                NFC, and OTA drivetrain updates.
+                Published Pulse S architecture pairs two removable HyperDrive™ packs with a
+                3.94 kWh combined capacity. Connected features — Phone-as-Key NFC, alerts, and OTA
+                — are on the roadmap with availability confirmed by variant.
               </p>
             </div>
             <div className="h-56 rounded-lg overflow-hidden border border-surface-border">
@@ -151,20 +153,21 @@ export default function MenuExperiencePage() {
           <div className="p-space-xl rounded-xl bg-surface-dark border border-surface-border flex flex-col justify-between gap-6">
             <div>
               <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-                03 // SuperGrid™ Charging Ecosystem
+                03 // Odisha Charging Discovery
               </span>
               <h2 className="font-headline-md text-pure-white uppercase mt-2">
-                90-Second Autonomous Swaps
+                Source-Qualified Network
               </h2>
               <p className="text-telemetry-muted mt-2">
-                48 metropolitan corridors, Home Dock Pro 65-minute fast wallbox, and live ROI
-                savings telemetry.
+                400+ EV stations reported statewide across Odisha (606 installed public stations
+                per PIB, 16 Dec 2025), digital discovery across all 30 districts, and an
+                illustrative running-cost calculator.
               </p>
             </div>
             <div className="h-56 rounded-lg overflow-hidden border border-surface-border">
               <StitchImage
                 src="/images/stitch/09-from-silicon-plateau-to-nilgiri-pass-f37e515c.jpg"
-                alt="From Silicon Plateau to Nilgiri Passes"
+                alt="Odisha electric mobility route illustration"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -196,22 +199,22 @@ export default function MenuExperiencePage() {
             {[
               {
                 eyebrow: '04 // Experience in Person',
-                title: 'Indiranagar Studio & Test Rides',
-                desc: 'Book a 45-minute dynamic trial or doorstep concierge test ride.',
+                title: 'Book a Test Ride in Odisha',
+                desc: 'Submit a dynamic trial request with your preferred Odisha city and time window.',
                 href: '/test-ride',
                 cta: 'Explore Test Rides',
               },
               {
                 eyebrow: '05 // Ownership & Care Assurance',
-                title: 'Service, Warranty & 24/7 SOS',
-                desc: 'Schedule mobile service vans, submit diagnostic claims, or access roadside dispatch.',
+                title: 'Service, Warranty & Roadside Requests',
+                desc: 'Submit a service request, file a warranty claim, or raise a roadside assistance request.',
                 href: '/ownership',
                 cta: 'Ownership Hub',
               },
               {
                 eyebrow: '06 // Editorial & Stories',
-                title: 'Newsroom, About & Careers',
-                desc: 'Read monsoonal validation reports, engineering charters, and open R&D roles.',
+                title: 'Newsroom, About & Careers in Odisha',
+                desc: 'Read network verification notes, company updates, and open Odisha roles.',
                 href: '/newsroom',
                 cta: 'Open Newsroom',
               },

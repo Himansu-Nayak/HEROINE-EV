@@ -1,5 +1,6 @@
 package com.heroine.ev;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,7 +14,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+/**
+ * Requires a run-owned disposable PostgreSQL 17 cluster prepared by
+ * scripts/test/run-disposable-postgres.(ps1|sh). Excluded from default Surefire
+ * runs via the "disposable-postgres" tag and executed only through the
+ * disposable-postgres Maven profile.
+ */
+@Tag("disposable-postgres")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles("postgres-test")
 @Import(PostgresTestIsolationConfiguration.class)
 class PostgresMigrationVerificationTest {

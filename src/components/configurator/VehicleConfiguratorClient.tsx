@@ -146,11 +146,10 @@ export function VehicleConfiguratorClient() {
                   <span className="font-badge-pill text-[11px] uppercase tracking-widest text-primary">
                     Engineering Explorer
                   </span>
-                  <div className="inline-flex rounded-full bg-deep-black border border-surface-border p-0.5" role="tablist" aria-label="Engineering explorer tabs">
+                  <div className="inline-flex rounded-full bg-deep-black border border-surface-border p-0.5" role="group" aria-label="Engineering explorer views">
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={engineeringTab === 'powertrain'}
+                      aria-pressed={engineeringTab === 'powertrain'}
                       onClick={() => setEngineeringTab('powertrain')}
                       className={`px-3 py-1 rounded-full font-mono text-[10px] uppercase cursor-pointer ${
                         engineeringTab === 'powertrain'
@@ -162,8 +161,7 @@ export function VehicleConfiguratorClient() {
                     </button>
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={engineeringTab === 'energy'}
+                      aria-pressed={engineeringTab === 'energy'}
                       onClick={() => setEngineeringTab('energy')}
                       className={`px-3 py-1 rounded-full font-mono text-[10px] uppercase cursor-pointer ${
                         engineeringTab === 'energy'

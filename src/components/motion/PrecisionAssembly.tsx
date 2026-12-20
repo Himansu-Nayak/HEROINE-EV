@@ -31,7 +31,7 @@ export function PrecisionAssembly({
           <span className="font-badge-pill text-[10px] uppercase tracking-widest text-secondary">
             KML Precision Assembly
           </span>
-          <h3 className="font-headline-sm text-base text-pure-white uppercase mt-0.5">{title}</h3>
+          <h2 className="font-headline-sm text-base text-pure-white uppercase mt-0.5">{title}</h2>
         </div>
         <button
           type="button"

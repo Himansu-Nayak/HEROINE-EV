@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { issueEmailOtp } from '@/lib/email/otp-service';
+import { deriveClientIp } from '@/lib/http/client-ip';
 
 const sendOtpSchema = z.object({
   email: z.string().email(),
@@ -18,8 +19,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const clientIp =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    const clientIp = deriveClientIp(request.headers);
     const result = await issueEmailOtp({
       email: parsed.data.email,
       purpose: parsed.data.purpose || 'LOGIN',

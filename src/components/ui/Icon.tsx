@@ -18,8 +18,7 @@ export function Icon({
       className={`material-symbols-outlined leading-none ${className}`}
       style={filled ? { fontVariationSettings: '"FILL" 1' } : undefined}
       aria-hidden={ariaHidden}
-    >
-      {name}
-    </span>
+      data-icon={name}
+    />
   );
 }

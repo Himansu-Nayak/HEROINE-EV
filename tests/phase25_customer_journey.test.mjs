@@ -187,11 +187,11 @@ test('Service workflow state machine prevents invalid transitions', () => {
   assert.equal(canTransitionServiceStatus('CLOSED', 'NEW'), false);
 });
 
-test('Reservation & Test-Ride routes enforce duplicate guards and OTP verificationToken', () => {
+test('Reservation & Test-Ride routes enforce duplicate guards and single-use OTP token consumption', () => {
   const resSrc = fs.readFileSync(path.resolve('src/app/api/reservations/route.ts'), 'utf8');
   const rideSrc = fs.readFileSync(path.resolve('src/app/api/test-rides/route.ts'), 'utf8');
-  assert.ok(resSrc.includes('verifyOtpVerificationToken'));
+  assert.ok(resSrc.includes('consumeOtpVerificationToken'));
   assert.ok(resSrc.includes('activeHolds') || resSrc.includes('createDurableReservationHold'));
-  assert.ok(rideSrc.includes('verifyOtpVerificationToken'));
+  assert.ok(rideSrc.includes('consumeOtpVerificationToken'));
   assert.ok(rideSrc.includes('activeTestRides') || rideSrc.includes('createDurableTestRideBooking'));
 });

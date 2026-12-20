@@ -77,7 +77,7 @@ export default function DealerPortalPage() {
       </div>
 
       {/* Workspace Tabs */}
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Dealer portal sections">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Dealer portal sections">
         {(
           [
             { id: 'overview', label: 'Overview' },
@@ -89,8 +89,7 @@ export default function DealerPortalPage() {
           <button
             key={item.id}
             type="button"
-            role="tab"
-            aria-selected={tab === item.id}
+            aria-pressed={tab === item.id}
             onClick={() => setTab(item.id)}
             className={`px-4 py-2 rounded-full font-badge-pill text-xs uppercase cursor-pointer ${
               tab === item.id

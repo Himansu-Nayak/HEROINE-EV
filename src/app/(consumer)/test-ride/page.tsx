@@ -7,9 +7,9 @@ import { Container } from '@/components/ui/Container';
 import { StitchImage } from '@/components/ui/StitchImage';
 
 export const metadata: Metadata = {
-  title: 'Test Ride Experience & Fleet Discovery',
+  title: 'Test Ride Experience & Odisha Scheduling',
   description:
-    'Feel It Before You Choose It. Experience the 45-minute HEROINE Sensory Audit at an Experience Studio or via Doorstep Concierge.',
+    'Book a HEROINE-EV test ride request in Odisha. Choose a model, preferred location or doorstep mode, and time window. Physical locations are confirmed after verification.',
 };
 
 export default function TestRidePage() {
@@ -33,8 +33,9 @@ export default function TestRidePage() {
               Feel It Before You Choose It.
             </h1>
             <p className="font-body-lg text-on-surface-variant mt-4">
-              Test sub-3-second launch torque, single-handed HyperDrive™ pack swaps, and Synapse OS
-              4.0 navigation on open tarmac or at your doorstep.
+              Test the HEROINE-EV lineup and connected cockpit on a guided ride request. Submit your
+              preferred Odisha city, location mode, and time window; the team confirms availability
+              after checking verified locations.
             </p>
             <div className="flex flex-wrap gap-4 mt-6">
               <Link
@@ -123,14 +124,15 @@ export default function TestRidePage() {
               The HEROINE Sensory Audit
             </h2>
             <p className="text-telemetry-muted font-body-md">
-              Every trial includes an unhurried 45-minute dynamic route, HyperDrive™ battery
-              docking demonstration, and Synapse OS cockpit pairing with an onboard product
-              specialist.
+              Every trial includes an unhurried dynamic route, battery architecture walkthrough,
+              and HEROINE OS cockpit demonstration where available, supported by an onboard product
+              specialist. Actual route length, vehicle availability and features are confirmed
+              after enquiry.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
                 { step: '01', title: 'Select Chassis', desc: 'Choose Pulse S, Apex GT, or Veloce Urban.' },
-                { step: '02', title: 'Studio or Doorstep', desc: 'Pick an Experience Studio or concierge drop-off.' },
+                { step: '02', title: 'Location Mode', desc: 'Choose a listed registry location or doorstep request; details confirmed after enquiry.' },
                 { step: '03', title: 'Verify Licence', desc: 'Confirm driving credentials and preferred time.' },
                 { step: '04', title: 'Digital Pass', desc: 'Receive instant QR boarding pass (#HRN).' },
               ].map((s) => (
@@ -153,53 +155,80 @@ export default function TestRidePage() {
         </Container>
       </section>
 
-      {/* Authorized Studios Preview */}
+      {/* Odisha Network Status — honest verification state */}
       <section className="py-space-2xl bg-surface">
         <Container>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-space-xl">
             <div>
               <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-                Demo Studio Network
+                Odisha Network Status
               </span>
               <h2 className="font-headline-md text-pure-white uppercase mt-1">
-                Find an Authorized Experience Studio Near You
+                Verified Locations Pending Publication
               </h2>
             </div>
             <Link href="/dealers" className="text-sm font-label-data uppercase text-primary hover:underline">
-              Open Full Studio Map →
+              Open Odisha Network Registry →
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-            {EXPERIENCE_STUDIOS.slice(0, 3).map((studio) => (
-              <div
-                key={studio.id}
-                className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <span className="font-badge-pill text-[10px] text-primary uppercase">
-                    {studio.city} · {studio.fastSwapBays} Swap Bays
-                  </span>
-                  <h3 className="font-headline-sm text-pure-white mt-1">{studio.name}</h3>
-                  <p className="text-xs text-telemetry-muted mt-2">{studio.address}</p>
-                </div>
-                <div className="flex gap-2">
-                  <Link
-                    href={`/test-ride/book?studio=${studio.slug}`}
-                    className="flex-1 py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase text-center"
-                  >
-                    Book Here
-                  </Link>
-                  <Link
-                    href={studio.isFlagship ? '/dealers/indiranagar' : '/dealers'}
-                    className="px-4 py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary"
-                  >
-                    Profile
-                  </Link>
-                </div>
+          {EXPERIENCE_STUDIOS.length === 0 ? (
+            <div className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border max-w-3xl">
+              <p className="text-pure-white font-headline-sm">
+                No verified HEROINE-EV Odisha experience studio address is published yet.
+              </p>
+              <p className="text-sm text-telemetry-muted mt-2">
+                Physical studios are listed only after documentary verification. You can still
+                submit a test-ride request online for your Odisha city — the team will confirm the
+                location or doorstep arrangement.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <Link
+                  href="/test-ride/book"
+                  className="px-4 py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase"
+                >
+                  Submit Test Ride Request
+                </Link>
+                <Link
+                  href="/contact/inquiry"
+                  className="px-4 py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary"
+                >
+                  Contact Odisha Team
+                </Link>
               </div>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+              {EXPERIENCE_STUDIOS.slice(0, 3).map((studio) => (
+                <div
+                  key={studio.id}
+                  className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <span className="font-badge-pill text-[10px] text-primary uppercase">
+                      {studio.city}
+                    </span>
+                    <h3 className="font-headline-sm text-pure-white mt-1">{studio.name}</h3>
+                    <p className="text-xs text-telemetry-muted mt-2">{studio.address}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Link
+                      href={`/test-ride/book?studio=${studio.slug}`}
+                      className="flex-1 py-2.5 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase text-center"
+                    >
+                      Request Ride
+                    </Link>
+                    <Link
+                      href={`/dealers/${studio.slug}`}
+                      className="px-4 py-2.5 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase hover:border-primary"
+                    >
+                      Profile
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </Container>
       </section>
     </div>
