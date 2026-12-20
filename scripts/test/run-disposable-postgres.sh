@@ -104,7 +104,19 @@ echo "Initializing new PostgreSQL 17 disposable cluster for run $run_id."
 rm -f "$password_file"
 
 export PGPASSWORD="$password"
-"$pg_ctl" -D "$data_directory" -l "$run_root/postgres.log" -o "-h 127.0.0.1 -p $port" -w start >/dev/null
+if ! "$pg_ctl" -D "$data_directory" -l "$run_root/postgres.log" \
+  -o "-k $run_root -h 127.0.0.1 -p $port" -w start >/dev/null; then
+  echo "PostgreSQL 17 failed to start; server log:" >&2
+  if [[ -f "$run_root/postgres.log" ]]; then
+    cat "$run_root/postgres.log" >&2
+  else
+    echo "(server log not found at $run_root/postgres.log)" >&2
+  fi
+  if [[ -e "$data_directory/postmaster.pid" ]]; then
+    pg_started=1
+  fi
+  exit 1
+fi
 pg_started=1
 
 identity="$("$psql" -X -h 127.0.0.1 -p "$port" -U phase48_owner -d postgres -v ON_ERROR_STOP=1 -At -F '|' \
