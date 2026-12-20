@@ -1,10 +1,10 @@
 # Phase 50.2 — QA Report
 
-**Date:** 20 December 2026
+**Date:** 20–21 December 2026
 **Repository:** `https://github.com/Himansu-Nayak/HEROINE-EV.git`
 **Branch:** `feat/phase49-odisha-wide-brand-transformation`
 **Baseline HEAD:** `f0575e4062eaf38aa7da0cae94f85418b93bf801`
-**Classification:** **CONDITIONALLY COMPLETE** — all locally executable CI-equivalent checks passed; GitHub-hosted workflow execution and branch protection application remain pending owner approval/external execution.
+**Classification:** **COMPLETE** — all locally executable CI-equivalent checks passed and the actual GitHub-hosted workflow run `50664637050` passed all mandatory jobs and the acceptance gate. Branch protection was documented only and remains unapplied pending separate owner approval.
 
 ## Local verification environment
 
@@ -30,7 +30,8 @@
 | Backend dependency resolution/compile | `mvn -B -ntp -f backend/pom.xml -DskipTests test-compile` | 0 | PASS |
 | Backend default test suite | `mvn -B -ntp -f backend/pom.xml test` | 0 | PASS — 40 tests, 0 failures, 0 errors, 0 skipped |
 | Disposable PostgreSQL 17 verification | `scripts/test/run-disposable-postgres.ps1` (Windows counterpart of CI's `.sh`) | 0 | PASS — PG 17.8 cluster `p48-20261220184738-16894cc44e0f498f9678ed82b095a284`, guard 9/9, migration 1/1, Phase 26 integration 2/2; owned temp directory removed |
-| POSIX PostgreSQL runner syntax | `bash -n scripts/test/run-disposable-postgres.sh` | 0 | PASS (actual Linux execution pending GitHub-hosted run) |
+| POSIX PostgreSQL runner syntax | `bash -n scripts/test/run-disposable-postgres.sh` | 0 | PASS — actual Linux execution subsequently verified in GitHub-hosted run `50664637050` |
+| GitHub-hosted Ubuntu CI | Actual GitHub Actions run `50664637050` on commit `527c382` | 0 | PASS — Security 17s, Frontend 1m6s, Backend 52s, PostgreSQL 1m4s, Acceptance Gate 5s |
 | Production dependency audit | `npm audit --omit=dev --audit-level=high` | 0 | PASS — 0 vulnerabilities (initial attempt hit transient DNS `ENOENT`; retry succeeded) |
 | Repository hygiene gate (positive) | `node scripts/ci/check-repository-hygiene.mjs` | 0 | PASS — 1,153 tracked files checked, 945 text files scanned, 0 prohibited paths, 0 secret-pattern matches |
 | Repository hygiene gate (negative test) | Throwaway temp Git repo with `.env` containing synthetic token | 1 (expected failure) | PASS — correctly reported tracked env file and `github-token` pattern without printing token |
@@ -75,6 +76,16 @@ Result: **100 tests, 100 passed, 0 failed**. JUnit report: `ci-reports/frontend-
 - Cleanup message: `Disposable PostgreSQL run completed and its owned temporary directory was removed.`
 - A pre-existing older temp directory from 18 December remained untouched; the Phase 50.2 run removed its own directory.
 
+### GitHub-hosted PostgreSQL evidence (run 50664637050)
+
+- Hosted PostgreSQL version: `17.12 (Ubuntu 17.12-1.pgdg26.04+1)` from official PGDG on `ubuntu-latest`.
+- Hosted run ID: `p48-20261220184209-be839bbadab5b80aa74bbaa6616c1514`
+- Guard: 9 tests, 9 pass, 0 fail
+- Migration: `PostgresMigrationVerificationTest` — 1 test, 0 failures, 10.50s
+- Integration: `tests/phase26_postgres_integration.test.mjs` — 2 tests, 2 pass, 0 fail
+- Cleanup message: `Disposable PostgreSQL run completed and its owned temporary directory was removed.`
+- Hosted artifacts verified: frontend JUnit 100 test cases/0 failures; backend 40 tests/0 failures; PostgreSQL log/cleanup marker; security audit `found 0 vulnerabilities`; repository hygiene 1,153 tracked files/945 text files/0 violations; changed-file whitespace diff log 0 bytes.
+
 ## Failures encountered and resolution
 
 | Failure | Observation | Resolution |
@@ -84,31 +95,33 @@ Result: **100 tests, 100 passed, 0 failed**. JUnit report: `ci-reports/frontend-
 | First `npm audit` exit 1 | Transient DNS `getaddrinfo ENOENT registry.npmjs.org` | Retried after DNS recovered; 0 vulnerabilities |
 | Old v4 actions Node 20 deprecation warnings on prior remote runs | GitHub forced old actions to Node 24 with warnings | Upgraded to current stable Node 24 actions with verified full-SHA pins |
 | Workflow structure assertion initially used wrong YAML property name | Validation script looked up `timeout_minutes` instead of YAML `timeout-minutes` | Corrected validation script; workflow itself was valid and all timeouts are set |
+| First GitHub-hosted PostgreSQL job failed (`50664323810`) | `pg_ctl: could not start server`; PGDG Linux defaults Unix socket to `/var/run/postgresql`, not writable by non-root runner | Added `-k "$run_root"` and startup server-log diagnostics in `scripts/test/run-disposable-postgres.sh`; committed `527c382`; rerun `50664637050` passed 9/9 guard, 1/1 migration, 2/2 integration and cleanup |
 
 ## GitHub Actions execution status
 
-- **The revised workflow has not been executed on GitHub-hosted runners.** No push was performed because push requires explicit owner approval.
-- Read-only remote inspection found two prior runs of the old workflow on another branch (`chore/heroine-ci-bootstrap`) from 9 December 2026; both failed. The visible failure was `npm audit` on the old `zod <4.6.6` high-severity advisory. The current lockfile has `zod` remediated (`^4.6.7`) and the local production audit reports 0 vulnerabilities.
-- Read-only check-runs API query for `f0575e4062eaf38aa7da0cae94f85418b93bf801` returned `total_count: 0`, confirming the baseline has no GitHub check runs.
-- Therefore no claim is made that the new GitHub workflow passed; local CI-equivalent evidence is what is currently verified.
+- Owner approved commit and push. Commit `ec451170a67dd5306f7cfc2b9ab7b255019070a4` was pushed to `feat/phase49-odisha-wide-brand-transformation`.
+- **First GitHub-hosted run [`50664323810`](https://github.com/Himansu-Nayak/HEROINE-EV/actions/runs/50664323810):** Security, Frontend, and Backend passed; PostgreSQL failed at startup due to the Linux Unix-socket directory; Acceptance Gate correctly failed closed.
+- Fix commit `527c382ed90d9af1cd956806939f1b2498e28588` was pushed with the run-owned socket fix.
+- **Second GitHub-hosted run [`50664637050`](https://github.com/Himansu-Nayak/HEROINE-EV/actions/runs/50664637050): SUCCESS** — all four mandatory jobs and `CI Acceptance Gate` passed, with job times Security 17s, Frontend 1m6s, Backend 52s, PostgreSQL 1m4s, Acceptance Gate 5s. Artifacts uploaded: `frontend-ci-reports`, `backend-ci-reports`, `postgres-17-reports`, `security-hygiene-reports`.
+- Earlier unrelated runs of the old workflow on `chore/heroine-ci-bootstrap` failed on the old `zod <4.6.6` advisory; current lockfile resolves `zod@4.6.7` and hosted `npm audit` reports 0 vulnerabilities.
 
 ## Git, secret, artifact, and remote hygiene
 
-- Working branch remains `feat/phase49-odisha-wide-brand-transformation` at baseline `f0575e4062eaf38aa7da0cae94f85418b93bf801`; no commit or push.
+- Working branch `feat/phase49-odisha-wide-brand-transformation` was pushed to origin; code commits are `ec45117` (Phase 50.2 CI/docs/hygiene) and `527c382` (Linux PostgreSQL socket fix). Documentation evidence updates are committed on the same branch.
 - `artifacts/phase-49/` remains untracked and untouched.
-- Ignored local files (`backend/.env`, database `.dump` backups, `.next/`, `node_modules/`, `backend/target/`, TypeScript build info, empty `.tmp-*` directories) remain ignored and unstaged.
-- Staged reviewed files: 6 total — 2 modified (`.github/workflows/heroine-ci.yml`, `.gitignore`), 4 added (`scripts/ci/check-repository-hygiene.mjs`, `docs/PHASE_50_2_CI_ARCHITECTURE.md`, `docs/PHASE_50_2_IMPLEMENTATION_REPORT.md`, `docs/PHASE_50_2_QA_REPORT.md`).
-- No secrets, production credentials, keys, dumps, tokens, or generated report artifacts are staged.
+- Ignored local files (`backend/.env`, database `.dump` backups, `.next/`, `node_modules/`, `backend/target/`, TypeScript build info, empty `.tmp-*` directories) remain ignored and were never committed.
+- Reviewed tracked changes include `.github/workflows/heroine-ci.yml`, `.gitignore`, `scripts/ci/check-repository-hygiene.mjs`, `scripts/test/run-disposable-postgres.sh`, and the three Phase 50.2 docs.
+- No secrets, production credentials, keys, dumps, tokens, or generated report artifacts were committed; hosted hygiene gate confirmed 0 violations.
 - No Hostinger SSH, VPS modification, production deployment, database migration, service restart, DNS/Nginx change, branch protection change, merge to `main`, or force push occurred.
 
 ## Remaining limitations / external verification
 
-1. Push and commit require explicit owner approval; until then the workflow cannot be run on GitHub-hosted Ubuntu runners.
-2. The Linux PGDG install and GitHub Actions service runtime (`setup-java`, `setup-node`, `upload-artifact` wrappers) are only statically reviewed; they have not executed on GitHub for this revision.
-3. The POSIX disposable PostgreSQL script was syntax-checked and inspected; full runtime execution was performed through its Windows counterpart (same guarded logic and tests).
-4. Branch protection/ruleset settings are documented recommendations only; current `main` is unprotected and has no rulesets.
-5. Required status-check names should be configured after a first successful GitHub-hosted workflow run so the contexts exist before merge protection is enabled.
+1. Branch protection/ruleset settings remain documented recommendations only; current `main` is unprotected and has no rulesets, and applying protections requires separate explicit owner approval.
+2. The workflow intentionally does not deploy, merge to `main`, or use production credentials; production infrastructure remains untouched.
+3. Required status-check names can now be configured from observed successful contexts (`Frontend CI`, `Backend CI (Java 21)`, `PostgreSQL 17 Migration & Integration`, `Security & Supply-Chain Hygiene`, `CI Acceptance Gate`) if the owner approves branch protection after merging the workflow.
 
-## Approval gate
+## Approval and final state
 
-STOP before commit and push. Explicit owner approval is required before staging these changes as a commit, pushing the branch, or changing any GitHub repository/branch protection setting.
+- Owner approval for commit and push was provided; those actions were completed for the feature branch only.
+- No approval was requested or inferred for branch protection, merge to `main`, or production changes; none were applied.
+- Phase 50.2 CI is implemented and verified successfully on both local CI-equivalent execution and real GitHub-hosted Actions run `50664637050`.

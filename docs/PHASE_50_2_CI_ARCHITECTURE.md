@@ -1,6 +1,6 @@
 # Phase 50.2 — CI Architecture
 
-**Date:** 20 December 2026
+**Date:** 20–21 December 2026
 **Repository:** `https://github.com/Himansu-Nayak/HEROINE-EV.git`
 **Branch:** `feat/phase49-odisha-wide-brand-transformation`
 **Baseline commit:** `f0575e4062eaf38aa7da0cae94f85418b93bf801`
@@ -8,7 +8,7 @@
 
 ## Scope
 
-This phase implements GitHub Actions Continuous Integration and automated quality gates only. No production infrastructure, DNS, Nginx, VPS, database migration, Hostinger deployment, `main` merge, or Git push was performed.
+This phase implements GitHub Actions Continuous Integration and automated quality gates only. No production infrastructure, DNS, Nginx, VPS, database migration, Hostinger deployment, `main` merge, or force push was performed; Git commits and pushes were limited to the owner-approved Phase 50.2 changes on the feature branch.
 
 The existing single workflow was extended instead of adding overlapping workflows. It uses only official GitHub-maintained actions, pinned to full commit SHAs, with no self-hosted runners and no third-party actions.
 
@@ -98,6 +98,7 @@ The runner and its Windows counterpart `scripts/test/run-disposable-postgres.ps1
 
 - create a fresh, run-owned PostgreSQL 17 cluster under a unique temporary directory keyed by `p48-<timestamp>-<random hex>` run ID;
 - listen only on a random loopback (`127.0.0.1`) port and refuse port `5432`;
+- place the Linux Unix socket inside the run-owned temporary directory (`-k "$run_root"`) rather than the non-writable system `/var/run/postgresql`, and print the server log if startup fails;
 - generate random database names, passwords, and test secrets for each run;
 - verify server identity/version/encoding before running tests;
 - write an ownership marker containing the run ID and data directory;
@@ -162,15 +163,18 @@ No settings were changed in this phase.
 | Administrator bypass | Disallow bypass / enforce for administrators once the owner is comfortable with the gate |
 | Conversation resolution | Require all review conversations resolved before merge |
 | Linear history | Optional; enable if the owner prefers squash/rebase-only history |
-| Ruleset / branch protection application order | Merge the workflow first and observe one successful GitHub-hosted run on `main` (or a branch) before adding required check names, so required contexts are known to exist |
+| Ruleset / branch protection application order | A successful GitHub-hosted run now exists (run `50664637050`) so the check contexts are known; after this workflow is approved and merged into `main`, apply required checks only with separate owner approval |
 | Action pinning policy | After the workflow is merged, consider enabling repository/org `sha_pinning_required`; all action references in this workflow already use full commit SHAs |
 | Branch cleanup | Optionally enable `delete_branch_on_merge` for housekeeping; not a security requirement |
 
 Until these protections are applied, the presence of a green CI run does not itself prevent direct pushes, force pushes, or branch deletion on `main`.
 
+## Verified GitHub-hosted execution
+
+The workflow executed on GitHub-hosted `ubuntu-latest` runners in run [`50664637050`](https://github.com/Himansu-Nayak/HEROINE-EV/actions/runs/50664637050) (commit `527c382ed90d9af1cd956806939f1b2498e28588`) and all four mandatory jobs plus the acceptance gate passed. An earlier run (`50664323810`) correctly failed closed when PostgreSQL could not start because the Linux Unix socket defaulted to `/var/run/postgresql`; that was fixed by using `-k "$run_root"` and improving startup diagnostics.
+
 ## Limitations
 
-- The revised workflow has not yet run on GitHub-hosted runners because pushing requires explicit owner approval; see `docs/PHASE_50_2_QA_REPORT.md` for the distinction between local verification and actual GitHub execution.
-- The local workstation runs Windows; the Linux PGDG installation path and `ubuntu-latest` GitHub-hosted execution are verified by static review and local Windows disposable PostgreSQL execution, not by a GitHub-hosted run.
-- The workflow intentionally runs no deployment step and holds no production credentials.
-- Branch protection settings are recommendations only and remain unapplied until explicit owner approval.
+- Branch protection settings are recommendations only and remain unapplied until separate explicit owner approval; applying them was outside this phase's implementation scope.
+- The workflow intentionally runs no deployment step, holds no production credentials, and does not merge to `main`.
+- Local workstation runs use Windows; Linux-specific execution is verified by the actual GitHub-hosted run rather than the local Windows runner.

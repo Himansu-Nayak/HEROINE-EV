@@ -1,16 +1,16 @@
 # Phase 50.2 — Implementation Report
 
-**Date:** 20 December 2026
+**Date:** 20–21 December 2026
 **Repository:** `https://github.com/Himansu-Nayak/HEROINE-EV.git`
-**Branch:** `feat/phase49-odisha-wide-brand-transformation` (not committed or pushed)
+**Branch:** `feat/phase49-odisha-wide-brand-transformation`
 **Baseline HEAD:** `f0575e4062eaf38aa7da0cae94f85418b93bf801`
 **Workflow file:** `.github/workflows/heroine-ci.yml`
 
 ## Completion classification
 
-**CONDITIONALLY COMPLETE**
+**COMPLETE**
 
-Implementation is complete and all checks that can be executed locally passed. External verification remains pending: the revised workflow has not executed on GitHub-hosted runners because push is prohibited without explicit owner approval, and the recommended branch protection rules have not been applied.
+Implementation and verification are complete. All local CI-equivalent checks and the actual GitHub-hosted workflow run `50664637050` passed. Recommended branch-protection settings were documented only, as required; they remain unapplied pending separate owner approval.
 
 ## Files changed or added
 
@@ -18,6 +18,7 @@ Implementation is complete and all checks that can be executed locally passed. E
 | --- | --- | --- |
 | `.github/workflows/heroine-ci.yml` | Modified | Production-grade GitHub Actions CI: triggers, least-privilege permissions, timeouts, pinned actions, frontend/backend/PostgreSQL/security jobs, reports, job summaries, and fail-closed acceptance gate |
 | `scripts/ci/check-repository-hygiene.mjs` | Added | Cross-platform tracked-file hygiene gate for prohibited paths and high-confidence secret patterns |
+| `scripts/test/run-disposable-postgres.sh` | Modified | Use a run-owned Linux Unix socket (`-k "$run_root"`) and print server log diagnostics when `pg_ctl` startup fails |
 | `.gitignore` | Modified | Ignore generated `/ci-reports/` logs and JUnit output |
 | `docs/PHASE_50_2_CI_ARCHITECTURE.md` | Added | CI architecture, triggers, job responsibilities, security model, reporting, branch protection recommendations |
 | `docs/PHASE_50_2_IMPLEMENTATION_REPORT.md` | Added | This implementation report |
@@ -63,7 +64,7 @@ The backend job uses Temurin Java 21 and Maven caching:
 
 The PostgreSQL job installs PostgreSQL 17 server/client binaries from the official PGDG apt repository on `ubuntu-latest`, sets up Java 21 and Node 22, installs dependencies, and runs `bash scripts/test/run-disposable-postgres.sh`.
 
-The runner provisions an isolated temporary PostgreSQL 17 cluster with a random loopback non-5432 port, unique run ID, random database/password, ownership marker, and trap-based cleanup. It runs the guard test file, Maven migration verification under `disposable-postgres`, and the Phase 26 PostgreSQL integration tests. No production database or credentials are referenced.
+The runner provisions an isolated temporary PostgreSQL 17 cluster with a random loopback non-5432 port, unique run ID, random database/password, ownership marker, and trap-based cleanup. On Linux, the Unix socket is placed inside the run-owned temporary directory (`-k "$run_root"`) so it does not depend on the host's non-writable `/var/run/postgresql`; startup failures print the server log before cleanup. It runs the guard test file, Maven migration verification under `disposable-postgres`, and the Phase 26 PostgreSQL integration tests. No production database or credentials are referenced.
 
 ### Security and reporting
 
@@ -91,6 +92,8 @@ All four pins were verified against upstream tags with `git ls-remote` and the a
 1. **Route smoke test failed with `401` instead of expected `503`.** The initial job-level environment set `HEROINE_REQUIRE_OTP_GRANT=true`, which made `/api/test-rides` fail closed with `401` before the offline-backend proxy path tested by `tests/e2e_routes.mjs`. The job-level OTP/proxy overrides were removed; only synthetic public `NEXT_PUBLIC_*` values remain for the build. The test was not weakened, and the subsequent build and route smoke test passed.
 2. **`mvn dependency:go-offline` was brittle.** During local execution it failed to resolve a transitive Flyway/Gson parent POM because of a temporary DNS failure (`com.google.code.gson:gson-parent:2.10.1`). It was replaced with `test-compile`, which resolves the dependencies the actual build needs and passed locally. `mvn test` itself had already passed 40/40.
 3. **Old v4 action pins emitted Node 20 deprecation warnings.** The workflow was updated to current Node 24-based stable releases with verified SHA pins.
+4. **First GitHub-hosted run (`50664323810`) failed PostgreSQL startup.** Frontend, backend, and security jobs passed, but `pg_ctl` could not start the disposable PostgreSQL 17 cluster on `ubuntu-latest` because the Linux default Unix socket directory `/var/run/postgresql` is not writable by the non-root `runner` user. The script was updated to use `-k "$run_root"` and to print `postgres.log` on startup failure, then committed as `527c382ed90d9af1cd956806939f1b2498e28588`. The acceptance gate correctly failed closed on the first run.
+5. **Second GitHub-hosted run (`50664637050`) passed completely.** All four mandatory jobs and the acceptance gate succeeded on commit `527c382ed90d9af1cd956806939f1b2498e28588`.
 
 ## Verification executed locally
 
@@ -107,15 +110,21 @@ Detailed commands, logs, counts, and limitations are in `docs/PHASE_50_2_QA_REPO
 
 ## GitHub Actions execution status
 
-- Read-only GitHub inspection found two old workflow runs on `chore/heroine-ci-bootstrap` (not this branch) that failed on the pre-remediation `zod <4.6.6` high-severity advisory. The current lockfile resolves `zod` at the remediated version and the local production audit reports 0 vulnerabilities.
-- No check runs exist for baseline `f0575e4062eaf38aa7da0cae94f85418b93bf801`.
-- The revised workflow has **not** been executed on GitHub-hosted runners. No GitHub Actions run is claimed as passing until a real run occurs after approved publish.
+- Owner approval was granted to commit and push. Commit `ec451170a67dd5306f7cfc2b9ab7b255019070a4` was pushed, followed by Linux PostgreSQL fix commit `527c382ed90d9af1cd956806939f1b2498e28588`.
+- **Run `50664323810` (commit `ec45117`) failed closed:** `Security & Supply-Chain Hygiene` passed (20s), `Frontend CI` passed (52s), `Backend CI (Java 21)` passed (1m8s), `PostgreSQL 17 Migration & Integration` failed at `pg_ctl start`, and `CI Acceptance Gate` failed as designed.
+- **Run [`50664637050`](https://github.com/Himansu-Nayak/HEROINE-EV/actions/runs/50664637050) (commit `527c382`) passed completely:**
+  - `Security & Supply-Chain Hygiene` — success (17s)
+  - `Frontend CI` — success (1m6s)
+  - `Backend CI (Java 21)` — success (52s)
+  - `PostgreSQL 17 Migration & Integration` — success (1m4s)
+  - `CI Acceptance Gate` — success (5s)
+- Hosted artifacts (`frontend-ci-reports`, `backend-ci-reports`, `postgres-17-reports`, `security-hygiene-reports`) were uploaded with logs and JUnit/Surefire reports.
+- Earlier unrelated runs on `chore/heroine-ci-bootstrap` failed on the pre-remediation `zod <4.6.6` high-severity advisory; the current lockfile resolves `zod@4.6.7` and the hosted audit reports 0 vulnerabilities.
 
 ## Boundaries observed
 
-- No commit or push was performed.
-- No Hostinger SSH connection, VPS modification, production deployment, production database migration, production service restart, DNS change, Nginx change, or merge into `main` was performed.
-- No force push or destructive Git command was used.
+- The owner approved commit and push for Phase 50.2; commits were pushed to `feat/phase49-odisha-wide-brand-transformation` only. No push to `main`, merge, or force push occurred.
+- No Hostinger SSH connection, VPS modification, production deployment, production database migration, production service restart, DNS change, or Nginx change was performed.
 - `artifacts/phase-49/` and other local artifacts were preserved untouched.
-- Branch protection settings were inspected read-only and documented only; no repository settings were changed.
-- Approval is required before committing or pushing these changes.
+- Branch protection settings were inspected read-only and documented only; no repository settings or rulesets were changed.
+- No secrets, credentials, dumps, or generated report artifacts were committed.
