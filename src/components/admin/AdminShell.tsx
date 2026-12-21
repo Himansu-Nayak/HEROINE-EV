@@ -12,6 +12,7 @@ const ADMIN_LINKS = [
   { label: 'CRM Leads', href: '/admin/crm/leads', icon: 'contacts' },
   { label: 'Dealers', href: '/admin/dealers', icon: 'storefront' },
   { label: 'Vehicles', href: '/admin/vehicles', icon: 'two_wheeler' },
+  { label: 'Inventory', href: '/admin/inventory', icon: 'inventory_2' },
   { label: 'Dealer Portal', href: '/dealer', icon: 'badge' },
   { label: 'Test Rides', href: '/admin/test-rides', icon: 'electric_scooter' },
   { label: 'Reservations', href: '/admin/reservations', icon: 'event_available' },

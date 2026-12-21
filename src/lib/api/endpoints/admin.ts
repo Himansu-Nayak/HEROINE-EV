@@ -369,3 +369,61 @@ export function updateAdminVehicleStatus(id: string, active: boolean) {
     body: { active },
   });
 }
+
+export interface AdminInventoryView {
+  id: string;
+  dealerId: string;
+  dealerName: string;
+  dealerCity: string;
+  vehicleId: string;
+  vehicleSlug: string;
+  vehicleName: string;
+  colorwaySlug: string;
+  availableQty: number;
+  reservedQty: number;
+  status: string;
+  version: number;
+  updatedAt?: string | null;
+}
+
+export interface InventoryMovementView {
+  id: string;
+  inventoryId: string;
+  deltaAvailable: number;
+  deltaReserved: number;
+  reason: string;
+  actorUserId?: string | null;
+  createdAt: string;
+}
+
+export function fetchAdminInventory() {
+  return apiRequest<AdminInventoryView[]>('/admin/inventory');
+}
+
+export function fetchInventoryMovements(id: string) {
+  return apiRequest<InventoryMovementView[]>(`/admin/inventory/${encodeURIComponent(id)}/movements`);
+}
+
+export function createAdminInventory(payload: {
+  dealerId: string;
+  vehicleId: string;
+  colorwaySlug: string;
+  availableQty: number;
+  reason?: string;
+}) {
+  return apiRequest<AdminInventoryView>('/admin/inventory', { method: 'POST', body: payload });
+}
+
+export function adjustAdminInventory(id: string, payload: { deltaAvailable: number; reason: string }) {
+  return apiRequest<AdminInventoryView>(`/admin/inventory/${encodeURIComponent(id)}/adjust`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function updateAdminInventoryStatus(id: string, status: string) {
+  return apiRequest<AdminInventoryView>(`/admin/inventory/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
