@@ -52,7 +52,22 @@ public class ProdEmailService implements EmailService {
                 siteUrl + "/account/reset-password?token=" + rawToken);
     }
 
+    @Override
+    public void sendLoginOtpEmail(String toEmail, String firstName, String otpCode) {
+        String safeName = (firstName == null || firstName.isBlank()) ? "Rider" : firstName.trim();
+        String body = "Hello " + safeName + ",\n\n"
+                + "Your one-time HEROINE-EV sign-in code is: " + otpCode + "\n\n"
+                + "This code expires in 10 minutes and can be used only once. "
+                + "If you did not request this code, you can ignore this email.\n\n"
+                + "HEROINE-EV Odisha";
+        sendTextOrLogUnconfigured("LOGIN_OTP", toEmail, "Your HEROINE-EV sign-in code", body);
+    }
+
     private void sendOrLogUnconfigured(String type, String toEmail, String subject, String actionUrl) {
+        sendTextOrLogUnconfigured(type, toEmail, subject, "Please use the following link: " + actionUrl);
+    }
+
+    private void sendTextOrLogUnconfigured(String type, String toEmail, String subject, String bodyText) {
         if (!isConfigured()) {
             log.warn("Transactional email disabled (SMTP unconfigured): type={}", type);
             notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
@@ -72,7 +87,7 @@ public class ProdEmailService implements EmailService {
             helper.setFrom(fromAddress);
             helper.setTo(toEmail);
             helper.setSubject(subject);
-            helper.setText("Please use the following link: " + actionUrl, false);
+            helper.setText(bodyText, false);
             sender.send(msg);
             log.info("Transactional email dispatched: type={}", type);
         } catch (Exception ex) {

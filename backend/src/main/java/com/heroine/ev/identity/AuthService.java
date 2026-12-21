@@ -241,6 +241,7 @@ public class AuthService {
             vt.setExpiresAt(now.plus(OTP_LOGIN_TTL));
             verificationTokenRepository.save(vt);
 
+            emailService.sendLoginOtpEmail(user.getEmail(), user.getFirstName(), otpCode);
             notificationEventService.queue(
                     "LOGIN_OTP_REQUESTED",
                     "EMAIL",

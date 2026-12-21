@@ -31,6 +31,12 @@ public class DevEmailService implements EmailService {
         log.info("Development email queued: type=PASSWORD_RESET to={}", maskEmail(toEmail));
     }
 
+    @Override
+    public void sendLoginOtpEmail(String toEmail, String firstName, String otpCode) {
+        outbox.add(new DevOutboxMessage(toEmail, "LOGIN_OTP", otpCode, Instant.now()));
+        log.info("Development email queued: type=LOGIN_OTP to={} (code redacted)", maskEmail(toEmail));
+    }
+
     public List<DevOutboxMessage> getOutbox() {
         return List.copyOf(outbox);
     }
