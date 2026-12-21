@@ -61,4 +61,14 @@ public class Vehicle extends BaseEntity {
     public boolean isActive() { return active; }
     public List<VehicleVariant> getVariants() { return variants; }
     public List<VehicleSpecification> getSpecifications() { return specifications; }
+
+    public void setSlug(String slug) { this.slug = slug; }
+    public void setName(String name) { this.name = name; }
+    public void setCategory(String category) { this.category = category; }
+    public void setTagline(String tagline) { this.tagline = tagline; }
+    public void setBasePriceInr(int basePriceInr) { this.basePriceInr = basePriceInr; }
+    public void setRangeKm(int rangeKm) { this.rangeKm = rangeKm; }
+    public void setTopSpeedKmh(int topSpeedKmh) { this.topSpeedKmh = topSpeedKmh; }
+    public void setSprint040(String sprint040) { this.sprint040 = sprint040; }
+    public void setActive(boolean active) { this.active = active; }
 }

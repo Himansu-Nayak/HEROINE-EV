@@ -12,7 +12,9 @@ import java.util.UUID;
 
 public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     List<Vehicle> findAllByActiveTrueOrderByBasePriceInrAsc();
+    List<Vehicle> findAllByOrderByBasePriceInrAsc();
     Optional<Vehicle> findBySlugAndActiveTrue(String slug);
+    boolean existsBySlugIgnoreCase(String slug);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT v FROM Vehicle v WHERE v.slug = :slug AND v.active = true")

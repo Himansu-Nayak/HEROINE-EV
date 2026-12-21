@@ -319,3 +319,53 @@ export function updateAdminUserStatus(id: string, status: 'ACTIVE' | 'SUSPENDED'
     body: { status },
   });
 }
+
+export interface AdminVehicleView {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  tagline: string;
+  basePriceInr: number;
+  rangeKm: number;
+  topSpeedKmh: number;
+  sprint040: string;
+  active: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface CreateAdminVehiclePayload {
+  slug: string;
+  name: string;
+  category: string;
+  tagline: string;
+  basePriceInr: number;
+  rangeKm: number;
+  topSpeedKmh: number;
+  sprint040: string;
+}
+
+export type UpdateAdminVehiclePayload = Omit<CreateAdminVehiclePayload, 'slug'>;
+
+export function fetchAdminVehicles() {
+  return apiRequest<AdminVehicleView[]>('/admin/vehicles');
+}
+
+export function createAdminVehicle(payload: CreateAdminVehiclePayload) {
+  return apiRequest<AdminVehicleView>('/admin/vehicles', { method: 'POST', body: payload });
+}
+
+export function updateAdminVehicle(id: string, payload: UpdateAdminVehiclePayload) {
+  return apiRequest<AdminVehicleView>(`/admin/vehicles/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export function updateAdminVehicleStatus(id: string, active: boolean) {
+  return apiRequest<AdminVehicleView>(`/admin/vehicles/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: { active },
+  });
+}
