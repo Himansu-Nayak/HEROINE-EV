@@ -82,6 +82,7 @@ class Phase538FullOtpFlowTest {
 
         // Suspended account gets generic 200 OK but NO OTP email dispatched
         mockMvc.perform(post("/api/v1/auth/otp/request")
+                        .with(req -> { req.setRemoteAddr("10.53.8.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginRequest(suspendedEmail))))
                 .andExpect(status().isOk());
@@ -90,6 +91,7 @@ class Phase538FullOtpFlowTest {
 
         // Active account receives real backend-generated OTP in isolated test sink (never printed)
         mockMvc.perform(post("/api/v1/auth/otp/request")
+                        .with(req -> { req.setRemoteAddr("10.53.8.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginRequest(activeEmail))))
                 .andExpect(status().isOk());
@@ -118,6 +120,7 @@ class Phase538FullOtpFlowTest {
 
         // Replay rejected (single-use)
         mockMvc.perform(post("/api/v1/auth/otp/verify")
+                        .with(req -> { req.setRemoteAddr("10.53.8.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginVerifyRequest(activeEmail, capturedOtp))))
                 .andExpect(status().isUnauthorized());

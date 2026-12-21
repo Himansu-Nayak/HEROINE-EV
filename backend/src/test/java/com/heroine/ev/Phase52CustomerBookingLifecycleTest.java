@@ -52,6 +52,7 @@ class Phase52CustomerBookingLifecycleTest {
             userRepository.saveAndFlush(u);
         }
         Cookie cookie = mockMvc.perform(post("/api/v1/auth/login")
+                        .with(req -> { req.setRemoteAddr("10.52.0.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.LoginRequest(email, "Odisha#Ride2026"))))
                 .andExpect(status().isOk())

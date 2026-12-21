@@ -57,6 +57,7 @@ class Phase535InventoryManagementTest {
             userRepository.saveAndFlush(u);
         }
         Cookie c = mockMvc.perform(post("/api/v1/auth/login")
+                        .with(req -> { req.setRemoteAddr("10.53.5.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.LoginRequest(email, "Odisha#Inv2026"))))
                 .andExpect(status().isOk())

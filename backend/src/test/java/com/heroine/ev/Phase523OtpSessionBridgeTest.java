@@ -60,17 +60,20 @@ class Phase523OtpSessionBridgeTest {
 
         // Generic enumeration-safe response for both known & unknown emails
         mockMvc.perform(post("/api/v1/auth/otp/request")
+                        .with(req -> { req.setRemoteAddr("10.52.3.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginRequest(email))))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/auth/otp/request")
+                        .with(req -> { req.setRemoteAddr("10.52.3.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginRequest("nobody.p523@heroine-ev.local"))))
                 .andExpect(status().isOk());
 
         // Invalid OTP rejected
         mockMvc.perform(post("/api/v1/auth/otp/verify")
+                        .with(req -> { req.setRemoteAddr("10.52.3.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginVerifyRequest(email, "000000"))))
                 .andExpect(status().isUnauthorized());
@@ -96,6 +99,7 @@ class Phase523OtpSessionBridgeTest {
 
         // Replaying the same OTP fails (single-use)
         mockMvc.perform(post("/api/v1/auth/otp/verify")
+                        .with(req -> { req.setRemoteAddr("10.52.3.1"); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AuthDtos.OtpLoginVerifyRequest(email, testOtp))))
                 .andExpect(status().isUnauthorized());
