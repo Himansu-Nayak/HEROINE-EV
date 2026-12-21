@@ -65,7 +65,18 @@ async function run() {
     await page.locator('#otp-identifier').waitFor({ state: 'visible', timeout: 15000 });
     results.push('login-otp-ui: PASS');
 
-    // 6. Mobile viewport (390x844) no horizontal overflow on homepage
+    // 6. Tablet viewport (768x1024) no horizontal overflow on homepage
+    const tabletCtx = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+    const tabletPage = await tabletCtx.newPage();
+    tabletPage.on('pageerror', (err) => pageErrors.push(`tablet: ${err.message}`));
+    await tabletPage.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+    const overflowTablet = await tabletPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    assert.equal(overflowTablet, false, 'Homepage must not overflow horizontally at 768px');
+    results.push('tablet-home-no-overflow: PASS');
+
+    // 7. Mobile viewport (390x844) no horizontal overflow on homepage
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileCtx.newPage();
     mobilePage.on('pageerror', (err) => pageErrors.push(`mobile: ${err.message}`));
