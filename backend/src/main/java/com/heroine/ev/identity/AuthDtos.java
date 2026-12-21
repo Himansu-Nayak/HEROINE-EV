@@ -38,6 +38,15 @@ public final class AuthDtos {
             @NotBlank @Size(min = 8, max = 72) String newPassword
     ) {}
 
+    public record OtpLoginRequest(
+            @NotBlank @Email String email
+    ) {}
+
+    public record OtpLoginVerifyRequest(
+            @NotBlank @Email String email,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^\\d{6}$", message = "6-digit OTP is required") String otpCode
+    ) {}
+
     public record AuthUserView(
             UUID id,
             String firstName,

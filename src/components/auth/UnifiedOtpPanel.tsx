@@ -27,6 +27,15 @@ export function UnifiedOtpPanel({
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  React.useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSec]);
 
   const copy = ODISHA_UI_COPY[locale];
 
@@ -37,8 +46,7 @@ export function UnifiedOtpPanel({
     }
   }
 
-  async function handleSendOtp(e: React.FormEvent) {
-    e.preventDefault();
+  async function requestOtp() {
     setErrorMsg('');
     setStatusMsg('');
     const trimmed = identifier.trim();
@@ -65,22 +73,32 @@ export function UnifiedOtpPanel({
         ok?: boolean;
         error?: string;
         emailConfigured?: boolean;
+        retryAfterSec?: number;
       };
       if (!res.ok) {
+        if (res.status === 429 && typeof json.retryAfterSec === 'number' && json.retryAfterSec > 0) {
+          setCooldownSec(Math.ceil(json.retryAfterSec));
+        }
         setErrorMsg(json.error || 'Unable to send verification OTP.');
         return;
       }
       setStep('otp');
+      setCooldownSec(60);
       setStatusMsg(
         json.emailConfigured === false
-          ? 'Email provider not configured in this environment; OTP challenge created in safe mode.'
-          : 'Verification code dispatched. Check your inbox.'
+          ? 'Email provider not configured in this environment; OTP challenge created in safe mode (no email was delivered).'
+          : 'Verification request accepted. If eligible, a 6-digit code has been dispatched to your inbox.'
       );
     } catch {
       setErrorMsg('Network error sending verification code.');
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSendOtp(e: React.FormEvent) {
+    e.preventDefault();
+    await requestOtp();
   }
 
   async function handleVerifyOtp(e: React.FormEvent) {
@@ -216,25 +234,39 @@ export function UnifiedOtpPanel({
               id="otp-code"
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="6-digit code"
               className="w-full px-3 py-2.5 rounded-xl bg-deep-black border border-surface-border text-sm font-mono tracking-widest text-pure-white outline-none focus:border-primary"
             />
             <p className="text-[11px] text-telemetry-muted mt-1">{copy.expiryNote}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="submit"
               disabled={busy}
-              className="flex-1 py-2.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-xs uppercase cursor-pointer"
+              className="flex-1 py-2.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-xs uppercase cursor-pointer disabled:opacity-50"
             >
               {busy ? 'Verifying...' : copy.verifyOtp}
             </button>
             <button
               type="button"
-              onClick={() => setStep('identifier')}
+              disabled={busy || cooldownSec > 0}
+              onClick={requestOtp}
+              className="px-4 py-2.5 rounded-full border border-surface-border text-xs text-pure-white hover:border-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {cooldownSec > 0 ? `Resend (${cooldownSec}s)` : 'Resend'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('identifier');
+                setOtp('');
+                setStatusMsg('');
+                setErrorMsg('');
+              }}
               className="px-4 py-2.5 rounded-full border border-surface-border text-xs text-telemetry-muted hover:text-pure-white cursor-pointer"
             >
               Change

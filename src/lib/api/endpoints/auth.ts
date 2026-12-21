@@ -47,6 +47,14 @@ export function loginAccount(email: string, password: string) {
   return apiRequest<AuthUserView>('/auth/login', { method: 'POST', body: { email, password } });
 }
 
+export function requestLoginOtp(email: string) {
+  return apiRequest<null>('/auth/otp/request', { method: 'POST', body: { email } });
+}
+
+export function verifyLoginOtp(email: string, otpCode: string) {
+  return apiRequest<AuthUserView>('/auth/otp/verify', { method: 'POST', body: { email, otpCode } });
+}
+
 export function logoutAccount() {
   return apiRequest<null>('/auth/logout', { method: 'POST' });
 }

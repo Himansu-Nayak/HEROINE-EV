@@ -16,10 +16,12 @@ const DEFAULT_REPLY_TO = 'concierge@heroineev.com';
 const VERIFIED_DOMAINS = new Set(['heroineev.com']);
 
 const AUTHORIZED_DEALER_EMAILS: Record<string, string> = {
-  indiranagar: 'indiranagar@heroineev.com',
-  koramangala: 'koramangala@heroineev.com',
-  delhi: 'delhi@heroineev.com',
-  mumbai: 'mumbai@heroineev.com',
+  bhubaneswar: 'bhubaneswar@heroineev.com',
+  cuttack: 'cuttack@heroineev.com',
+  rourkela: 'rourkela@heroineev.com',
+  sambalpur: 'sambalpur@heroineev.com',
+  puri: 'puri@heroineev.com',
+  berhampur: 'berhampur@heroineev.com',
 };
 
 export function extractDomain(address: string): string {

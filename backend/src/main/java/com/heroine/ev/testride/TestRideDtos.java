@@ -43,4 +43,9 @@ public final class TestRideDtos {
     ) {}
 
     public record UpdateTestRideStatusRequest(@NotBlank String status) {}
+
+    public record RescheduleTestRideRequest(
+            @NotBlank @Size(max = 32) String slotDate,
+            @NotBlank @Size(max = 32) String slotTime
+    ) {}
 }

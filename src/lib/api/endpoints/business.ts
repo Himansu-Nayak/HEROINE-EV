@@ -98,6 +98,23 @@ export function fetchTestRideByPassCode(passCode: string) {
   return apiRequest<TestRideView>(`/test-rides/pass/${encodeURIComponent(passCode)}`);
 }
 
+export function cancelMyTestRide(passCode: string) {
+  return apiRequest<TestRideView>(
+    `/account/test-rides/${encodeURIComponent(passCode)}/cancel`,
+    { method: 'POST' }
+  );
+}
+
+export function rescheduleMyTestRide(
+  passCode: string,
+  payload: { slotDate: string; slotTime: string }
+) {
+  return apiRequest<TestRideView>(
+    `/account/test-rides/${encodeURIComponent(passCode)}/reschedule`,
+    { method: 'POST', body: payload }
+  );
+}
+
 export function createReservation(payload: CreateReservationPayload) {
   return apiRequest<ReservationView>('/reservations', {
     method: 'POST',

@@ -58,4 +58,31 @@ public class TestRideController {
     ) {
         return ApiResponse.ok(testRideService.listForUser(principal.userId()));
     }
+
+    @PostMapping("/api/v1/account/test-rides/{passCode}/cancel")
+    @PreAuthorize("hasAuthority('CUSTOMER_PROFILE_READ')")
+    @Operation(summary = "Cancel a scheduled test ride booking owned by the authenticated customer")
+    public ApiResponse<TestRideDtos.TestRideView> cancelMine(
+            @PathVariable String passCode,
+            @AuthenticationPrincipal HeroinePrincipal principal
+    ) {
+        return ApiResponse.ok(
+                testRideService.cancelForUser(passCode, principal.userId()),
+                "Test ride cancelled"
+        );
+    }
+
+    @PostMapping("/api/v1/account/test-rides/{passCode}/reschedule")
+    @PreAuthorize("hasAuthority('CUSTOMER_PROFILE_READ')")
+    @Operation(summary = "Reschedule a scheduled test ride booking owned by the authenticated customer")
+    public ApiResponse<TestRideDtos.TestRideView> rescheduleMine(
+            @PathVariable String passCode,
+            @Valid @RequestBody TestRideDtos.RescheduleTestRideRequest request,
+            @AuthenticationPrincipal HeroinePrincipal principal
+    ) {
+        return ApiResponse.ok(
+                testRideService.rescheduleForUser(passCode, principal.userId(), request),
+                "Test ride rescheduled"
+        );
+    }
 }

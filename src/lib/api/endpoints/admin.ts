@@ -295,3 +295,27 @@ export function retryAdminNotification(id: string) {
 export function fetchAdminAuditLogs(params: { entityType?: string; page?: number; size?: number } = {}) {
   return apiRequest<PageResponse<AuditLogView>>(`/admin/audit-logs/paged${buildQuery(params)}`);
 }
+
+export interface AdminUserView {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  status: string;
+  emailVerified: boolean;
+  roles: string[];
+  permissions: string[];
+  lastLoginAt?: string | null;
+}
+
+export function fetchAdminUsers() {
+  return apiRequest<AdminUserView[]>('/admin/users');
+}
+
+export function updateAdminUserStatus(id: string, status: 'ACTIVE' | 'SUSPENDED' | 'DISABLED') {
+  return apiRequest<AdminUserView>(`/admin/users/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}

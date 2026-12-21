@@ -198,6 +198,80 @@ public class TestRideService {
         return toView(b);
     }
 
+    @Transactional
+    public TestRideDtos.TestRideView cancelForUser(String passCode, UUID userId) {
+        TestRideBooking b = testRideRepository.findByPassCodeIgnoreCase(passCode.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Test ride booking not found"));
+        if (b.getUserId() == null || !b.getUserId().equals(userId)) {
+            throw new ResourceNotFoundException("Test ride booking not found");
+        }
+        if (!"SCHEDULED".equals(b.getStatus())) {
+            throw new ConflictException("Only SCHEDULED test ride bookings can be cancelled");
+        }
+        b.setStatus("CANCELLED");
+        b = testRideRepository.save(b);
+        notificationService.queue(
+                "TEST_RIDE_CANCELLED",
+                "EMAIL",
+                b.getEmail(),
+                "TEST_RIDE",
+                b.getPassCode(),
+                "{\"passCode\":\"" + b.getPassCode() + "\",\"status\":\"CANCELLED\"}"
+        );
+        auditService.log(userId, "TEST_RIDE_CANCELLED_BY_CUSTOMER", "TEST_RIDE", b.getPassCode(),
+                "Customer cancelled test ride booking");
+        return toView(b);
+    }
+
+    @Transactional
+    public TestRideDtos.TestRideView rescheduleForUser(
+            String passCode,
+            UUID userId,
+            TestRideDtos.RescheduleTestRideRequest req
+    ) {
+        TestRideBooking b = testRideRepository.findByPassCodeIgnoreCase(passCode.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Test ride booking not found"));
+        if (b.getUserId() == null || !b.getUserId().equals(userId)) {
+            throw new ResourceNotFoundException("Test ride booking not found");
+        }
+        if (!"SCHEDULED".equals(b.getStatus())) {
+            throw new ConflictException("Only SCHEDULED test ride bookings can be rescheduled");
+        }
+
+        String nextDate = req.slotDate().trim();
+        String nextTime = req.slotTime().trim();
+        LocalDate parsedDate;
+        try {
+            parsedDate = LocalDate.parse(nextDate);
+        } catch (DateTimeParseException ex) {
+            throw new BadRequestException("Invalid slotDate format; expected YYYY-MM-DD");
+        }
+        if (parsedDate.isBefore(LocalDate.now())) {
+            throw new BadRequestException("Test ride slotDate cannot be in the past");
+        }
+
+        boolean sameSlot = nextDate.equals(b.getSlotDate()) && nextTime.equalsIgnoreCase(b.getSlotTime());
+        if (!sameSlot && testRideRepository.existsByEmailIgnoreCaseAndVehicleIdAndSlotDateAndSlotTimeAndStatus(
+                b.getEmail(), b.getVehicle().getId(), nextDate, nextTime, "SCHEDULED")) {
+            throw new ConflictException("An active test ride booking already exists for this vehicle, date, and time preference");
+        }
+
+        b.setSlotDate(nextDate);
+        b.setSlotTime(nextTime);
+        b = testRideRepository.save(b);
+        notificationService.queue(
+                "TEST_RIDE_RESCHEDULED",
+                "EMAIL",
+                b.getEmail(),
+                "TEST_RIDE",
+                b.getPassCode(),
+                "{\"passCode\":\"" + b.getPassCode() + "\",\"slotDate\":\"" + nextDate + "\",\"slotTime\":\"" + nextTime + "\"}"
+        );
+        auditService.log(userId, "TEST_RIDE_RESCHEDULED_BY_CUSTOMER", "TEST_RIDE", b.getPassCode(),
+                "Rescheduled to " + nextDate + " " + nextTime);
+        return toView(b);
+    }
+
     public static TestRideDtos.TestRideView toView(TestRideBooking b) {
         return new TestRideDtos.TestRideView(
                 b.getId(), b.getPassCode(), b.getVehicle().getSlug(), b.getVehicle().getName(),

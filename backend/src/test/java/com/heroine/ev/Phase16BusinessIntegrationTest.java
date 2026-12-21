@@ -108,7 +108,8 @@ class Phase16BusinessIntegrationTest {
         // 4. Customer books test ride & reserves Pulse S
         var rideReq = new TestRideDtos.CreateTestRideRequest(
                 "pulse-s", "Pulse S // Hyper Dual-Pack", "studio", "Bengaluru",
-                "HEROINE Space Indiranagar", "indiranagar", "2026-12-20", "11:00 AM",
+                "HEROINE Space Indiranagar", "indiranagar",
+                java.time.LocalDate.now().plusDays(1).toString(), "11:00 AM",
                 "Priya Nair", "9876543210", "priya.biz@heroine-ev.local"
         );
         MvcResult rideRes = mockMvc.perform(post("/api/v1/test-rides")

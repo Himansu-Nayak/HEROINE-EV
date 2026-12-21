@@ -3,11 +3,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  cancelMyTestRide,
   fetchMyReservations,
   fetchMyTestRides,
+  rescheduleMyTestRide,
   type ReservationView,
   type TestRideView,
 } from '@/lib/api/endpoints/business';
+
+const RESCHEDULE_TIME_WINDOWS = [
+  '09:30 AM (Preferred)',
+  '11:00 AM (Preferred)',
+  '01:30 PM (Preferred)',
+  '03:30 PM (Preferred)',
+  '05:30 PM (Preferred)',
+];
 import { ApiClientError } from '@/lib/api/errors';
 
 export default function AccountBookingsPage() {
@@ -15,7 +25,55 @@ export default function AccountBookingsPage() {
   const [reservations, setReservations] = useState<ReservationView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [confirmCancelCode, setConfirmCancelCode] = useState<string | null>(null);
+  const [cancellingCode, setCancellingCode] = useState<string | null>(null);
+  const [rescheduleCode, setRescheduleCode] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState(RESCHEDULE_TIME_WINDOWS[1]);
+  const [reschedulingCode, setReschedulingCode] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+
+  async function handleRescheduleTestRide(passCode: string) {
+    if (reschedulingCode || !rescheduleDate) return;
+    setReschedulingCode(passCode);
+    setError('');
+    setStatusMessage('');
+    try {
+      const updated = await rescheduleMyTestRide(passCode, {
+        slotDate: rescheduleDate,
+        slotTime: rescheduleTime,
+      });
+      setTestRides((prev) =>
+        prev.map((item) => (item.passCode === passCode ? updated : item))
+      );
+      setRescheduleCode(null);
+      setStatusMessage(`Test ride ${passCode} rescheduled to ${updated.slotDate} · ${updated.slotTime}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reschedule test ride booking.');
+    } finally {
+      setReschedulingCode(null);
+    }
+  }
+
+  async function handleCancelTestRide(passCode: string) {
+    if (cancellingCode) return;
+    setCancellingCode(passCode);
+    setError('');
+    setStatusMessage('');
+    try {
+      const updated = await cancelMyTestRide(passCode);
+      setTestRides((prev) =>
+        prev.map((item) => (item.passCode === passCode ? updated : item))
+      );
+      setConfirmCancelCode(null);
+      setStatusMessage(`Test ride ${passCode} cancelled.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel test ride booking.');
+    } finally {
+      setCancellingCode(null);
+    }
+  }
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
@@ -103,6 +161,12 @@ export default function AccountBookingsPage() {
         </Link>
       </div>
 
+      {statusMessage && (
+        <div role="status" className="p-4 rounded-xl bg-primary/10 border border-primary/30 text-sm text-primary">
+          {statusMessage}
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="p-4 rounded-xl bg-red-500/15 border border-red-500/40 flex flex-wrap items-center justify-between gap-3">
           <p className="text-red-300 text-sm">{error}</p>
@@ -157,12 +221,106 @@ export default function AccountBookingsPage() {
                     <p className="text-telemetry-muted">
                       {tr.locationName} ({tr.city}) · {tr.slotDate} · {tr.slotTime}
                     </p>
-                    <Link
-                      href={`/test-ride/pass?code=${encodeURIComponent(tr.passCode)}`}
-                      className="inline-block text-[11px] font-label-data uppercase text-primary hover:underline pt-1"
-                    >
-                      View Boarding Pass →
-                    </Link>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <Link
+                        href={`/test-ride/pass?code=${encodeURIComponent(tr.passCode)}`}
+                        className="inline-block text-[11px] font-label-data uppercase text-primary hover:underline"
+                      >
+                        View Boarding Pass →
+                      </Link>
+                      {tr.status === 'SCHEDULED' && (
+                        confirmCancelCode === tr.passCode ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={cancellingCode === tr.passCode}
+                              onClick={() => handleCancelTestRide(tr.passCode)}
+                              className="px-3 py-1 rounded-full bg-red-500/20 border border-red-500/50 text-red-200 font-badge-pill text-[10px] uppercase cursor-pointer disabled:opacity-50"
+                            >
+                              {cancellingCode === tr.passCode ? 'Cancelling...' : 'Confirm Cancel'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelCode(null)}
+                              className="px-3 py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-[10px] uppercase hover:text-pure-white cursor-pointer"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmCancelCode(null);
+                                setRescheduleCode(rescheduleCode === tr.passCode ? null : tr.passCode);
+                                setRescheduleDate(tr.slotDate);
+                                setRescheduleTime(tr.slotTime);
+                              }}
+                              className="px-3 py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-[10px] uppercase hover:border-primary hover:text-primary cursor-pointer"
+                            >
+                              Reschedule
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRescheduleCode(null);
+                                setConfirmCancelCode(tr.passCode);
+                              }}
+                              className="px-3 py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-[10px] uppercase hover:border-red-400 hover:text-red-300 cursor-pointer"
+                            >
+                              Cancel Ride
+                            </button>
+                          </div>
+                        )
+                      )}
+                    </div>
+                    {rescheduleCode === tr.passCode && tr.status === 'SCHEDULED' && (
+                      <div className="mt-2 pt-3 border-t border-surface-border space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[10px] font-label-data uppercase text-telemetry-muted">New Date</span>
+                            <input
+                              type="date"
+                              value={rescheduleDate}
+                              onChange={(e) => setRescheduleDate(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-surface-dark border border-surface-border text-pure-white text-xs outline-none focus:border-primary"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[10px] font-label-data uppercase text-telemetry-muted">Preferred Window</span>
+                            <select
+                              value={rescheduleTime}
+                              onChange={(e) => setRescheduleTime(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-surface-dark border border-surface-border text-pure-white text-xs outline-none focus:border-primary"
+                            >
+                              {RESCHEDULE_TIME_WINDOWS.map((slot) => (
+                                <option key={slot} value={slot}>
+                                  {slot}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={reschedulingCode === tr.passCode || !rescheduleDate}
+                            onClick={() => handleRescheduleTestRide(tr.passCode)}
+                            className="px-3 py-1 rounded-full bg-primary text-deep-black font-badge-pill text-[10px] uppercase cursor-pointer disabled:opacity-50"
+                          >
+                            {reschedulingCode === tr.passCode ? 'Saving...' : 'Save New Slot'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRescheduleCode(null)}
+                            className="px-3 py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-[10px] uppercase hover:text-pure-white cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

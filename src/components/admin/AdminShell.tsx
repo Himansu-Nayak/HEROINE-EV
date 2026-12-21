@@ -17,6 +17,7 @@ const ADMIN_LINKS = [
   { label: 'Service & Warranty', href: '/admin/service', icon: 'build' },
   { label: 'Notifications', href: '/admin/notifications', icon: 'notifications' },
   { label: 'Reports & Audit', href: '/admin/reports', icon: 'analytics' },
+  { label: 'Users & Accounts', href: '/admin/users', icon: 'manage_accounts' },
   { label: 'Settings', href: '/admin/settings', icon: 'tune' },
 ];
 

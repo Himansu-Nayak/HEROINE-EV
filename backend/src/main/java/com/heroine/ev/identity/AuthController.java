@@ -94,6 +94,39 @@ public class AuthController {
         return ApiResponse.ok(result.user(), "Signed in successfully");
     }
 
+    @PostMapping("/otp/request")
+    @Operation(summary = "Request a single-use Email OTP login challenge for a verified active account")
+    public ApiResponse<Void> requestOtpLogin(
+            @Valid @RequestBody AuthDtos.OtpLoginRequest request,
+            HttpServletRequest httpReq
+    ) {
+        authService.requestOtpLogin(request.email(), extractClientIp(httpReq));
+        return ApiResponse.ok(null, "If a verified active account matches this email, a verification code has been queued.");
+    }
+
+    @PostMapping("/otp/verify")
+    @Operation(summary = "Verify Email OTP and issue HttpOnly HEROINE_SESSION cookie")
+    public ApiResponse<AuthDtos.AuthUserView> verifyOtpLogin(
+            @Valid @RequestBody AuthDtos.OtpLoginVerifyRequest request,
+            HttpServletRequest httpReq,
+            HttpServletResponse httpRes
+    ) {
+        AuthService.LoginResult result = authService.verifyOtpLogin(
+                request,
+                httpReq.getHeader("User-Agent"),
+                extractClientIp(httpReq)
+        );
+        ResponseCookie cookie = ResponseCookie.from(SessionAuthFilter.SESSION_COOKIE, result.rawSessionToken())
+                .httpOnly(true)
+                .secure(secureCookie)
+                .path("/")
+                .sameSite("Lax")
+                .maxAge(Duration.ofDays(7))
+                .build();
+        httpRes.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        return ApiResponse.ok(result.user(), "Signed in successfully via OTP");
+    }
+
     @PostMapping("/logout")
     @Operation(summary = "Revoke current session and clear HEROINE_SESSION cookie")
     public ApiResponse<Void> logout(HttpServletRequest httpReq, HttpServletResponse httpRes) {

@@ -32,6 +32,8 @@ public class AuthService {
     private static final Duration SESSION_TTL = Duration.ofDays(7);
     private static final Duration VERIFICATION_TTL = Duration.ofHours(24);
     private static final Duration RESET_TTL = Duration.ofMinutes(30);
+    private static final Duration OTP_LOGIN_TTL = Duration.ofMinutes(10);
+    private static final java.security.SecureRandom OTP_RANDOM = new java.security.SecureRandom();
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -217,6 +219,82 @@ public class AuthService {
 
         auditService.log(user.getId(), "LOGIN_SUCCESS", "SESSION", session.getId().toString(),
                 "Authenticated session created");
+
+        return new LoginResult(rawToken, toUserView(user));
+    }
+
+    @Transactional
+    public void requestOtpLogin(String email, String clientIp) {
+        rateLimiter.checkLimit("otp-req:" + clientIp, 5, 60);
+        String normalized = normalizeEmail(email);
+        userRepository.findWithRolesByNormalizedEmail(normalized).ifPresent(user -> {
+            if (!user.isEmailVerified() || !"ACTIVE".equals(user.getStatus())) {
+                return;
+            }
+            Instant now = Instant.now();
+            String otpCode = String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
+            String scopedHash = TokenHashUtil.sha256Hex("OTP_LOGIN:" + normalized + ":" + otpCode);
+
+            VerificationToken vt = new VerificationToken();
+            vt.setUser(user);
+            vt.setTokenHash(scopedHash);
+            vt.setExpiresAt(now.plus(OTP_LOGIN_TTL));
+            verificationTokenRepository.save(vt);
+
+            notificationEventService.queue(
+                    "LOGIN_OTP_REQUESTED",
+                    "EMAIL",
+                    user.getEmail(),
+                    "USER",
+                    user.getId().toString(),
+                    "{\"purpose\":\"LOGIN_OTP\",\"expiresInMinutes\":10}"
+            );
+            auditService.log(user.getId(), "LOGIN_OTP_REQUESTED", "USER", user.getId().toString(),
+                    "One-time login challenge created (code never logged)");
+        });
+    }
+
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public LoginResult verifyOtpLogin(AuthDtos.OtpLoginVerifyRequest req, String userAgent, String clientIp) {
+        rateLimiter.checkLimit("otp-verify:" + clientIp, 10, 60);
+        String normalized = normalizeEmail(req.email());
+        String scopedHash = TokenHashUtil.sha256Hex("OTP_LOGIN:" + normalized + ":" + req.otpCode().trim());
+
+        VerificationToken vt = verificationTokenRepository.findByTokenHash(scopedHash)
+                .orElseThrow(() -> new UnauthorizedException("Invalid or expired verification code"));
+
+        Instant now = Instant.now();
+        if (verificationTokenRepository.markUsedIfValid(vt.getId(), now) != 1) {
+            throw new UnauthorizedException("Invalid or expired verification code");
+        }
+
+        User user = userRepository.findWithRolesById(vt.getUser().getId())
+                .orElseThrow(() -> new UnauthorizedException("Invalid or expired verification code"));
+
+        if (!user.isEmailVerified() || !"ACTIVE".equals(user.getStatus())
+                || (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now))) {
+            auditService.log(user.getId(), "LOGIN_OTP_DENIED_STATUS", "USER", user.getId().toString(),
+                    "OTP login denied due to account status=" + user.getStatus());
+            throw new UnauthorizedException("Invalid or expired verification code");
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        user.setLastLoginAt(now);
+        userRepository.save(user);
+
+        String rawToken = TokenHashUtil.generateSecureToken();
+        AuthSession session = new AuthSession();
+        session.setUser(user);
+        session.setTokenHash(TokenHashUtil.sha256Hex(rawToken));
+        session.setUserAgent(userAgent != null && userAgent.length() > 250 ? userAgent.substring(0, 250) : userAgent);
+        session.setIpHash(TokenHashUtil.sha256Hex(clientIp));
+        session.setExpiresAt(now.plus(SESSION_TTL));
+        session.setLastUsedAt(now);
+        sessionRepository.save(session);
+
+        auditService.log(user.getId(), "LOGIN_OTP_SUCCESS", "SESSION", session.getId().toString(),
+                "Authenticated session created via Email OTP");
 
         return new LoginResult(rawToken, toUserView(user));
     }

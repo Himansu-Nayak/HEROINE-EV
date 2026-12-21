@@ -226,7 +226,8 @@ test('12-17. Secure OTP generation, expiry, max attempts, single-use, cooldown &
 test('18-21. Dealer/Admin recipient authorization, Svix webhook signature & transient retries', async () => {
   setupMockEnv();
   emailStore.clearEmailStoreForTest();
-  assert.equal(emailConfig.resolveAuthorizedDealerEmail('indiranagar'), 'indiranagar@heroineev.com');
+  assert.equal(emailConfig.resolveAuthorizedDealerEmail('bhubaneswar'), 'bhubaneswar@heroineev.com');
+  assert.equal(emailConfig.resolveAuthorizedDealerEmail('indiranagar'), null);
   assert.equal(emailConfig.resolveAuthorizedDealerEmail('evil@attacker.com'), null);
   assert.equal(emailConfig.resolveAuthorizedAdminEmail(), 'ops@heroineev.com');
 

@@ -89,7 +89,7 @@ export default function AcademyPage() {
                 </h3>
                 <p className="text-sm text-telemetry-muted mt-2">
                   Inside the Neural BMS algorithms that maintain optimal cathode stability across
-                  high-ambient Indian summer corridors.
+                  high-ambient Odisha summer corridors.
                 </p>
               </div>
             </div>

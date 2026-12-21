@@ -32,7 +32,7 @@ export default function AboutPage() {
           <p className="font-body-lg text-on-surface-variant max-w-2xl mt-4">
             HEROINE-EV exists to reduce range and charging anxiety through modular battery
             architecture, purposeful industrial design, and electric performance engineered for
-            Indian roads.
+            Odisha roads.
           </p>
         </Container>
       </section>
