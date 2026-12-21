@@ -39,8 +39,8 @@ async function run() {
     assert.ok(!indText.includes('100 FEET ROAD') && !indText.includes('BENGALURU'), 'Must not contain Bengaluru studio text');
     results.push('indiranagar-no-bengaluru-studio: PASS');
 
-    // 3. Key consumer routes render without crash
-    for (const route of ['/vehicles', '/charging/locator', '/dealers', '/test-ride/book', '/account/login', '/admin/users']) {
+    // 3. Key consumer & admin routes render without crash
+    for (const route of ['/vehicles', '/charging/locator', '/dealers', '/test-ride/book', '/account/login', '/admin/users', '/admin/vehicles', '/admin/inventory', '/admin/test-rides']) {
       const res = await page.goto(`${BASE_URL}${route}`, { waitUntil: 'domcontentloaded' });
       assert.equal(res?.status(), 200, `${route} must return HTTP 200`);
       const text = await page.textContent('body');
@@ -48,14 +48,16 @@ async function run() {
       results.push(`route-${route}: PASS`);
     }
 
-    // 4. Admin users route gates unauthenticated visitor
-    await page.goto(`${BASE_URL}/admin/users`, { waitUntil: 'networkidle' }).catch(() => {});
-    const adminText = await page.textContent('body');
-    assert.ok(
-      adminText?.includes('Staff Sign-In Required') || adminText?.includes('Sign In'),
-      '/admin/users must gate unauthenticated users'
-    );
-    results.push('admin-users-auth-gate: PASS');
+    // 4. Admin routes gate unauthenticated visitor
+    for (const adminRoute of ['/admin/users', '/admin/vehicles', '/admin/inventory']) {
+      await page.goto(`${BASE_URL}${adminRoute}`, { waitUntil: 'networkidle' }).catch(() => {});
+      const adminText = await page.textContent('body');
+      assert.ok(
+        adminText?.includes('Staff Sign-In Required') || adminText?.includes('Sign In'),
+        `${adminRoute} must gate unauthenticated users`
+      );
+      results.push(`auth-gate-${adminRoute}: PASS`);
+    }
 
     // 5. Login page has OTP panel & password inputs
     await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'domcontentloaded' });
