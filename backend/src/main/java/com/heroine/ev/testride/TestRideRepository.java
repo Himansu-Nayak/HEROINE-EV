@@ -23,8 +23,8 @@ public interface TestRideRepository extends JpaRepository<TestRideBooking, UUID>
 
     @EntityGraph(attributePaths = {"vehicle", "dealer"})
     @Query("SELECT t FROM TestRideBooking t WHERE " +
-           "(:status IS NULL OR t.status = :status) AND " +
-           "(:q IS NULL OR LOWER(t.passCode) LIKE :q OR LOWER(t.fullName) LIKE :q OR LOWER(t.city) LIKE :q OR LOWER(t.locationName) LIKE :q)")
+           "(CAST(:status AS string) IS NULL OR t.status = CAST(:status AS string)) AND " +
+           "(CAST(:q AS string) IS NULL OR LOWER(t.passCode) LIKE LOWER(CAST(:q AS string)) OR LOWER(t.fullName) LIKE LOWER(CAST(:q AS string)) OR LOWER(t.city) LIKE LOWER(CAST(:q AS string)) OR LOWER(t.locationName) LIKE LOWER(CAST(:q AS string)))")
     Page<TestRideBooking> searchAdmin(@Param("status") String status, @Param("q") String q, Pageable pageable);
 
     long countByStatus(String status);

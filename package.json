@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:guard": "node --test tests/phase48_disposable_postgres_guard.test.mjs",
-    "test:postgres": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/test/run-disposable-postgres.ps1"
+    "test:postgres": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/test/run-disposable-postgres.ps1",
+    "test:e2e:full": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/e2e/run-full-stack-acceptance.ps1"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
