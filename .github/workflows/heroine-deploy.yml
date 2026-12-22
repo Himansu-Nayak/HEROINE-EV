@@ -172,6 +172,9 @@ jobs:
           PY
 
           # 5. Decide dry-run vs live and validate inputs.
+          #    workflow_run is ALWAYS dry-run; live production deployment requires
+          #    an explicit workflow_dispatch with confirm_sha == SHA and
+          #    PRODUCTION_DEPLOY_ENABLED=true.
           CONFIRM_SHA=""
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             DRY_RUN="${INPUT_DRY_RUN:-true}"
@@ -179,15 +182,13 @@ jobs:
             CONFIRM_SHA="${INPUT_CONFIRM_SHA:-}"
           else
             ALLOW_PENDING=""
-            if [[ "${VARS_DEPLOY_ENABLED}" == "true" ]]; then
-              DRY_RUN="false"
-            else
-              DRY_RUN="true"
-            fi
+            DRY_RUN="true"
           fi
 
           if [[ "$DRY_RUN" != "true" ]]; then
+            [[ "$EVENT_NAME" == "workflow_dispatch" ]] || fail "live deploys are only permitted via explicit workflow_dispatch"
             [[ "${VARS_DEPLOY_ENABLED}" == "true" ]] || fail "live deploys are disabled: set repository variable PRODUCTION_DEPLOY_ENABLED=true only after owner approval"
+            [[ "$CONFIRM_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "live deploy requires a 40-char lowercase confirm_sha"
             [[ "$SHA" == "$CONFIRM_SHA" ]] || fail "live deploy requires confirm_sha to equal the commit SHA being deployed ($SHA)"
             DRY_RUN="false"
           else

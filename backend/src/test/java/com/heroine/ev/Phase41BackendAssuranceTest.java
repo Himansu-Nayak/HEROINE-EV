@@ -109,7 +109,7 @@ class Phase41BackendAssuranceTest {
         // Overdue HELD reservation expires via expireOverdueHolds and cannot be confirmed afterward
         ReservationDtos.ReservationView overdue = reservationService.createReservation(
                 new ReservationDtos.CreateReservationRequest(
-                        "apex-gt", "midnight-core", "Cuttack", "P41 Overdue", "od." + email, "9876543211"
+                        "apex-gt", "kinetic-green", "Cuttack", "P41 Overdue", "od." + email, "9876543211"
                 ),
                 null,
                 "127.0.0.2"

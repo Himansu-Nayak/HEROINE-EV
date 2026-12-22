@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { issueEmailOtp } from '@/lib/email/otp-service';
+import { ALLOWED_OTP_PURPOSES, issueEmailOtp } from '@/lib/email/otp-service';
 import { deriveClientIp } from '@/lib/http/client-ip';
 
 const sendOtpSchema = z.object({
@@ -19,10 +19,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const normalizedPurpose = (parsed.data.purpose || 'LOGIN').trim().toUpperCase();
+    if (!ALLOWED_OTP_PURPOSES.has(normalizedPurpose)) {
+      return NextResponse.json(
+        { ok: false, error: 'Unsupported OTP verification purpose' },
+        { status: 400 }
+      );
+    }
+
     const clientIp = deriveClientIp(request.headers);
     const result = await issueEmailOtp({
       email: parsed.data.email,
-      purpose: parsed.data.purpose || 'LOGIN',
+      purpose: normalizedPurpose,
       clientIp,
     });
 

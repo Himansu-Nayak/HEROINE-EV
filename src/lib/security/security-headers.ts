@@ -8,6 +8,7 @@ export interface SecurityHeaderOptions {
   siteUrl?: string;
   apiBaseUrl?: string;
   enableHsts?: boolean;
+  nonce?: string;
 }
 
 // Exact origins only — no wildcard source expressions.
@@ -63,14 +64,19 @@ export function buildContentSecurityPolicy(options: SecurityHeaderOptions = {}):
     ['default-src', ["'self'"]],
     [
       'script-src',
-      [
-        "'self'",
-        // Next.js App Router emits inline hydration scripts; without a nonce
-        // middleware 'unsafe-inline' is required for scripts. No wildcard hosts.
-        "'unsafe-inline'",
-        ...(isProduction ? [] : ["'unsafe-eval'"]),
-        ...PAYMENT_SCRIPT_ORIGINS,
-      ],
+      isProduction && options.nonce
+        ? [
+            "'self'",
+            `'nonce-${options.nonce}'`,
+            "'strict-dynamic'",
+            ...PAYMENT_SCRIPT_ORIGINS,
+          ]
+        : [
+            "'self'",
+            "'unsafe-inline'",
+            ...(isProduction ? [] : ["'unsafe-eval'"]),
+            ...PAYMENT_SCRIPT_ORIGINS,
+          ],
     ],
     [
       'style-src',

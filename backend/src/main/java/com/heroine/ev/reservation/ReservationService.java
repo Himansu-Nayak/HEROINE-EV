@@ -10,6 +10,7 @@ import com.heroine.ev.common.security.RateLimiterService;
 import com.heroine.ev.notification.NotificationEventService;
 import com.heroine.ev.vehicle.Vehicle;
 import com.heroine.ev.vehicle.VehicleRepository;
+import com.heroine.ev.vehicle.VehicleVariant;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -67,9 +68,12 @@ public class ReservationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + req.vehicleSlug()));
 
         String normalizedEmail = req.email().trim().toLowerCase();
-        String colorway = req.colorwaySlug().trim();
+        String rawColorway = req.colorwaySlug().trim();
+        VehicleVariant matchedVariant = resolveActiveVariant(vehicle, rawColorway);
+        String canonicalColorway = toColorwaySlug(matchedVariant.getColorwayName());
+
         if (reservationRepository.existsByEmailIgnoreCaseAndVehicleIdAndColorwaySlugAndStatusIn(
-                normalizedEmail, vehicle.getId(), colorway, List.of("HELD", "CONFIRMED"))) {
+                normalizedEmail, vehicle.getId(), canonicalColorway, List.of("HELD", "CONFIRMED"))) {
             throw new ConflictException("An active reservation already exists for this vehicle and colorway");
         }
 
@@ -79,7 +83,8 @@ public class ReservationService {
         r.setReservationCode(code);
         r.setUserId(principal != null ? principal.userId() : null);
         r.setVehicle(vehicle);
-        r.setColorwaySlug(req.colorwaySlug().trim());
+        r.setVariant(matchedVariant);
+        r.setColorwaySlug(canonicalColorway);
         r.setCity(req.city().trim());
         r.setFullName(req.fullName().trim());
         r.setEmail(req.email().trim().toLowerCase());
@@ -135,7 +140,7 @@ public class ReservationService {
         if (!ALLOWED_STATUSES.contains(next)) {
             throw new BadRequestException("Unsupported reservation status: " + next);
         }
-        Reservation r = reservationRepository.findById(id)
+        Reservation r = reservationRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found"));
         String current = r.getStatus();
         if (!ALLOWED_TRANSITIONS.getOrDefault(current, Set.of()).contains(next)) {
@@ -181,6 +186,21 @@ public class ReservationService {
             count++;
         }
         return count;
+    }
+
+    private static VehicleVariant resolveActiveVariant(Vehicle vehicle, String rawColorway) {
+        String normalizedInput = toColorwaySlug(rawColorway);
+        return vehicle.getVariants().stream()
+                .filter(VehicleVariant::isActive)
+                .filter(v -> toColorwaySlug(v.getColorwayName()).equals(normalizedInput)
+                        || v.getCode().equalsIgnoreCase(rawColorway.trim()))
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException(
+                        "Unsupported or inactive colorway '" + rawColorway + "' for vehicle " + vehicle.getSlug()));
+    }
+
+    private static String toColorwaySlug(String name) {
+        return name == null ? "" : name.trim().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
     }
 
     public static ReservationDtos.ReservationView toView(Reservation r) {

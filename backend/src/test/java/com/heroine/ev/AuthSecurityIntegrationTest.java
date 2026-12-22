@@ -63,12 +63,15 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true));
 
-        // 2. Duplicate normalized email rejected
+        // 2. Duplicate normalized email returns identical 201 without creating a duplicate account
+        long countBeforeDup = userRepository.count();
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new AuthDtos.RegisterRequest("Aarav", "Mehta", "aarav.auth@heroine-ev.local", null, "Kinetix#Pulse2026", true))))
-                .andExpect(status().isConflict());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true));
+        assertEquals(countBeforeDup, userRepository.count());
 
         // 3. Unverified login blocked with generic message
         mockMvc.perform(post("/api/v1/auth/login")

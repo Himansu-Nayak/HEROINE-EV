@@ -21,6 +21,7 @@ const EXPECTED_OPERATION_BY_PURPOSE: Record<string, string> = {
   RESERVATION: 'RESERVATION_SUBMIT',
   TEST_RIDE: 'TEST_RIDE_SUBMIT',
 };
+export const ALLOWED_OTP_PURPOSES = new Set(['LOGIN', 'RESERVATION', 'TEST_RIDE']);
 
 interface OtpGrantRecord {
   jti: string;
@@ -35,6 +36,7 @@ interface OtpGrantRecord {
 
 const MAX_IN_MEMORY_OTP_RECORDS = 5000;
 const challenges = new BoundedExpiryStore<OtpChallenge>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
+const recipientCooldowns = new BoundedExpiryStore<number>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
 const ipRequests = new BoundedExpiryStore<number[]>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
 const otpGrants = new BoundedExpiryStore<OtpGrantRecord>({ maxEntries: MAX_IN_MEMORY_OTP_RECORDS });
 const runtimeFallbackSecret = randomBytes(32).toString('hex');
@@ -124,7 +126,14 @@ export async function issueEmailOtp(params: {
     };
   }
   const normalizedEmail = parsed.data.toLowerCase();
-  const normalizedPurpose = (params.purpose || 'GENERAL').trim().toUpperCase();
+  const normalizedPurpose = (params.purpose || 'LOGIN').trim().toUpperCase();
+  if (!ALLOWED_OTP_PURPOSES.has(normalizedPurpose)) {
+    return {
+      ok: false,
+      persistenceMode: mode,
+      message: 'Unsupported OTP verification purpose.',
+    };
+  }
   const scopeKey = `${normalizedEmail}::${normalizedPurpose}`;
   const now = params.nowMs ?? Date.now();
 
@@ -143,10 +152,33 @@ export async function issueEmailOtp(params: {
 
   if (isPostgresConfigured()) {
     const emailHash = hashEmail(scopeKey);
+    const recipientCooldownKey = `otp:cooldown:${hashEmail(normalizedEmail)}`;
     const nowIso = new Date(now).toISOString();
     const expIso = new Date(now + OTP_TTL_MS).toISOString();
 
     const cooldownResult = await withPgTransaction(async (client) => {
+      // Recipient-wide cooldown independent of purpose prevents inbox flooding
+      // by rotating purpose strings across requests.
+      const globalCd = await client.query<{ window_start: string }>(
+        `SELECT window_start FROM rate_limit_buckets WHERE bucket_key = $1 FOR UPDATE`,
+        [recipientCooldownKey]
+      );
+      if (globalCd.rows[0]) {
+        const lastGlobal = new Date(globalCd.rows[0].window_start).getTime();
+        if (now - lastGlobal < OTP_COOLDOWN_MS) {
+          return {
+            blocked: true,
+            remaining: Math.ceil((OTP_COOLDOWN_MS - (now - lastGlobal)) / 1000),
+          };
+        }
+      }
+      await client.query(
+        `INSERT INTO rate_limit_buckets (bucket_key, window_start, request_count, updated_at)
+         VALUES ($1, $2, 1, $2)
+         ON CONFLICT (bucket_key) DO UPDATE SET window_start = $2, request_count = 1, updated_at = $2`,
+        [recipientCooldownKey, nowIso]
+      );
+
       const existing = await client.query<{ last_sent_at: string }>(
         'SELECT last_sent_at FROM email_otp_challenges WHERE email_hash = $1 FOR UPDATE',
         [emailHash]
@@ -186,6 +218,17 @@ export async function issueEmailOtp(params: {
       };
     }
   } else {
+    const lastRecipientSent = recipientCooldowns.get(normalizedEmail);
+    if (lastRecipientSent !== undefined && now - lastRecipientSent < OTP_COOLDOWN_MS) {
+      const remaining = Math.ceil((OTP_COOLDOWN_MS - (now - lastRecipientSent)) / 1000);
+      return {
+        ok: false,
+        rateLimited: true,
+        cooldownRemainingSec: remaining,
+        persistenceMode: 'in-memory-fallback',
+        message: 'Please wait before requesting another verification code.',
+      };
+    }
     const existing = challenges.get(scopeKey);
     if (existing && now - existing.lastSentAt < OTP_COOLDOWN_MS) {
       const remaining = Math.ceil((OTP_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
@@ -197,6 +240,7 @@ export async function issueEmailOtp(params: {
         message: 'Please wait before requesting another verification code.',
       };
     }
+    recipientCooldowns.set(normalizedEmail, now, now + OTP_COOLDOWN_MS);
     challenges.set(
       scopeKey,
       {
@@ -240,7 +284,10 @@ export async function verifyEmailOtp(params: {
   }
 
   const normalizedEmail = parsed.data.toLowerCase();
-  const normalizedPurpose = (params.purpose || 'GENERAL').trim().toUpperCase();
+  const normalizedPurpose = (params.purpose || 'LOGIN').trim().toUpperCase();
+  if (!ALLOWED_OTP_PURPOSES.has(normalizedPurpose)) {
+    return { ok: false, reason: 'INVALID_OR_EXPIRED' };
+  }
   const scopeKey = `${normalizedEmail}::${normalizedPurpose}`;
   const now = params.nowMs ?? Date.now();
 
@@ -509,6 +556,7 @@ export async function consumeOtpVerificationToken(params: {
 
 export function clearOtpStoreForTest() {
   challenges.clear();
+  recipientCooldowns.clear();
   ipRequests.clear();
   otpGrants.clear();
 }

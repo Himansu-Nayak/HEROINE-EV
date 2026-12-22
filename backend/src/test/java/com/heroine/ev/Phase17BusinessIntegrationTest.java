@@ -134,7 +134,7 @@ class Phase17BusinessIntegrationTest {
         Cookie cookieB = login("owner.b@heroine-ev.local", "10.0.17.2");
 
         var resReqA = new ReservationDtos.CreateReservationRequest(
-                "apex-gt", "stealth-carbon", "Bengaluru",
+                "apex-gt", "kinetic-green", "Bengaluru",
                 "OwnerA Rider", "owner.a@heroine-ev.local", "9876543212"
         );
 

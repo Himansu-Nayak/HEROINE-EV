@@ -239,19 +239,22 @@ export async function processNotificationOutboxBatch(params?: {
 
     const doneNow = Date.now();
     const doneIso = new Date(doneNow).toISOString();
+    const expectedClaimIso = item.claimedAt ? new Date(item.claimedAt).toISOString() : null;
 
     if (sendResult.ok) {
-      delivered += 1;
       if (isPostgresConfigured()) {
-        await withPgTransaction(async (client) => {
-          await client.query(
+        const updated = await withPgTransaction(async (client) => {
+          const res = await client.query(
             `UPDATE notification_outbox
              SET status = 'DELIVERED', attempts = $1, provider_message_id = $2, claimed_by = NULL, claimed_at = NULL, last_error_code = NULL, updated_at = $3
-             WHERE id = $4`,
-            [nextAttempt, sendResult.messageId ?? null, doneIso, item.id]
+             WHERE id = $4 AND status = 'PROCESSING' AND claimed_by = $5 AND claimed_at = $6`,
+            [nextAttempt, sendResult.messageId ?? null, doneIso, item.id, workerId, expectedClaimIso]
           );
+          return (res.rowCount ?? 0) === 1;
         });
-      } else {
+        if (updated) delivered += 1;
+      } else if (item.status === 'PROCESSING' && item.claimedBy === workerId) {
+        delivered += 1;
         item.status = 'DELIVERED';
         item.attempts = nextAttempt;
         item.providerMessageId = sendResult.messageId ?? null;
@@ -262,17 +265,19 @@ export async function processNotificationOutboxBatch(params?: {
         memoryOutbox.set(item.id, item, doneNow + TERMINAL_RECORD_TTL_MS);
       }
     } else if (nextAttempt >= item.maxAttempts) {
-      failedFinal += 1;
       if (isPostgresConfigured()) {
-        await withPgTransaction(async (client) => {
-          await client.query(
+        const updated = await withPgTransaction(async (client) => {
+          const res = await client.query(
             `UPDATE notification_outbox
              SET status = 'FAILED_FINAL', attempts = $1, last_error_code = $2, claimed_by = NULL, claimed_at = NULL, updated_at = $3
-             WHERE id = $4`,
-            [nextAttempt, sendResult.errorCode ?? 'DELIVERY_FAILED', doneIso, item.id]
+             WHERE id = $4 AND status = 'PROCESSING' AND claimed_by = $5 AND claimed_at = $6`,
+            [nextAttempt, sendResult.errorCode ?? 'DELIVERY_FAILED', doneIso, item.id, workerId, expectedClaimIso]
           );
+          return (res.rowCount ?? 0) === 1;
         });
-      } else {
+        if (updated) failedFinal += 1;
+      } else if (item.status === 'PROCESSING' && item.claimedBy === workerId) {
+        failedFinal += 1;
         item.status = 'FAILED_FINAL';
         item.attempts = nextAttempt;
         item.lastErrorCode = sendResult.errorCode ?? 'DELIVERY_FAILED';
@@ -282,25 +287,21 @@ export async function processNotificationOutboxBatch(params?: {
         memoryOutbox.set(item.id, item, doneNow + TERMINAL_RECORD_TTL_MS);
       }
     } else {
-      retryScheduled += 1;
       const backoffMs = Math.min(300_000, 1000 * Math.pow(2, nextAttempt));
       const nextRetryMs = doneNow + backoffMs;
       if (isPostgresConfigured()) {
-        await withPgTransaction(async (client) => {
-          await client.query(
+        const updated = await withPgTransaction(async (client) => {
+          const res = await client.query(
             `UPDATE notification_outbox
              SET status = 'RETRY_PENDING', attempts = $1, next_retry_at = $2, last_error_code = $3, claimed_by = NULL, claimed_at = NULL, updated_at = $4
-             WHERE id = $5`,
-            [
-              nextAttempt,
-              new Date(nextRetryMs).toISOString(),
-              sendResult.errorCode ?? 'RETRYABLE_FAILURE',
-              doneIso,
-              item.id,
-            ]
+             WHERE id = $5 AND status = 'PROCESSING' AND claimed_by = $6 AND claimed_at = $7`,
+            [nextAttempt, new Date(nextRetryMs).toISOString(), sendResult.errorCode ?? 'RETRYABLE_FAILURE', doneIso, item.id, workerId, expectedClaimIso]
           );
+          return (res.rowCount ?? 0) === 1;
         });
-      } else {
+        if (updated) retryScheduled += 1;
+      } else if (item.status === 'PROCESSING' && item.claimedBy === workerId) {
+        retryScheduled += 1;
         item.status = 'RETRY_PENDING';
         item.attempts = nextAttempt;
         item.nextRetryAt = nextRetryMs;

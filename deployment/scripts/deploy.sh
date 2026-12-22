@@ -51,11 +51,8 @@ auto_rollback() {
   fi
 
   local -a args=(--release-id "$previous" --reason "$reason")
-  if [[ -n "$ALLOW_PENDING" ]]; then
-    args+=(--allow-schema-ahead)
-  fi
 
-  warn "triggering automatic application rollback to release '$previous' (database is NOT rolled back)"
+  warn "triggering automatic application rollback to release '$previous' (database is NOT rolled back; schema compatibility enforced)"
   bash "${HEROINE_SCRIPT_DIR}/rollback.sh" "${args[@]}"
 }
 

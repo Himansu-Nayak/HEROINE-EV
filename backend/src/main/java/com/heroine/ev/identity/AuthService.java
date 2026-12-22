@@ -87,7 +87,9 @@ public class AuthService {
 
         String normalized = normalizeEmail(req.email());
         if (userRepository.existsByNormalizedEmail(normalized)) {
-            throw new ConflictException("Unable to register with the provided email");
+            // Return identically to a fresh registration without creating a duplicate
+            // or leaking account existence via status code or error message.
+            return;
         }
 
         Role customerRole = roleRepository.findByCode("CUSTOMER")

@@ -256,7 +256,7 @@ function ReserveContent() {
                   Your non-payment allocation hold for <strong className="text-pure-white">{reservation.vehicleName}</strong> ({reservation.colorwaySlug}) in <strong className="text-pure-white">{reservation.city}</strong> has been recorded.
                 </p>
                 <p className="text-xs text-telemetry-muted">
-                  No payment has been charged. A notification event is queued for studio follow-up.
+                  No payment has been charged. This allocation hold reserves the vehicle and colorway only; any accessories discussed in configurator are finalized separately with our studio team.
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <Link

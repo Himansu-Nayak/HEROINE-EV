@@ -177,7 +177,7 @@ public class TestRideService {
         if (!ALLOWED_STATUSES.contains(next)) {
             throw new BadRequestException("Unsupported test ride status: " + next);
         }
-        TestRideBooking b = testRideRepository.findById(id)
+        TestRideBooking b = testRideRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Test ride booking not found"));
         String current = b.getStatus();
         if (!ALLOWED_TRANSITIONS.getOrDefault(current, Set.of()).contains(next)) {

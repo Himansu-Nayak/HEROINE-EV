@@ -228,8 +228,13 @@ test('Security headers produce strict CSP and only enable HSTS for verified HTTP
     nodeEnv: 'production',
     siteUrl: 'https://heroineev.com',
     apiBaseUrl: 'https://api.heroineev.com/api/v1',
+    nonce: 'test-nonce-123',
   });
   assert.ok(!prodCsp.includes("'unsafe-eval'"));
+  const scriptSrc = prodCsp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), 'production script-src with nonce must not allow unsafe-inline');
+  assert.ok(prodCsp.includes("'nonce-test-nonce-123'"));
+  assert.ok(prodCsp.includes("'strict-dynamic'"));
   assert.ok(prodCsp.includes('connect-src'));
   assert.ok(prodCsp.includes('https://api.heroineev.com'));
   assert.ok(prodCsp.includes('upgrade-insecure-requests'));
@@ -718,4 +723,37 @@ test('Test-ride route consumes the single-use OTP grant before persistence (repl
   );
   assert.equal(replay.status, 401);
   assert.equal(backendCalls, 1, 'replay must be rejected before backend persistence');
+});
+
+test('OTP issue enforces strict purpose allowlist and purpose-independent recipient cooldown', async () => {
+  resetEnv();
+  otpService.clearOtpStoreForTest();
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ id: 'msg-cd-1' }), { status: 200 });
+  const email = 'cooldown.round2@example.com';
+
+  const invalid = await otpService.issueEmailOtp({
+    email,
+    purpose: 'ARBITRARY_FLOOD_PURPOSE',
+    clientIp: '198.51.100.10',
+  });
+  assert.equal(invalid.ok, false);
+
+  const now = Date.now();
+  const first = await otpService.issueEmailOtp({
+    email,
+    purpose: 'LOGIN',
+    clientIp: '198.51.100.10',
+    nowMs: now,
+  });
+  assert.equal(first.ok, true);
+
+  const rotated = await otpService.issueEmailOtp({
+    email,
+    purpose: 'RESERVATION',
+    clientIp: '198.51.100.11',
+    nowMs: now + 10_000,
+  });
+  assert.equal(rotated.ok, false);
+  assert.equal(rotated.rateLimited, true);
 });

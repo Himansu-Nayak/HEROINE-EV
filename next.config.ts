@@ -6,7 +6,7 @@ const securityHeaders = buildSecurityHeaders({
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
   apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL,
   enableHsts: process.env.HEROINE_ENABLE_HSTS === 'true',
-});
+}).filter((h) => h.key !== 'Content-Security-Policy');
 
 const nextConfig: NextConfig = {
   images: {
