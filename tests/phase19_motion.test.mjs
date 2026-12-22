@@ -64,3 +64,15 @@ test('MotionPauseControl exposes aria-pressed and accessible toggle label', () =
   assert.ok(src.includes('aria-pressed={isPaused}'), 'Missing aria-pressed state');
   assert.ok(src.includes('Pause ambient telemetry motion'), 'Missing accessible aria-label');
 });
+
+test('RouteTransition templates wrap consumer and dashboard routes with reduced-motion support', () => {
+  const routeComp = fs.readFileSync(path.resolve('src/components/motion/RouteTransition.tsx'), 'utf8');
+  const consumerTpl = fs.readFileSync(path.resolve('src/app/(consumer)/template.tsx'), 'utf8');
+  const dashboardTpl = fs.readFileSync(path.resolve('src/app/(dashboard)/template.tsx'), 'utf8');
+  const a11yCss = fs.readFileSync(path.resolve('src/styles/motion-accessibility.css'), 'utf8');
+  assert.ok(routeComp.includes('kml-route-enter'), 'RouteTransition must apply kml-route-enter');
+  assert.ok(routeComp.includes('isMotionDisabled'), 'RouteTransition must respect isMotionDisabled');
+  assert.ok(consumerTpl.includes('RouteTransition'), 'Consumer template must use RouteTransition');
+  assert.ok(dashboardTpl.includes('RouteTransition'), 'Dashboard template must use RouteTransition');
+  assert.ok(a11yCss.includes('.kml-route-enter'), 'motion-accessibility.css must disable kml-route-enter on reduced/paused motion');
+});

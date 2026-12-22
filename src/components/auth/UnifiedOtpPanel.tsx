@@ -29,6 +29,13 @@ export function UnifiedOtpPanel({
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const otpInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (step === 'otp') {
+      otpInputRef.current?.focus();
+    }
+  }, [step]);
 
   React.useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -217,7 +224,7 @@ export function UnifiedOtpPanel({
       )}
 
       {step === 'identifier' && (
-        <form onSubmit={handleSendOtp} className="space-y-3">
+        <form onSubmit={handleSendOtp} className="space-y-3 kml-panel-enter">
           <div>
             <label htmlFor="otp-identifier" className="block text-[11px] font-label-data uppercase text-telemetry-muted mb-1">
               {copy.identifierLabel}
@@ -242,12 +249,13 @@ export function UnifiedOtpPanel({
       )}
 
       {step === 'otp' && (
-        <form onSubmit={handleVerifyOtp} className="space-y-3">
+        <form onSubmit={handleVerifyOtp} className="space-y-3 kml-panel-enter">
           <div>
             <label htmlFor="otp-code" className="block text-[11px] font-label-data uppercase text-telemetry-muted mb-1">
               {copy.otpLabel}
             </label>
             <input
+              ref={otpInputRef}
               id="otp-code"
               type="text"
               inputMode="numeric"

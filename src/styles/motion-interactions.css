@@ -81,3 +81,19 @@
 .kml-regen-chip:active {
   transform: scale(0.97);
 }
+
+/* Smooth GPU-accelerated route transition (never hides SSR content) */
+@keyframes kml-route-enter {
+  0% {
+    opacity: 0.92;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.kml-route-enter {
+  animation: kml-route-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
