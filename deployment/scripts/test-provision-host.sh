@@ -109,12 +109,14 @@ run_case "pm2-migration-valid" 0 "Classified installation state: pm2-migration" 
 ROOT_PROV="${TMP_BASE}/opt_prov"
 mkdir -p "${ROOT_PROV}/releases/rel1/backend" "${ROOT_PROV}/releases/rel1/frontend/.next" "${ROOT_PROV}/shared" "${ROOT_PROV}/logs"
 touch "${ROOT_PROV}/releases/rel1/backend/app.jar" "${ROOT_PROV}/shared/backend.env" "${ROOT_PROV}/shared/frontend.env"
-# Note: on Windows Git Bash without SeCreateSymbolicLinkPrivilege, ln -s may copy; check if ln -s works, else skip symlink-specific assertion
 if ln -s "releases/rel1" "${ROOT_PROV}/current" 2>/dev/null && [[ -L "${ROOT_PROV}/current" ]]; then
   run_case "already-provisioned" 0 "Classified installation state: already-provisioned" "$ROOT_PROV" \
     SIM_HAS_APP_USER=1 SIM_PM2_ACTIVE=0 SIM_SYSTEMD_INSTALLED=1
+elif [[ "$(uname -s)" == "Linux" ]]; then
+  echo "FAIL [already-provisioned]: symlink creation failed on Linux"
+  exit 1
 else
-  echo "SKIP [already-provisioned symlink] (Windows SeCreateSymbolicLinkPrivilege unavailable; verified via code review)"
+  echo "SKIP [already-provisioned symlink] (Windows SeCreateSymbolicLinkPrivilege unavailable; enforced on Linux CI)"
 fi
 
 echo "All provision-host.sh dry-run state tests passed."
