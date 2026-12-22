@@ -168,21 +168,29 @@ class ErpPlatformIntegrationTest {
         mockMvc.perform(get("/api/v1/erp/accounting/accounts").cookie(custCookie)).andExpect(status().isForbidden());
 
         // Inventory Manager denied posting accounting journals, allowed to list warehouses
+        String validJournalBody = objectMapper.writeValueAsString(new ErpDtos.CreateJournalRequest(
+                LocalDate.of(2026, 12, 1), "MANUAL", null, "RBAC-1", "RBAC test",
+                List.of(
+                        new ErpDtos.JournalLineInput("5150", 1000, 0, null, "Dr"),
+                        new ErpDtos.JournalLineInput("1020", 0, 1000, null, "Cr")
+                )));
         mockMvc.perform(post("/api/v1/erp/accounting/journals")
                         .cookie(invCookie)
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content(validJournalBody))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/erp/inventory/warehouses").cookie(invCookie)).andExpect(status().isOk());
 
         // Finance Accountant allowed to read trial balance, denied warehouse stock mutations
+        String validMoveBody = objectMapper.writeValueAsString(new ErpDtos.StockMovementRequest(
+                "WH-OD-CENTRAL", "SKU-CONC-01", "ADJUSTMENT", 1, 0, 0, "RBAC test", null, null));
         mockMvc.perform(get("/api/v1/erp/accounting/trial-balance").cookie(finCookie)).andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/erp/inventory/movements")
                         .cookie(finCookie)
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content(validMoveBody))
                 .andExpect(status().isForbidden());
     }
 
