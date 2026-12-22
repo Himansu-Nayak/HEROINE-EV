@@ -1,4 +1,6 @@
 import { apiRequest } from '../client';
+import { ApiClientError } from '../errors';
+import { isVerifiedPublicOdishaDealer } from '@/lib/location/odisha-location-policy';
 
 export interface DealerView {
   id: string;
@@ -71,13 +73,22 @@ export interface CreateReservationPayload {
   phone: string;
 }
 
-export function fetchDealers(city?: string) {
+export async function fetchDealers(city?: string) {
   const qs = city ? `?city=${encodeURIComponent(city)}` : '';
-  return apiRequest<DealerView[]>(`/dealers${qs}`);
+  const list = await apiRequest<DealerView[]>(`/dealers${qs}`);
+  return list.filter(isVerifiedPublicOdishaDealer);
 }
 
-export function fetchDealerBySlug(slug: string) {
-  return apiRequest<DealerView>(`/dealers/${encodeURIComponent(slug)}`);
+export async function fetchDealerBySlug(slug: string) {
+  const dealer = await apiRequest<DealerView>(`/dealers/${encodeURIComponent(slug)}`);
+  if (!isVerifiedPublicOdishaDealer(dealer)) {
+    throw new ApiClientError({
+      message: 'Location is not an active verified Odisha HEROINE-EV facility.',
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+  }
+  return dealer;
 }
 
 export function submitInquiry(payload: CreateInquiryPayload) {

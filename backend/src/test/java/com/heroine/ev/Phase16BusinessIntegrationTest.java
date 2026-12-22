@@ -45,14 +45,13 @@ class Phase16BusinessIntegrationTest {
 
     @Test
     void dealersInquiriesTestRidesReservationsAndAdminPipelineWorkEndToEnd() throws Exception {
-        // 1. Public dealer directory
+        // 1. Public dealer directory enforces Odisha-only policy (excludes V6 Bengaluru/Delhi/Mumbai demo rows)
         mockMvc.perform(get("/api/v1/dealers"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(4))));
+                .andExpect(jsonPath("$.data", hasSize(0)));
 
         mockMvc.perform(get("/api/v1/dealers/indiranagar"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.city").value("Bengaluru"));
+                .andExpect(status().isNotFound());
 
         // 2. Public inquiry -> CRM lead + notification event
         var inquiry = new CrmDtos.CreateInquiryRequest(

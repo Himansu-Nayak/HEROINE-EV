@@ -181,9 +181,9 @@ class Phase42NotificationAndSecurityTest {
         String blankId = "{\"providerMessageId\":\"\",\"status\":\"DELIVERED\"}";
         assertEquals("ignored", webhook.handleCallback("resend", hmacSha256(blankId, secret), blankId).data().get("status"));
 
-        assertFalse(dealerService.listDealers(null).isEmpty());
-        assertFalse(dealerService.listDealers("Bengaluru").isEmpty());
-        assertNotNull(dealerService.getBySlug("indiranagar"));
+        assertTrue(dealerService.listDealers(null).isEmpty());
+        assertTrue(dealerService.listDealers("Bengaluru").isEmpty());
+        assertThrows(ResourceNotFoundException.class, () -> dealerService.getBySlug("indiranagar"));
         assertThrows(ResourceNotFoundException.class, () -> dealerService.getBySlug("non-existent-dealer"));
     }
 }
