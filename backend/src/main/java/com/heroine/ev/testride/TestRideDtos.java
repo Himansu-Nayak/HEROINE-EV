@@ -23,8 +23,25 @@ public final class TestRideDtos {
             @NotBlank @Size(max = 32) String slotTime,
             @NotBlank @Size(min = 2, max = 120) String fullName,
             @NotBlank @Size(min = 10, max = 32) String phone,
-            @NotBlank @Email @Size(max = 255) String email
-    ) {}
+            @NotBlank @Email @Size(max = 255) String email,
+            String verificationToken
+    ) {
+        public CreateTestRideRequest(
+                String vehicleSlug,
+                String variantName,
+                String experienceMode,
+                String city,
+                String locationName,
+                String dealerSlug,
+                String slotDate,
+                String slotTime,
+                String fullName,
+                String phone,
+                String email
+        ) {
+            this(vehicleSlug, variantName, experienceMode, city, locationName, dealerSlug, slotDate, slotTime, fullName, phone, email, null);
+        }
+    }
 
     public record TestRideView(
             UUID id,

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { testRideSchema } from '@/lib/validation';
-import { consumeOtpVerificationToken } from '@/lib/email/otp-service';
+import { consumeOtpVerificationToken, verifyOtpVerificationToken } from '@/lib/email/otp-service';
 import { createDurableTestRideBooking } from '@/lib/operations/durable-workflows';
 import { isPostgresConfigured } from '@/lib/email/pg-pool';
 import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
@@ -30,17 +30,15 @@ export async function POST(request: NextRequest) {
     }
 
     const verificationToken = (body as { verificationToken?: string }).verificationToken;
-    const requiresOtpGrant =
-      process.env.HEROINE_REQUIRE_OTP_GRANT === 'true' ||
-      process.env.HEROINE_NEXT_PG_DIRECT === 'true';
-    if (requiresOtpGrant && !verificationToken) {
+    if (!verificationToken || typeof verificationToken !== 'string' || !verificationToken.trim()) {
       return NextResponse.json(
         { ok: false, error: 'OTP verification grant is required for test ride booking.' },
         { status: 401 }
       );
     }
-    if (verificationToken) {
-      // Consume the durable, single-use grant atomically before any record is created.
+
+    const useDirectPg = process.env.HEROINE_NEXT_PG_DIRECT === 'true' && isPostgresConfigured();
+    if (useDirectPg || !isPostgresConfigured()) {
       const grant = await consumeOtpVerificationToken({
         token: verificationToken,
         email: parsed.data.email,
@@ -50,6 +48,18 @@ export async function POST(request: NextRequest) {
       if (!grant.valid) {
         return NextResponse.json(
           { ok: false, error: grant.reason || 'Invalid or already-used OTP verification grant' },
+          { status: 401 }
+        );
+      }
+    } else {
+      const check = verifyOtpVerificationToken({
+        token: verificationToken,
+        email: parsed.data.email,
+        purpose: 'TEST_RIDE',
+      });
+      if (!check.valid) {
+        return NextResponse.json(
+          { ok: false, error: check.reason || 'Invalid or expired OTP verification grant' },
           { status: 401 }
         );
       }
@@ -94,6 +104,7 @@ export async function POST(request: NextRequest) {
       phone: d.phone,
       email: d.email,
       consent: d.consent,
+      verificationToken,
     });
 
     if (!upstream.ok) {

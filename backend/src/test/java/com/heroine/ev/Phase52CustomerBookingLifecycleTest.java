@@ -3,6 +3,7 @@ package com.heroine.ev;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.heroine.ev.common.security.SessionAuthFilter;
 import com.heroine.ev.identity.AuthDtos;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.identity.Role;
 import com.heroine.ev.identity.RoleRepository;
 import com.heroine.ev.identity.User;
@@ -36,6 +37,7 @@ class Phase52CustomerBookingLifecycleTest {
     @Autowired private UserRepository userRepository;
     @Autowired private RoleRepository roleRepository;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private BookingOtpGrantService otpGrantService;
 
     private Cookie seedAndLoginCustomer(String email, String firstName) throws Exception {
         if (userRepository.findByNormalizedEmail(email).isEmpty()) {
@@ -70,10 +72,11 @@ class Phase52CustomerBookingLifecycleTest {
         String rescheduledDate = LocalDate.now().plusDays(5).toString();
         String pastDate = LocalDate.now().minusDays(1).toString();
 
+        String rideGrant = otpGrantService.issueGrantForTest("owner.p52@heroine-ev.local", "TEST_RIDE", java.time.Instant.now().plusSeconds(600));
         var createReq = new TestRideDtos.CreateTestRideRequest(
                 "pulse-s", "Pulse S // Hyper Dual-Pack", "doorstep", "Bhubaneswar",
                 "Patia, Bhubaneswar", null, initialDate, "11:00 AM (Preferred)",
-                "Ananya Odisha", "9876543210", "owner.p52@heroine-ev.local"
+                "Ananya Odisha", "9876543210", "owner.p52@heroine-ev.local", rideGrant
         );
 
         MvcResult createRes = mockMvc.perform(post("/api/v1/test-rides")

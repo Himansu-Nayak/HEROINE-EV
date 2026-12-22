@@ -12,11 +12,11 @@ import {
 import { calculateAuthoritativePricing } from '@/lib/commerce/pricing-authority';
 import { formatInr } from '@/lib/formatters';
 import {
-  createReservation,
   fetchDealers,
   type DealerView,
   type ReservationView,
 } from '@/lib/api/endpoints/business';
+import { UnifiedOtpPanel } from '@/components/auth/UnifiedOtpPanel';
 import { Container } from '@/components/ui/Container';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { phoneRegex } from '@/lib/validation';
@@ -42,6 +42,7 @@ function ReserveContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [reservation, setReservation] = useState<ReservationView | null>(null);
+  const [verificationToken, setVerificationToken] = useState('');
 
   useEffect(() => {
     fetchDealers().then(setDealers).catch(() => {});
@@ -85,18 +86,47 @@ function ReserveContent() {
       setError('Please acknowledge the non-payment allocation hold terms.');
       return;
     }
+    if (!verificationToken) {
+      setError('Verify your email with the 6-digit OTP code before submitting your reservation.');
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const created = await createReservation({
+      const res = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          modelId: selectedModel.id,
+          colorwayId: activeColor.id,
+          city: city.trim(),
+          fullName: fullName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          consent,
+          verificationToken,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        reservationId?: string;
+      };
+      if (!res.ok || !json.ok || !json.reservationId) {
+        throw new Error(json.error || 'Unable to submit reservation.');
+      }
+      setReservation({
+        id: json.reservationId,
+        reservationCode: json.reservationId,
         vehicleSlug: selectedModel.id,
+        vehicleName: selectedModel.name,
         colorwaySlug: activeColor.id,
         city: city.trim(),
         fullName: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
+        status: 'HELD',
+        holdExpiresAt: new Date(Date.now() + 72 * 3600_000).toISOString(),
+        createdAt: new Date().toISOString(),
       });
-      setReservation(created);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit reservation.');
     } finally {
@@ -369,9 +399,19 @@ function ReserveContent() {
                   </span>
                 </label>
 
+                <div className="pt-2">
+                  <UnifiedOtpPanel
+                    purpose="RESERVATION"
+                    onVerified={(verifiedEmail, _district, token) => {
+                      setEmail(verifiedEmail);
+                      setVerificationToken(token || '');
+                    }}
+                  />
+                </div>
+
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !verificationToken}
                   className="w-full py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase hover:bg-brand-pink disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'Submitting Hold...' : 'Submit Allocation Hold'}

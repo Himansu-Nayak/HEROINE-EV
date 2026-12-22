@@ -148,29 +148,28 @@ try {
   assert.equal(offlineNewsJson.ok, false);
   assert.equal(offlineNewsJson.persisted, false);
 
-  const offlineRide = await fetch(`${BASE}/api/test-rides`, {
+  const unverifiedRide = await fetch(`${BASE}/api/test-rides`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       modelId: 'pulse-s',
       variant: 'Pulse S // Hyper Dual-Pack',
       experienceMode: 'studio',
-      city: 'Bengaluru',
-      locationName: 'HEROINE Studio Indiranagar',
+      city: 'Bhubaneswar',
+      locationName: 'HEROINE Studio Bhubaneswar',
       date: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
       timeSlot: '11:00 AM',
       fullName: 'Aarav Mehta',
       phone: '9876543210',
       email: 'aarav@example.com',
-      licenseNumber: 'KA01202200194',
+      licenseNumber: 'OD02202200194',
       consent: true,
     }),
   });
-  assert.equal(offlineRide.status, 503);
-  const rideJson = await offlineRide.json();
+  assert.equal(unverifiedRide.status, 401);
+  const rideJson = await unverifiedRide.json();
   assert.equal(rideJson.ok, false);
-  assert.equal(rideJson.persisted, false);
-  console.log('API validation & truthful 503 backend-offline failure verified cleanly.');
+  console.log('API validation, mandatory OTP fail-closed (401), and truthful 503 backend-offline failure verified cleanly.');
 } finally {
   if (server.exitCode === null && !server.killed) {
     server.kill();

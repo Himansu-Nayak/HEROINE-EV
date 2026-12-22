@@ -17,8 +17,20 @@ public final class ReservationDtos {
             @NotBlank @Size(max = 80) String city,
             @NotBlank @Size(min = 2, max = 120) String fullName,
             @NotBlank @Email @Size(max = 255) String email,
-            @NotBlank @Size(min = 10, max = 32) String phone
-    ) {}
+            @NotBlank @Size(min = 10, max = 32) String phone,
+            String verificationToken
+    ) {
+        public CreateReservationRequest(
+                String vehicleSlug,
+                String colorwaySlug,
+                String city,
+                String fullName,
+                String email,
+                String phone
+        ) {
+            this(vehicleSlug, colorwaySlug, city, fullName, email, phone, null);
+        }
+    }
 
     public record ReservationView(
             UUID id,

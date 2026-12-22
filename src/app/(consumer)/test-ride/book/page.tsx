@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { VEHICLES } from '@/data/vehicles';
 import {
-  createTestRide,
   fetchDealers,
   type DealerView,
   type TestRideView,
 } from '@/lib/api/endpoints/business';
+import { UnifiedOtpPanel } from '@/components/auth/UnifiedOtpPanel';
 import { fetchVehicles } from '@/lib/api/endpoints/vehicles';
 import type { VehicleSummaryDto } from '@/lib/api/types';
 import { Container } from '@/components/ui/Container';
@@ -74,6 +74,7 @@ function TestRideBookContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState<TestRideView | null>(null);
+  const [verificationToken, setVerificationToken] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -146,23 +147,55 @@ function TestRideBookContent() {
       setError('Please confirm consent to schedule your test ride.');
       return;
     }
+    if (!verificationToken) {
+      setError('Verify your email with the 6-digit OTP code before confirming your test ride.');
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const booking = await createTestRide({
+      const res = await fetch('/api/test-rides', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          modelId: vehicleSlug,
+          variant: variantName,
+          experienceMode,
+          city,
+          locationName,
+          dealerSlug: experienceMode === 'studio' ? dealerSlug : undefined,
+          date: slotDate,
+          timeSlot,
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          consent,
+          verificationToken,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        passCode?: string;
+      };
+      if (!res.ok || !json.ok || !json.passCode) {
+        throw new Error(json.error || 'Unable to schedule test ride.');
+      }
+      setConfirmed({
+        id: json.passCode,
+        passCode: json.passCode,
         vehicleSlug,
+        vehicleName: activeVehicle?.name || staticVehicle.name,
         variantName,
         experienceMode,
         city,
         locationName,
-        dealerSlug: experienceMode === 'studio' ? dealerSlug : undefined,
         slotDate,
         slotTime,
         fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
+        status: 'SCHEDULED',
+        createdAt: new Date().toISOString(),
       });
-      setConfirmed(booking);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to schedule test ride.');
     } finally {
@@ -542,6 +575,16 @@ function TestRideBookContent() {
                     </span>
                   </label>
 
+                  <div className="pt-2">
+                    <UnifiedOtpPanel
+                      purpose="TEST_RIDE"
+                      onVerified={(verifiedEmail, _district, token) => {
+                        setEmail(verifiedEmail);
+                        setVerificationToken(token || '');
+                      }}
+                    />
+                  </div>
+
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
@@ -552,7 +595,7 @@ function TestRideBookContent() {
                     </button>
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitting || !verificationToken}
                       className="px-8 py-3 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase hover:bg-brand-pink disabled:opacity-50 cursor-pointer"
                     >
                       {submitting ? 'Scheduling...' : 'Confirm Test Ride'}

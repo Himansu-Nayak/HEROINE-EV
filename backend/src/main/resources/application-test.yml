@@ -25,3 +25,5 @@ springdoc:
 app:
   notifications:
     worker-delay-ms: 600000
+  otp:
+    hash-secret: test-only-otp-hash-secret-minimum-32-chars

@@ -9,6 +9,7 @@ import com.heroine.ev.common.security.HeroinePrincipal;
 import com.heroine.ev.common.security.RateLimiterService;
 import com.heroine.ev.dealer.Dealer;
 import com.heroine.ev.dealer.DealerRepository;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.notification.NotificationEventService;
 import com.heroine.ev.vehicle.Vehicle;
 import com.heroine.ev.vehicle.VehicleRepository;
@@ -43,6 +44,7 @@ public class TestRideService {
     private final NotificationEventService notificationService;
     private final RateLimiterService rateLimiter;
     private final AuditService auditService;
+    private final BookingOtpGrantService bookingOtpGrantService;
 
     public TestRideService(
             TestRideRepository testRideRepository,
@@ -50,7 +52,8 @@ public class TestRideService {
             DealerRepository dealerRepository,
             NotificationEventService notificationService,
             RateLimiterService rateLimiter,
-            AuditService auditService
+            AuditService auditService,
+            BookingOtpGrantService bookingOtpGrantService
     ) {
         this.testRideRepository = testRideRepository;
         this.vehicleRepository = vehicleRepository;
@@ -58,6 +61,7 @@ public class TestRideService {
         this.notificationService = notificationService;
         this.rateLimiter = rateLimiter;
         this.auditService = auditService;
+        this.bookingOtpGrantService = bookingOtpGrantService;
     }
 
     @Transactional
@@ -67,6 +71,13 @@ public class TestRideService {
             String clientIp
     ) {
         rateLimiter.checkLimit("testride:" + clientIp, 10, 60);
+        String normalizedEmail = req.email().trim().toLowerCase();
+        bookingOtpGrantService.verifyAndConsume(
+                req.verificationToken(),
+                normalizedEmail,
+                "TEST_RIDE",
+                "TEST_RIDE_SUBMIT"
+        );
 
         LocalDate parsedDate;
         try {
@@ -81,7 +92,6 @@ public class TestRideService {
         Vehicle vehicle = vehicleRepository.findBySlugAndActiveTrueForUpdate(req.vehicleSlug().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + req.vehicleSlug()));
 
-        String normalizedEmail = req.email().trim().toLowerCase();
         if (testRideRepository.existsByEmailIgnoreCaseAndVehicleIdAndSlotDateAndSlotTimeAndStatus(
                 normalizedEmail, vehicle.getId(), req.slotDate().trim(), req.slotTime().trim(), "SCHEDULED")) {
             throw new ConflictException("An active test ride booking already exists for this vehicle, date, and time preference");

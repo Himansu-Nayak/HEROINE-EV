@@ -7,6 +7,7 @@ import com.heroine.ev.common.exception.ResourceNotFoundException;
 import com.heroine.ev.common.response.PageResponse;
 import com.heroine.ev.common.security.HeroinePrincipal;
 import com.heroine.ev.common.security.RateLimiterService;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.notification.NotificationEventService;
 import com.heroine.ev.vehicle.Vehicle;
 import com.heroine.ev.vehicle.VehicleRepository;
@@ -41,19 +42,22 @@ public class ReservationService {
     private final NotificationEventService notificationService;
     private final RateLimiterService rateLimiter;
     private final AuditService auditService;
+    private final BookingOtpGrantService bookingOtpGrantService;
 
     public ReservationService(
             ReservationRepository reservationRepository,
             VehicleRepository vehicleRepository,
             NotificationEventService notificationService,
             RateLimiterService rateLimiter,
-            AuditService auditService
+            AuditService auditService,
+            BookingOtpGrantService bookingOtpGrantService
     ) {
         this.reservationRepository = reservationRepository;
         this.vehicleRepository = vehicleRepository;
         this.notificationService = notificationService;
         this.rateLimiter = rateLimiter;
         this.auditService = auditService;
+        this.bookingOtpGrantService = bookingOtpGrantService;
     }
 
     @Transactional
@@ -63,11 +67,17 @@ public class ReservationService {
             String clientIp
     ) {
         rateLimiter.checkLimit("reservation:" + clientIp, 10, 60);
+        String normalizedEmail = req.email().trim().toLowerCase();
+        bookingOtpGrantService.verifyAndConsume(
+                req.verificationToken(),
+                normalizedEmail,
+                "RESERVATION",
+                "RESERVATION_SUBMIT"
+        );
 
         Vehicle vehicle = vehicleRepository.findBySlugAndActiveTrueForUpdate(req.vehicleSlug().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + req.vehicleSlug()));
 
-        String normalizedEmail = req.email().trim().toLowerCase();
         String rawColorway = req.colorwaySlug().trim();
         VehicleVariant matchedVariant = resolveActiveVariant(vehicle, rawColorway);
         String canonicalColorway = toColorwaySlug(matchedVariant.getColorwayName());

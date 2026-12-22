@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.heroine.ev.common.security.SessionAuthFilter;
 import com.heroine.ev.crm.CrmDtos;
 import com.heroine.ev.identity.AuthDtos;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.identity.Role;
 import com.heroine.ev.identity.RoleRepository;
 import com.heroine.ev.identity.User;
@@ -46,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase17BusinessIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private BookingOtpGrantService otpGrantService;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
     @Autowired private RoleRepository roleRepository;
@@ -96,10 +98,11 @@ class Phase17BusinessIntegrationTest {
     @Test
     void testRideRejectsPastDateAndDuplicates() throws Exception {
         String pastDate = LocalDate.now().minusDays(2).toString();
+        String gPast = otpGrantService.issueGrantForTest("aarav.p17@heroine-ev.local", "TEST_RIDE", java.time.Instant.now().plusSeconds(600));
         var pastReq = new TestRideDtos.CreateTestRideRequest(
                 "pulse-s", "Pulse S // Hyper Dual-Pack", "studio",
                 "Bengaluru", "HEROINE Space Indiranagar (Demo Location)", "indiranagar",
-                pastDate, "11:00 AM", "Aarav Test", "9876543211", "aarav.p17@heroine-ev.local"
+                pastDate, "11:00 AM", "Aarav Test", "9876543211", "aarav.p17@heroine-ev.local", gPast
         );
         mockMvc.perform(post("/api/v1/test-rides")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -107,10 +110,11 @@ class Phase17BusinessIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         String futureDate = LocalDate.now().plusDays(5).toString();
+        String g1 = otpGrantService.issueGrantForTest("aarav.p17@heroine-ev.local", "TEST_RIDE", java.time.Instant.now().plusSeconds(600));
         var validReq = new TestRideDtos.CreateTestRideRequest(
                 "pulse-s", "Pulse S // Hyper Dual-Pack", "studio",
                 "Bengaluru", "HEROINE Space Indiranagar (Demo Location)", "indiranagar",
-                futureDate, "11:00 AM", "Aarav Test", "9876543211", "aarav.p17@heroine-ev.local"
+                futureDate, "11:00 AM", "Aarav Test", "9876543211", "aarav.p17@heroine-ev.local", g1
         );
         mockMvc.perform(post("/api/v1/test-rides")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -119,9 +123,15 @@ class Phase17BusinessIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("SCHEDULED"));
 
         // Duplicate active test ride for same email + vehicle + date + time -> 409 Conflict
+        String g2 = otpGrantService.issueGrantForTest("aarav.p17@heroine-ev.local", "TEST_RIDE", java.time.Instant.now().plusSeconds(600));
+        var dupReq = new TestRideDtos.CreateTestRideRequest(
+                "pulse-s", "Pulse S // Hyper Dual-Pack", "studio",
+                "Bengaluru", "HEROINE Space Indiranagar (Demo Location)", "indiranagar",
+                futureDate, "11:00 AM", "Aarav Test", "9876543211", "aarav.p17@heroine-ev.local", g2
+        );
         mockMvc.perform(post("/api/v1/test-rides")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validReq)))
+                        .content(objectMapper.writeValueAsString(dupReq)))
                 .andExpect(status().isConflict());
     }
 
@@ -143,13 +153,18 @@ class Phase17BusinessIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
 
         Callable<Integer> task = () -> {
+            String resGrant = otpGrantService.issueGrantForTest("owner.a@heroine-ev.local", "RESERVATION", java.time.Instant.now().plusSeconds(600));
+            var req = new ReservationDtos.CreateReservationRequest(
+                    "apex-gt", "kinetic-green", "Bengaluru",
+                    "OwnerA Rider", "owner.a@heroine-ev.local", "9876543212", resGrant
+            );
             ready.countDown();
             start.await();
             return mockMvc.perform(post("/api/v1/reservations")
                             .cookie(cookieA)
                             .header("X-Requested-With", "HEROINE-EV")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(resReqA)))
+                            .content(objectMapper.writeValueAsString(req)))
                     .andReturn().getResponse().getStatus();
         };
 

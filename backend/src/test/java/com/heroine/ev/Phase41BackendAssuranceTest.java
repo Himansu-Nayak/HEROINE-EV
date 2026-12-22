@@ -12,6 +12,7 @@ import com.heroine.ev.crm.CrmDtos;
 import com.heroine.ev.crm.CrmService;
 import com.heroine.ev.identity.AuthDtos;
 import com.heroine.ev.identity.AuthService;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.identity.Role;
 import com.heroine.ev.identity.RoleRepository;
 import com.heroine.ev.identity.User;
@@ -55,6 +56,7 @@ class Phase41BackendAssuranceTest {
     @Autowired private ReservationService reservationService;
     @Autowired private ReservationRepository reservationRepository;
     @Autowired private TestRideService testRideService;
+    @Autowired private BookingOtpGrantService otpGrantService;
     @Autowired private CrmService crmService;
     @Autowired private RateLimiterService rateLimiterService;
 
@@ -85,9 +87,10 @@ class Phase41BackendAssuranceTest {
     @Test
     void reservationStateMachineEnforcesValidAndTerminalTransitions() {
         String email = "p41.res." + UUID.randomUUID() + "@heroine-ev.local";
+        String g1 = otpGrantService.issueGrantForTest(email, "RESERVATION", Instant.now().plusSeconds(600));
         ReservationDtos.ReservationView held = reservationService.createReservation(
                 new ReservationDtos.CreateReservationRequest(
-                        "pulse-s", "stealth-obsidian", "Bhubaneswar", "P41 Rider", email, "9876543210"
+                        "pulse-s", "stealth-obsidian", "Bhubaneswar", "P41 Rider", email, "9876543210", g1
                 ),
                 null,
                 "127.0.0.1"
@@ -107,9 +110,10 @@ class Phase41BackendAssuranceTest {
                 () -> reservationService.updateStatus(held.id(), "CONFIRMED", null));
 
         // Overdue HELD reservation expires via expireOverdueHolds and cannot be confirmed afterward
+        String g2 = otpGrantService.issueGrantForTest("od." + email, "RESERVATION", Instant.now().plusSeconds(600));
         ReservationDtos.ReservationView overdue = reservationService.createReservation(
                 new ReservationDtos.CreateReservationRequest(
-                        "apex-gt", "kinetic-green", "Cuttack", "P41 Overdue", "od." + email, "9876543211"
+                        "apex-gt", "kinetic-green", "Cuttack", "P41 Overdue", "od." + email, "9876543211", g2
                 ),
                 null,
                 "127.0.0.2"
@@ -134,7 +138,8 @@ class Phase41BackendAssuranceTest {
                 () -> testRideService.createBooking(
                         new TestRideDtos.CreateTestRideRequest(
                                 "pulse-s", "Hyper", "studio", "Bengaluru", "Studio", null,
-                                "bad-date", "11:00 AM", "P41 Rider", "9876543210", email
+                                "bad-date", "11:00 AM", "P41 Rider", "9876543210", email,
+                                otpGrantService.issueGrantForTest(email, "TEST_RIDE", Instant.now().plusSeconds(600))
                         ), null, "127.0.0.3"
                 ));
 
@@ -142,14 +147,16 @@ class Phase41BackendAssuranceTest {
                 () -> testRideService.createBooking(
                         new TestRideDtos.CreateTestRideRequest(
                                 "pulse-s", "Hyper", "studio", "Bengaluru", "Studio", null,
-                                LocalDate.now().minusDays(1).toString(), "11:00 AM", "P41 Rider", "9876543210", email
+                                LocalDate.now().minusDays(1).toString(), "11:00 AM", "P41 Rider", "9876543210", email,
+                                otpGrantService.issueGrantForTest(email, "TEST_RIDE", Instant.now().plusSeconds(600))
                         ), null, "127.0.0.3"
                 ));
 
         TestRideDtos.TestRideView scheduled = testRideService.createBooking(
                 new TestRideDtos.CreateTestRideRequest(
                         "pulse-s", "Hyper", "studio", "Bengaluru", "Studio", null,
-                        tomorrow, "11:00 AM", "P41 Rider", "9876543210", email
+                        tomorrow, "11:00 AM", "P41 Rider", "9876543210", email,
+                        otpGrantService.issueGrantForTest(email, "TEST_RIDE", Instant.now().plusSeconds(600))
                 ), null, "127.0.0.3"
         );
         assertEquals("SCHEDULED", scheduled.status());
@@ -203,7 +210,10 @@ class Phase41BackendAssuranceTest {
         HeroinePrincipal principalA = new HeroinePrincipal(userA.getId(), UUID.randomUUID(), userA.getEmail(), Set.of("CUSTOMER"), Set.of("CUSTOMER_PROFILE_READ"));
 
         ReservationDtos.ReservationView resA = reservationService.createReservation(
-                new ReservationDtos.CreateReservationRequest("veloce-urban", "crisp-white", "Bhubaneswar", "Cust A", custAEmail, "9876543210"),
+                new ReservationDtos.CreateReservationRequest(
+                        "veloce-urban", "crisp-white", "Bhubaneswar", "Cust A", custAEmail, "9876543210",
+                        otpGrantService.issueGrantForTest(custAEmail, "RESERVATION", Instant.now().plusSeconds(600))
+                ),
                 principalA, "127.0.0.5"
         );
         CrmDtos.InquiryReceipt leadA = crmService.submitInquiry(

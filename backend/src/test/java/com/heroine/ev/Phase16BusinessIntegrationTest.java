@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.heroine.ev.common.security.SessionAuthFilter;
 import com.heroine.ev.crm.CrmDtos;
 import com.heroine.ev.identity.AuthDtos;
+import com.heroine.ev.identity.BookingOtpGrantService;
 import com.heroine.ev.identity.Role;
 import com.heroine.ev.identity.RoleRepository;
 import com.heroine.ev.identity.User;
@@ -36,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase16BusinessIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private BookingOtpGrantService otpGrantService;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
     @Autowired private RoleRepository roleRepository;
@@ -106,11 +108,12 @@ class Phase16BusinessIntegrationTest {
         assertNotNull(adminCookie);
 
         // 4. Customer books test ride & reserves Pulse S
+        String rideGrant = otpGrantService.issueGrantForTest("priya.biz@heroine-ev.local", "TEST_RIDE", java.time.Instant.now().plusSeconds(600));
         var rideReq = new TestRideDtos.CreateTestRideRequest(
                 "pulse-s", "Pulse S // Hyper Dual-Pack", "studio", "Bengaluru",
                 "HEROINE Space Indiranagar", "indiranagar",
                 java.time.LocalDate.now().plusDays(1).toString(), "11:00 AM",
-                "Priya Nair", "9876543210", "priya.biz@heroine-ev.local"
+                "Priya Nair", "9876543210", "priya.biz@heroine-ev.local", rideGrant
         );
         MvcResult rideRes = mockMvc.perform(post("/api/v1/test-rides")
                         .cookie(custCookie)
@@ -126,9 +129,10 @@ class Phase16BusinessIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vehicleSlug").value("pulse-s"));
 
+        String resGrant = otpGrantService.issueGrantForTest("priya.biz@heroine-ev.local", "RESERVATION", java.time.Instant.now().plusSeconds(600));
         var resReq = new ReservationDtos.CreateReservationRequest(
                 "pulse-s", "stealth-obsidian", "Bengaluru",
-                "Priya Nair", "priya.biz@heroine-ev.local", "9876543210"
+                "Priya Nair", "priya.biz@heroine-ev.local", "9876543210", resGrant
         );
         mockMvc.perform(post("/api/v1/reservations")
                         .cookie(custCookie)
