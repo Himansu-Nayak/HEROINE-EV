@@ -6,6 +6,7 @@ import { VEHICLES } from '@/data/vehicles';
 import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
+import { KineticReveal } from '@/components/motion/KineticReveal';
 
 export default function VehiclesCataloguePage() {
   const [category, setCategory] = useState<'all' | 'performance' | 'touring' | 'urban'>('all');
@@ -34,6 +35,7 @@ export default function VehiclesCataloguePage() {
           <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/70 to-deep-black/40" />
         </div>
         <Container className="relative z-10">
+          <KineticReveal family="ignition" immediate>
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest mb-4">
               Model Lineup 2025 // Gen 3 Architecture
@@ -46,6 +48,7 @@ export default function VehiclesCataloguePage() {
               specifications, with HEROINE OS connected features planned for future rollout.
             </p>
           </div>
+          </KineticReveal>
         </Container>
       </section>
 
@@ -97,7 +100,7 @@ export default function VehiclesCataloguePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-space-xl">
+          <div key={`${category}-${minRange}`} className="grid grid-cols-1 gap-space-xl kml-panel-enter">
             {filtered.length === 0 ? (
               <div className="p-space-2xl rounded-2xl bg-surface-dark border border-surface-border text-center">
                 <p className="font-headline-sm text-pure-white">No models match {minRange} km+ in this category.</p>
@@ -113,21 +116,22 @@ export default function VehiclesCataloguePage() {
                 </button>
               </div>
             ) : (
-              filtered.map((vehicle) => {
+              filtered.map((vehicle, idx) => {
                 const activeColor =
                   vehicle.colorways.find((c) => c.id === selectedColors[vehicle.id]) ||
                   vehicle.colorways[0];
 
                 return (
+                  <KineticReveal key={vehicle.id} family="precision" delayMs={idx * 90}>
                   <article
-                    key={vehicle.id}
-                    className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-surface-dark border border-surface-border overflow-hidden hover:border-primary/50 transition-all"
+                    className="kml-card-precision grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-surface-dark border border-surface-border overflow-hidden hover:border-primary/50"
                   >
-                    <div className="lg:col-span-5 relative min-h-[280px] bg-pure-white p-4 flex items-center justify-center">
+                    <div className="lg:col-span-5 relative min-h-[280px] bg-pure-white p-4 flex items-center justify-center overflow-hidden">
                       <StitchImage
+                        key={activeColor.id}
                         src={activeColor.image || vehicle.image}
                         alt={`${vehicle.name} — ${activeColor.name}`}
-                        className="max-h-[260px] w-auto object-contain"
+                        className="kml-swatch-swap max-h-[260px] w-auto object-contain"
                       />
                       <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-surface-dark/90 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase">
                         {vehicle.badge}
@@ -227,6 +231,7 @@ export default function VehiclesCataloguePage() {
                       </div>
                     </div>
                   </article>
+                  </KineticReveal>
                 );
               })
             )}

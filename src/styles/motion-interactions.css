@@ -85,15 +85,50 @@
 /* Smooth GPU-accelerated route transition (never hides SSR content) */
 @keyframes kml-route-enter {
   0% {
-    opacity: 0.92;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0.85;
+    transform: translate3d(0, 14px, 0) scale(0.994);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .kml-route-enter {
-  animation: kml-route-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: kml-route-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes kml-route-bar {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+.kml-route-bar {
+  transform-origin: left center;
+  animation: kml-route-bar 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes kml-swatch-swap {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.96) translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.kml-swatch-swap {
+  animation: kml-swatch-swap 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

@@ -91,10 +91,10 @@ export default function ChargingPage() {
                 title: 'Reported Public Stations',
                 desc: '606 installed public EV charging stations (165 fast, 441 slow) were reported across Odisha as of 16 Dec 2025. These include independently reported stations, not a HEROINE-EV asset list.',
               },
-            ].map((card) => (
+            ].map((card, idx) => (
+              <KineticReveal key={card.title} family="precision" delayMs={idx * 90}>
               <div
-                key={card.title}
-                className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border flex flex-col gap-3"
+                className="kml-card-precision p-space-lg rounded-2xl bg-surface-dark border border-surface-border flex flex-col gap-3 h-full"
               >
                 <Icon name={card.icon} className="text-primary text-[28px]" />
                 <span className="font-badge-pill text-[10px] text-secondary uppercase">
@@ -103,6 +103,7 @@ export default function ChargingPage() {
                 <h3 className="font-headline-sm text-pure-white uppercase">{card.title}</h3>
                 <p className="text-sm text-telemetry-muted leading-relaxed">{card.desc}</p>
               </div>
+              </KineticReveal>
             ))}
           </div>
         </Container>

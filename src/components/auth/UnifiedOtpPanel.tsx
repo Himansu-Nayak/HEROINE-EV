@@ -16,11 +16,17 @@ export function UnifiedOtpPanel({
   purpose?: string;
   onVerified?: (identifier: string, districtId: string, verificationToken?: string) => void;
 }) {
-  const [locale, setLocale] = useState<HeroineLocale>(() => {
-    if (typeof window === 'undefined') return 'en';
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    return saved === 'or' ? 'or' : 'en';
-  });
+  const [locale, setLocale] = useState<HeroineLocale>('en');
+
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+      if (saved === 'or') {
+        setLocale('or');
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const [districtId, setDistrictId] = useState('khordha');
   const [identifier, setIdentifier] = useState('');
   const [otp, setOtp] = useState('');

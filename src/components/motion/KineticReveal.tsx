@@ -14,6 +14,7 @@ interface KineticRevealProps {
   children: React.ReactNode;
   family?: KineticRevealFamily;
   delayMs?: number;
+  immediate?: boolean;
   className?: string;
 }
 
@@ -26,6 +27,7 @@ export function KineticReveal({
   children,
   family = 'precision',
   delayMs = 0,
+  immediate = false,
   className = '',
 }: KineticRevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -36,11 +38,25 @@ export function KineticReveal({
     if (isMotionDisabled) return;
 
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el) return;
 
     const rect = el.getBoundingClientRect();
-    // Elements already in the initial viewport stay visible immediately without flicker
-    if (rect.top < window.innerHeight * 0.92) return;
+    const inInitialViewport = rect.top < window.innerHeight * 0.92;
+
+    if (inInitialViewport && !immediate) {
+      return;
+    }
+
+    if (inInitialViewport && immediate) {
+      const enterRaf = requestAnimationFrame(() => setState('entering'));
+      const doneTimer = window.setTimeout(() => setState('visible'), 760 + delayMs);
+      return () => {
+        cancelAnimationFrame(enterRaf);
+        window.clearTimeout(doneTimer);
+      };
+    }
+
+    if (typeof IntersectionObserver === 'undefined') return;
 
     let timer: number | undefined;
     const raf = requestAnimationFrame(() => setState('pending'));
@@ -53,7 +69,7 @@ export function KineticReveal({
             observer.disconnect();
             timer = window.setTimeout(() => {
               setState('visible');
-            }, 720 + delayMs);
+            }, 760 + delayMs);
             break;
           }
         }
@@ -67,7 +83,7 @@ export function KineticReveal({
       observer.disconnect();
       if (timer) window.clearTimeout(timer);
     };
-  }, [delayMs, isMotionDisabled]);
+  }, [delayMs, immediate, isMotionDisabled]);
 
   return (
     <div
