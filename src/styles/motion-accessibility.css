@@ -21,7 +21,8 @@
 [data-motion-paused="true"] .kml-hero-product-frame,
 [data-motion-paused="true"] .kml-hero-trace,
 [data-motion-paused="true"] .kml-panel-enter,
-[data-motion-paused="true"] .kml-drawer-enter {
+[data-motion-paused="true"] .kml-drawer-enter,
+[data-motion-paused="true"] .kml-route-enter {
   animation: none !important;
   transition: none !important;
   opacity: 1 !important;
@@ -42,6 +43,7 @@
   .kml-beacon-ring,
   .kml-panel-enter,
   .kml-drawer-enter,
+  .kml-route-enter,
   .kml-trajectory-rail {
     animation: none !important;
     transition: none !important;

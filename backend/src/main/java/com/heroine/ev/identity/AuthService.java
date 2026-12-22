@@ -229,6 +229,7 @@ public class AuthService {
     public void requestOtpLogin(String email, String clientIp) {
         rateLimiter.checkLimit("otp-req:" + clientIp, 5, 60);
         String normalized = normalizeEmail(email);
+        rateLimiter.checkLimit("otp-req-email:" + normalized, 5, 600);
         userRepository.findWithRolesByNormalizedEmail(normalized).ifPresent(user -> {
             if (!user.isEmailVerified() || !"ACTIVE".equals(user.getStatus())) {
                 return;
