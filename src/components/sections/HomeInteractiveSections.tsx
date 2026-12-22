@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { Container } from '@/components/ui/Container';
 import { TelemetryCounter } from '@/components/motion/TelemetryCounter';
+import { KineticReveal } from '@/components/motion/KineticReveal';
 
 export function VehicleLineupSection() {
   const [filter, setFilter] = useState<'all' | 'performance' | 'touring' | 'urban'>('all');
@@ -71,8 +72,8 @@ export function VehicleLineupSection() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-          {filteredVehicles.map((vehicle) => {
+        <div key={filter} className="grid grid-cols-1 md:grid-cols-3 gap-gutter kml-panel-enter">
+          {filteredVehicles.map((vehicle, idx) => {
             const activeColorId = selectedColors[vehicle.id] || vehicle.colorways[0].id;
             const activeColor =
               vehicle.colorways.find((c) => c.id === activeColorId) || vehicle.colorways[0];
@@ -108,15 +109,16 @@ export function VehicleLineupSection() {
             const detailHref = `/vehicles/${vehicle.slug}`;
 
             return (
+              <KineticReveal key={vehicle.id} family="precision" delayMs={idx * 90}>
               <article
-                key={vehicle.id}
-                className={`kml-card-precision group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} overflow-hidden`}
+                className={`kml-card-precision group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} overflow-hidden h-full`}
               >
                 <div className="relative h-64 w-full bg-pure-white p-4 flex items-center justify-center overflow-hidden">
                   <StitchImage
+                    key={activeColor.id}
                     src={activeColor.image || vehicle.image}
                     alt={`${vehicle.alt} (${activeColor.name})`}
-                    className="max-h-56 w-auto object-contain object-center group-hover:scale-105 transition-transform duration-500"
+                    className="kml-swatch-swap max-h-56 w-auto object-contain object-center group-hover:scale-105 transition-transform duration-500"
                   />
                   <span
                     className={`absolute top-space-md left-space-md px-space-sm py-1 bg-surface-dark/90 backdrop-blur-md font-badge-pill text-badge-pill uppercase rounded-full border ${badgeColor}`}
@@ -215,6 +217,7 @@ export function VehicleLineupSection() {
                   </div>
                 </div>
               </article>
+              </KineticReveal>
             );
           })}
         </div>

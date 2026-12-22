@@ -122,22 +122,33 @@ export default function HomePage() {
               </div>
 
               <div className="lg:col-span-6">
-                <div className="kml-hero-product-frame relative rounded-3xl bg-pure-white p-6 sm:p-8 border border-surface-border shadow-2xl flex items-center justify-center">
+                <div className="kml-hero-product-frame relative rounded-3xl bg-gradient-to-b from-[#1A1A1A] via-[#121212] to-[#0B0B0B] p-6 sm:p-8 border border-surface-border shadow-2xl flex flex-col items-center justify-center overflow-hidden">
+                  {/* Subtle studio rim light */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(22,166,106,0.16),transparent_62%)]"
+                  />
                   {/* Corner precision telemetry reticles */}
                   <span aria-hidden="true" className="absolute top-3 left-3 w-3 h-3 border-t-2 border-l-2 border-primary/70 rounded-tl-sm" />
                   <span aria-hidden="true" className="absolute top-3 right-3 w-3 h-3 border-t-2 border-r-2 border-brand-pink/70 rounded-tr-sm" />
                   <span aria-hidden="true" className="absolute bottom-3 left-3 w-3 h-3 border-b-2 border-l-2 border-brand-pink/70 rounded-bl-sm" />
                   <span aria-hidden="true" className="absolute bottom-3 right-3 w-3 h-3 border-b-2 border-r-2 border-primary/70 rounded-br-sm" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/assets/products/scooter-white-original.png"
-                    alt="Original HEROINE-EV Pearl White Electric Scooter"
-                    width={818}
-                    height={758}
-                    loading="eager"
-                    decoding="sync"
-                    className="w-full max-w-[460px] h-auto object-contain"
-                  />
+                  <div className="relative z-10 w-full rounded-2xl bg-pure-white/95 p-4 sm:p-6 flex items-center justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/assets/products/scooter-white-original.png"
+                      alt="Original HEROINE-EV Pearl White Electric Scooter"
+                      width={818}
+                      height={758}
+                      loading="eager"
+                      decoding="sync"
+                      className="w-full max-w-[440px] h-auto object-contain transition-transform duration-500 hover:scale-[1.03]"
+                    />
+                  </div>
+                  <div className="relative z-10 w-full mt-4 pt-3 border-t border-surface-border/80 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-telemetry-muted">
+                    <span className="text-pure-white">PULSE S // PEARL WHITE</span>
+                    <span className="text-primary">HYPERDRIVE™ · GEN 3</span>
+                  </div>
                 </div>
               </div>
             </div>

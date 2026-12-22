@@ -22,7 +22,9 @@
 [data-motion-paused="true"] .kml-hero-trace,
 [data-motion-paused="true"] .kml-panel-enter,
 [data-motion-paused="true"] .kml-drawer-enter,
-[data-motion-paused="true"] .kml-route-enter {
+[data-motion-paused="true"] .kml-route-enter,
+[data-motion-paused="true"] .kml-route-bar,
+[data-motion-paused="true"] .kml-swatch-swap {
   animation: none !important;
   transition: none !important;
   opacity: 1 !important;
@@ -44,6 +46,8 @@
   .kml-panel-enter,
   .kml-drawer-enter,
   .kml-route-enter,
+  .kml-route-bar,
+  .kml-swatch-swap,
   .kml-trajectory-rail {
     animation: none !important;
     transition: none !important;
