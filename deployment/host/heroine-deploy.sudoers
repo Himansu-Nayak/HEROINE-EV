@@ -1,0 +1,14 @@
+# HEROINE-EV deployment account: least-privilege sudoers drop-in.
+# Install as /etc/sudoers.d/heroine-deploy (0440 root:root) and validate with
+# `visudo -cf /etc/sudoers.d/heroine-deploy`.
+#
+# The deploy account may only start/stop/restart the two HEROINE-EV units.
+# It cannot restart Nginx, PostgreSQL, OHO TECH, MECT, or any other unit, and
+# it has no general-purpose sudo access.
+heroine-deploy ALL=(root) NOPASSWD: \
+    /usr/bin/systemctl start heroine-ev-backend.service, \
+    /usr/bin/systemctl start heroine-ev-frontend.service, \
+    /usr/bin/systemctl stop heroine-ev-backend.service, \
+    /usr/bin/systemctl stop heroine-ev-frontend.service, \
+    /usr/bin/systemctl restart heroine-ev-backend.service, \
+    /usr/bin/systemctl restart heroine-ev-frontend.service

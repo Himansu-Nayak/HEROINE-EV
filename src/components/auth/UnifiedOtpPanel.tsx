@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ODISHA_DISTRICTS } from '@/data/odisha';
+import { requestLoginOtp, verifyLoginOtp } from '@/lib/api/endpoints/auth';
 import {
   LOCALE_STORAGE_KEY,
   ODISHA_UI_COPY,
@@ -64,6 +65,15 @@ export function UnifiedOtpPanel({
 
     setBusy(true);
     try {
+      if (purpose === 'LOGIN') {
+        await requestLoginOtp(trimmed);
+        setStep('otp');
+        setCooldownSec(60);
+        setStatusMsg(
+          'Verification request accepted. If an active verified account matches, a 6-digit sign-in code has been dispatched.'
+        );
+        return;
+      }
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -89,8 +99,8 @@ export function UnifiedOtpPanel({
           ? 'Email provider not configured in this environment; OTP challenge created in safe mode (no email was delivered).'
           : 'Verification request accepted. If eligible, a 6-digit code has been dispatched to your inbox.'
       );
-    } catch {
-      setErrorMsg('Network error sending verification code.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && purpose === 'LOGIN' ? err.message : 'Network error sending verification code.');
     } finally {
       setBusy(false);
     }
@@ -111,6 +121,13 @@ export function UnifiedOtpPanel({
 
     setBusy(true);
     try {
+      if (purpose === 'LOGIN') {
+        await verifyLoginOtp(identifier.trim(), otp.trim());
+        setStep('verified');
+        setStatusMsg('Signed in successfully.');
+        onVerified?.(identifier.trim(), districtId);
+        return;
+      }
       const res = await fetch('/api/auth/otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -128,8 +145,8 @@ export function UnifiedOtpPanel({
       setStep('verified');
       setStatusMsg('Identity verified.');
       onVerified?.(identifier.trim(), districtId, json.verificationToken);
-    } catch {
-      setErrorMsg('Network error verifying OTP.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error && purpose === 'LOGIN' ? err.message : 'Network error verifying OTP.');
     } finally {
       setBusy(false);
     }

@@ -171,18 +171,22 @@ class Phase41BackendAssuranceTest {
                 null,
                 "127.0.0.4"
         );
+        HeroinePrincipal adminPrincipal = new HeroinePrincipal(
+                null, UUID.randomUUID(), "crm41.admin@heroine-ev.local",
+                Set.of("ADMIN"), Set.of("ADMIN_USER_READ", "ADMIN_USER_UPDATE")
+        );
         assertEquals("NEW", lead.status());
-        assertThrows(BadRequestException.class, () -> crmService.updateLeadStatus(lead.leadId(), "BAD_STATUS", null));
-        assertThrows(BadRequestException.class, () -> crmService.addNote(lead.leadId(), new CrmDtos.CreateLeadNoteRequest("INVALID", "note"), null));
-        assertThrows(ResourceNotFoundException.class, () -> crmService.assignLead(lead.leadId(), UUID.randomUUID(), null));
+        assertThrows(BadRequestException.class, () -> crmService.updateLeadStatus(lead.leadId(), "BAD_STATUS", adminPrincipal));
+        assertThrows(BadRequestException.class, () -> crmService.addNote(lead.leadId(), new CrmDtos.CreateLeadNoteRequest("INVALID", "note"), adminPrincipal));
+        assertThrows(ResourceNotFoundException.class, () -> crmService.assignLead(lead.leadId(), UUID.randomUUID(), adminPrincipal));
 
-        CrmDtos.LeadAdminView contacted = crmService.updateLeadStatus(lead.leadId(), "CONTACTED", null);
+        CrmDtos.LeadAdminView contacted = crmService.updateLeadStatus(lead.leadId(), "CONTACTED", adminPrincipal);
         assertEquals("CONTACTED", contacted.status());
-        CrmDtos.LeadNoteView note = crmService.addNote(lead.leadId(), new CrmDtos.CreateLeadNoteRequest("CALL", "Spoke with customer"), null);
+        CrmDtos.LeadNoteView note = crmService.addNote(lead.leadId(), new CrmDtos.CreateLeadNoteRequest("CALL", "Spoke with customer"), adminPrincipal);
         assertEquals("CALL", note.noteType());
-        assertTrue(crmService.getLeadDetail(lead.leadId()).notes().size() >= 2);
-        assertFalse(crmService.listLeads("CONTACTED").isEmpty());
-        assertNotNull(crmService.searchAdmin("CONTACTED", "CRM", 0, 10));
+        assertTrue(crmService.getLeadDetail(lead.leadId(), adminPrincipal).notes().size() >= 2);
+        assertFalse(crmService.listLeads("CONTACTED", adminPrincipal).isEmpty());
+        assertNotNull(crmService.searchAdmin("CONTACTED", "CRM", 0, 10, adminPrincipal));
     }
 
     @Test

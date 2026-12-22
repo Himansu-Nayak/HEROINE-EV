@@ -1,0 +1,24 @@
+[Unit]
+Description=HEROINE-EV Next.js Frontend
+After=network.target
+
+[Service]
+Type=simple
+User=heroine-ev
+Group=heroine-ev
+WorkingDirectory=/opt/heroine-ev/current/frontend
+EnvironmentFile=/opt/heroine-ev/shared/frontend.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3003
+Restart=on-failure
+RestartSec=5
+MemoryMax=768M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

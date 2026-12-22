@@ -70,15 +70,15 @@ public class ProdEmailService implements EmailService {
     private void sendTextOrLogUnconfigured(String type, String toEmail, String subject, String bodyText) {
         if (!isConfigured()) {
             log.warn("Transactional email disabled (SMTP unconfigured): type={}", type);
-            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
-                    "{\"delivery\":\"NOT_CONFIGURED\"}");
+            notificationEventService.queueNonRetryableFailure(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"NOT_CONFIGURED\"}", "SMTP unconfigured");
             return;
         }
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
         if (sender == null) {
             log.warn("Transactional email disabled (JavaMailSender unavailable): type={}", type);
-            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
-                    "{\"delivery\":\"SENDER_UNAVAILABLE\"}");
+            notificationEventService.queueNonRetryableFailure(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"SENDER_UNAVAILABLE\"}", "JavaMailSender unavailable");
             return;
         }
         try {
@@ -92,8 +92,9 @@ public class ProdEmailService implements EmailService {
             log.info("Transactional email dispatched: type={}", type);
         } catch (Exception ex) {
             log.error("Transactional email dispatch failed: type={} error={}", type, ex.getClass().getSimpleName());
-            notificationEventService.queue(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
-                    "{\"delivery\":\"DISPATCH_FAILED\",\"error\":\"" + ex.getClass().getSimpleName() + "\"}");
+            notificationEventService.queueNonRetryableFailure(type, "EMAIL", toEmail, "AUTH_EMAIL", type,
+                    "{\"delivery\":\"DISPATCH_FAILED\",\"error\":\"" + ex.getClass().getSimpleName() + "\"}",
+                    "Dispatch failed: " + ex.getClass().getSimpleName());
         }
     }
 }

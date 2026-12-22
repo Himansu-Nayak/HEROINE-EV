@@ -21,6 +21,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.date) || parsed.data.date < todayIso) {
+      return NextResponse.json(
+        { ok: false, error: 'Test ride slot date must be today or a future date (YYYY-MM-DD).' },
+        { status: 400 }
+      );
+    }
+
     const verificationToken = (body as { verificationToken?: string }).verificationToken;
     const requiresOtpGrant =
       process.env.HEROINE_REQUIRE_OTP_GRANT === 'true' ||

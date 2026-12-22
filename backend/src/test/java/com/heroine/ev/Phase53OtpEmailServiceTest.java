@@ -58,8 +58,8 @@ class Phase53OtpEmailServiceTest {
         unconfigured.sendLoginOtpEmail("rider@example.com", "Ananya", "654321");
 
         ArgumentCaptor<String> payloadCap = ArgumentCaptor.forClass(String.class);
-        verify(events).queue(eq("LOGIN_OTP"), eq("EMAIL"), eq("rider@example.com"),
-                eq("AUTH_EMAIL"), eq("LOGIN_OTP"), payloadCap.capture());
+        verify(events).queueNonRetryableFailure(eq("LOGIN_OTP"), eq("EMAIL"), eq("rider@example.com"),
+                eq("AUTH_EMAIL"), eq("LOGIN_OTP"), payloadCap.capture(), anyString());
         assertTrue(payloadCap.getValue().contains("NOT_CONFIGURED"));
         assertFalse(payloadCap.getValue().contains("654321"));
 
@@ -74,10 +74,10 @@ class Phase53OtpEmailServiceTest {
         );
         failingService.sendLoginOtpEmail("rider@example.com", "Ananya", "918273");
 
-        verify(events2).queue(eq("LOGIN_OTP"), eq("EMAIL"), eq("rider@example.com"),
-                eq("AUTH_EMAIL"), eq("LOGIN_OTP"), contains("DISPATCH_FAILED"));
+        verify(events2).queueNonRetryableFailure(eq("LOGIN_OTP"), eq("EMAIL"), eq("rider@example.com"),
+                eq("AUTH_EMAIL"), eq("LOGIN_OTP"), contains("DISPATCH_FAILED"), anyString());
         ArgumentCaptor<String> failPayload = ArgumentCaptor.forClass(String.class);
-        verify(events2).queue(anyString(), anyString(), anyString(), anyString(), anyString(), failPayload.capture());
+        verify(events2).queueNonRetryableFailure(anyString(), anyString(), anyString(), anyString(), anyString(), failPayload.capture(), anyString());
         assertFalse(failPayload.getValue().contains("918273"));
     }
 }

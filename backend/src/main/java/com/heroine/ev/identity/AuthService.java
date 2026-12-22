@@ -232,6 +232,7 @@ public class AuthService {
                 return;
             }
             Instant now = Instant.now();
+            verificationTokenRepository.invalidateUnusedByUserId(user.getId(), now);
             String otpCode = String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
             String scopedHash = TokenHashUtil.sha256Hex("OTP_LOGIN:" + normalized + ":" + otpCode);
 
@@ -259,6 +260,7 @@ public class AuthService {
     public LoginResult verifyOtpLogin(AuthDtos.OtpLoginVerifyRequest req, String userAgent, String clientIp) {
         rateLimiter.checkLimit("otp-verify:" + clientIp, 10, 60);
         String normalized = normalizeEmail(req.email());
+        rateLimiter.checkLimit("otp-verify-email:" + normalized, 5, 600);
         String scopedHash = TokenHashUtil.sha256Hex("OTP_LOGIN:" + normalized + ":" + req.otpCode().trim());
 
         VerificationToken vt = verificationTokenRepository.findByTokenHash(scopedHash)

@@ -101,13 +101,13 @@ class Phase18AdminOperationsIntegrationTest {
         String leadId = objectMapper.readTree(inqRes.getResponse().getContentAsString())
                 .path("data").path("leadId").asText();
 
-        // 3. DEALER_ADMIN can search/paginate leads, assign, add note, update status to FOLLOW_UP
-        mockMvc.perform(get("/api/v1/admin/leads/paged?q=vikram&page=0&size=10").cookie(dealerCookie))
+        // 3. Central ADMIN can search/paginate unassigned inquiry leads, assign to dealerOp, add note, update status to FOLLOW_UP
+        mockMvc.perform(get("/api/v1/admin/leads/paged?q=vikram&page=0&size=10").cookie(adminCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(greaterThanOrEqualTo(1))));
 
         mockMvc.perform(patch("/api/v1/admin/leads/" + leadId + "/assign")
-                        .cookie(dealerCookie)
+                        .cookie(adminCookie)
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CrmDtos.AssignLeadRequest(dealerOp.getId()))))
@@ -115,7 +115,7 @@ class Phase18AdminOperationsIntegrationTest {
                 .andExpect(jsonPath("$.data.assignedToUserId").value(dealerOp.getId().toString()));
 
         mockMvc.perform(post("/api/v1/admin/leads/" + leadId + "/notes")
-                        .cookie(dealerCookie)
+                        .cookie(adminCookie)
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CrmDtos.CreateLeadNoteRequest("CALL", "Spoke with Vikram; requested Bandra studio visit."))))
@@ -123,7 +123,7 @@ class Phase18AdminOperationsIntegrationTest {
                 .andExpect(jsonPath("$.data.noteType").value("CALL"));
 
         mockMvc.perform(patch("/api/v1/admin/leads/" + leadId + "/status")
-                        .cookie(dealerCookie)
+                        .cookie(adminCookie)
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CrmDtos.UpdateLeadStatusRequest("FOLLOW_UP"))))
@@ -177,7 +177,7 @@ class Phase18AdminOperationsIntegrationTest {
                         .cookie(adminCookie)
                         .header("X-Requested-With", "HEROINE-EV"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.attemptCount").value(1))
+                .andExpect(jsonPath("$.data.attemptCount").value(0))
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
 
         mockMvc.perform(get("/api/v1/admin/dashboard/summary").cookie(adminCookie))

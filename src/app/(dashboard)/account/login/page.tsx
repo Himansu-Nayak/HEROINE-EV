@@ -119,7 +119,18 @@ function LoginForm() {
       </div>
 
       <div className="w-full max-w-md">
-        <UnifiedOtpPanel purpose="LOGIN" />
+        <UnifiedOtpPanel
+          purpose="LOGIN"
+          onVerified={async () => {
+            await refreshUser();
+            const next = searchParams.get('next');
+            const safeNext =
+              next && (next === '/account' || /^\/account\/[a-zA-Z0-9/_-]*$/.test(next))
+                ? next
+                : '/account';
+            router.replace(safeNext);
+          }}
+        />
       </div>
     </div>
   );

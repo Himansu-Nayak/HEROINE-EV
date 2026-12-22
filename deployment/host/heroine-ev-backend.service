@@ -1,0 +1,26 @@
+# HEROINE-EV Spring Boot Backend
+# Target unit for Phase 50.3: the jar is resolved through the atomic
+# /opt/heroine-ev/current release symlink so the deploy account never needs
+# write access to shared runtime directories.
+[Unit]
+Description=HEROINE-EV Spring Boot Backend
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=heroine-ev
+Group=heroine-ev
+WorkingDirectory=/opt/heroine-ev/current/backend
+EnvironmentFile=/opt/heroine-ev/shared/backend.env
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -jar /opt/heroine-ev/current/backend/app.jar
+Restart=on-failure
+RestartSec=5
+MemoryMax=768M
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=append:/opt/heroine-ev/logs/backend.log
+StandardError=append:/opt/heroine-ev/logs/backend.err.log
+
+[Install]
+WantedBy=multi-user.target

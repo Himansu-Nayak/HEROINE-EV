@@ -677,13 +677,14 @@ test('Test-ride route consumes the single-use OTP grant before persistence (repl
     backendCalls += 1;
     throw new Error('backend offline');
   };
+  const futureDate = new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
   const payload = {
     modelId: 'pulse-s',
     variant: 'Pulse S // Hyper Dual-Pack',
     experienceMode: 'studio',
     city: 'Bengaluru',
     locationName: 'HEROINE Studio Indiranagar',
-    date: '2026-12-05',
+    date: futureDate,
     timeSlot: '11:00 AM',
     fullName: 'Aarav Mehta',
     phone: '9876543210',

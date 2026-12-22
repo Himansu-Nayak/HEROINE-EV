@@ -161,8 +161,11 @@ public class AdminBusinessController {
     @GetMapping("/leads")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "List CRM leads")
-    public ApiResponse<List<CrmDtos.LeadAdminView>> listLeads(@RequestParam(required = false) String status) {
-        return ApiResponse.ok(crmService.listLeads(status));
+    public ApiResponse<List<CrmDtos.LeadAdminView>> listLeads(
+            @RequestParam(required = false) String status,
+            @AuthenticationPrincipal HeroinePrincipal principal
+    ) {
+        return ApiResponse.ok(crmService.listLeads(status, principal));
     }
 
     @GetMapping("/leads/paged")
@@ -172,16 +175,20 @@ public class AdminBusinessController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal HeroinePrincipal principal
     ) {
-        return ApiResponse.ok(crmService.searchAdmin(status, q, page, size));
+        return ApiResponse.ok(crmService.searchAdmin(status, q, page, size, principal));
     }
 
     @GetMapping("/leads/{id}")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "Get CRM lead detail and activity notes")
-    public ApiResponse<CrmDtos.LeadDetailView> getLead(@PathVariable UUID id) {
-        return ApiResponse.ok(crmService.getLeadDetail(id));
+    public ApiResponse<CrmDtos.LeadDetailView> getLead(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal HeroinePrincipal principal
+    ) {
+        return ApiResponse.ok(crmService.getLeadDetail(id, principal));
     }
 
     @PatchMapping("/leads/{id}/status")
@@ -192,7 +199,7 @@ public class AdminBusinessController {
             @Valid @RequestBody CrmDtos.UpdateLeadStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
-        return ApiResponse.ok(crmService.updateLeadStatus(id, req.status(), principal.userId()), "Lead status updated");
+        return ApiResponse.ok(crmService.updateLeadStatus(id, req.status(), principal), "Lead status updated");
     }
 
     @PatchMapping("/leads/{id}/assign")
@@ -203,7 +210,7 @@ public class AdminBusinessController {
             @RequestBody CrmDtos.AssignLeadRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
-        return ApiResponse.ok(crmService.assignLead(id, req.assigneeUserId(), principal.userId()), "Lead assigned");
+        return ApiResponse.ok(crmService.assignLead(id, req.assigneeUserId(), principal), "Lead assigned");
     }
 
     @PostMapping("/leads/{id}/notes")
@@ -215,7 +222,7 @@ public class AdminBusinessController {
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(crmService.addNote(id, req, principal.userId()), "Note added"));
+                .body(ApiResponse.ok(crmService.addNote(id, req, principal), "Note added"));
     }
 
     @GetMapping("/test-rides")

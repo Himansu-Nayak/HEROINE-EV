@@ -157,7 +157,7 @@ try {
       experienceMode: 'studio',
       city: 'Bengaluru',
       locationName: 'HEROINE Studio Indiranagar',
-      date: '2026-12-05',
+      date: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
       timeSlot: '11:00 AM',
       fullName: 'Aarav Mehta',
       phone: '9876543210',
