@@ -1,6 +1,6 @@
 import { apiRequest } from '../client';
 import { ApiClientError } from '../errors';
-import { isVerifiedPublicOdishaDealer } from '@/lib/location/odisha-location-policy';
+import { isVerifiedPublicOdishaDealer } from '../../location/odisha-location-policy';
 
 export interface DealerView {
   id: string;

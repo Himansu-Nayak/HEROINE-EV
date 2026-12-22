@@ -137,10 +137,21 @@ class Phase18AdminOperationsIntegrationTest {
                         .header("X-Requested-With", "HEROINE-EV"))
                 .andExpect(status().isForbidden());
 
-        // 5. ADMIN can create/update/deactivate dealer, check dashboard, retry notification, and read audit logs
-        var newDealer = new DealerDtos.CreateDealerRequest(
+        // 5. ADMIN rejects non-Odisha dealer creation and can create/update/deactivate verified Odisha dealer
+        var nonOdishaDealer = new DealerDtos.CreateDealerRequest(
                 "pune-koregaon", "HEROINE Studio Pune (Demo)", "Pune",
                 "Lane 7, Koregaon Park, Pune 411001", "020-4110-0401", "10:00 AM - 8:00 PM", false
+        );
+        mockMvc.perform(post("/api/v1/admin/dealers")
+                        .cookie(adminCookie)
+                        .header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(nonOdishaDealer)))
+                .andExpect(status().isBadRequest());
+
+        var newDealer = new DealerDtos.CreateDealerRequest(
+                "cuttack-linkroad", "HEROINE Studio Cuttack", "Cuttack",
+                "Link Road, Cuttack, Odisha 753012", "0671-231-0401", "10:00 AM - 8:00 PM", false
         );
         MvcResult dRes = mockMvc.perform(post("/api/v1/admin/dealers")
                         .cookie(adminCookie)
@@ -148,7 +159,7 @@ class Phase18AdminOperationsIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(newDealer)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.slug").value("pune-koregaon"))
+                .andExpect(jsonPath("$.data.slug").value("cuttack-linkroad"))
                 .andReturn();
         String dealerId = objectMapper.readTree(dRes.getResponse().getContentAsString())
                 .path("data").path("id").asText();
@@ -158,8 +169,8 @@ class Phase18AdminOperationsIntegrationTest {
                         .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new DealerDtos.UpdateDealerRequest(
-                                "HEROINE Studio Pune Flagship (Demo)", "Pune",
-                                "Lane 7, Koregaon Park, Pune 411001", "020-4110-0401",
+                                "HEROINE Studio Cuttack Flagship", "Cuttack",
+                                "Link Road, Cuttack, Odisha 753012", "0671-231-0401",
                                 "10:00 AM - 8:30 PM", true, true))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.flagship").value(true));
