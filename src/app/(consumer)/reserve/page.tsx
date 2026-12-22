@@ -124,7 +124,6 @@ function ReserveContent() {
         city: city.trim(),
         fullName: fullName.trim(),
         status: 'HELD',
-        holdExpiresAt: new Date(Date.now() + 72 * 3600_000).toISOString(),
         createdAt: new Date().toISOString(),
       });
     } catch (err) {

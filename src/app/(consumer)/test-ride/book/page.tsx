@@ -165,7 +165,7 @@ function TestRideBookContent() {
           locationName,
           dealerSlug: experienceMode === 'studio' ? dealerSlug : undefined,
           date: slotDate,
-          timeSlot,
+          timeSlot: slotTime,
           fullName: fullName.trim(),
           phone: phone.trim(),
           email: email.trim(),
