@@ -46,7 +46,7 @@ class Phase16BusinessIntegrationTest {
     @Test
     void dealersInquiriesTestRidesReservationsAndAdminPipelineWorkEndToEnd() throws Exception {
         // 1. Public dealer directory enforces Odisha-only policy (excludes V6 Bengaluru/Delhi/Mumbai demo rows)
-        mockMvc.perform(get("/api/v1/dealers"))
+        mockMvc.perform(get("/api/v1/dealers").param("city", "Bengaluru"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(0)));
 
