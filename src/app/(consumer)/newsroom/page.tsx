@@ -37,8 +37,8 @@ export default function NewsroomPage() {
             Engineering Dispatches &amp; Corporate Press.
           </h1>
           <p className="text-telemetry-muted mt-3">
-            Official technical validation reports, Synapse OS release notes, and SuperGrid™
-            infrastructure announcements.
+            Official platform updates, Odisha network verification notes, and owner care resources
+            across all 30 districts of Odisha.
           </p>
         </div>
 

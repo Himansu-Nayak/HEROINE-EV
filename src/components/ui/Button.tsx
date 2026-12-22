@@ -52,8 +52,10 @@ export function Button({
     );
   }
 
+  const { type = 'button', ...buttonProps } =
+    rest as React.ButtonHTMLAttributes<HTMLButtonElement>;
   return (
-    <button className={classes} {...(rest as React.ButtonHTMLAttributes<HTMLButtonElement>)}>
+    <button type={type} {...buttonProps} className={classes}>
       {children}
     </button>
   );

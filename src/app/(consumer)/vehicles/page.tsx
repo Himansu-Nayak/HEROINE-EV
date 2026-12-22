@@ -42,8 +42,8 @@ export default function VehiclesCataloguePage() {
               Find Your Kind of Electric.
             </h1>
             <p className="font-body-lg text-body-lg text-on-surface-variant mt-4">
-              Every HEROINE-EV chassis shares our swappable HyperDrive™ cell ecosystem, Synapse OS
-              4.0 telemetry core, and carbon-reinforced geometry.
+              The HEROINE-EV range is built around published HyperDrive™ battery and powertrain
+              specifications, with HEROINE OS connected features planned for future rollout.
             </p>
           </div>
         </Container>
@@ -53,9 +53,13 @@ export default function VehiclesCataloguePage() {
       <section className="py-space-2xl bg-surface">
         <Container>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md p-space-md rounded-2xl bg-surface-dark border border-surface-border mb-space-xl">
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Filter by category"
+            >
               {[
-                { id: 'all', label: 'All Models (3)' },
+                { id: 'all', label: `All Models (${VEHICLES.length})` },
                 { id: 'performance', label: 'Supersport' },
                 { id: 'touring', label: 'Grand Touring' },
                 { id: 'urban', label: 'City Lightweight' },
@@ -63,6 +67,7 @@ export default function VehiclesCataloguePage() {
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={category === tab.id}
                   onClick={() => setCategory(tab.id as typeof category)}
                   className={`px-4 py-2 rounded-full font-badge-pill text-badge-pill uppercase transition-all cursor-pointer ${
                     category === tab.id
@@ -118,11 +123,11 @@ export default function VehiclesCataloguePage() {
                     key={vehicle.id}
                     className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-surface-dark border border-surface-border overflow-hidden hover:border-primary/50 transition-all"
                   >
-                    <div className="lg:col-span-5 relative min-h-[280px] bg-surface-container-lowest">
+                    <div className="lg:col-span-5 relative min-h-[280px] bg-pure-white p-4 flex items-center justify-center">
                       <StitchImage
                         src={activeColor.image || vehicle.image}
                         alt={`${vehicle.name} — ${activeColor.name}`}
-                        className="w-full h-full object-cover"
+                        className="max-h-[260px] w-auto object-contain"
                       />
                       <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-surface-dark/90 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase">
                         {vehicle.badge}
@@ -177,6 +182,8 @@ export default function VehiclesCataloguePage() {
                               <button
                                 key={cw.id}
                                 type="button"
+                                aria-label={`Select ${vehicle.name} finish ${cw.name}`}
+                                aria-pressed={selected}
                                 onClick={() =>
                                   setSelectedColors((prev) => ({ ...prev, [vehicle.id]: cw.id }))
                                 }
@@ -205,10 +212,10 @@ export default function VehiclesCataloguePage() {
                           Configure &amp; Reserve
                         </Link>
                         <Link
-                          href={vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles/compare?a=${vehicle.id}`}
+                          href={`/vehicles/${vehicle.slug}`}
                           className="px-6 py-3 rounded-full border border-surface-border text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:border-primary hover:text-primary transition-all"
                         >
-                          {vehicle.slug === 'pulse-s' ? 'Full Pulse S Dossier' : 'Compare Specs'}
+                          {`Full ${vehicle.name} Dossier`}
                         </Link>
                         <Link
                           href={`/test-ride/book?model=${vehicle.id}`}
@@ -223,6 +230,22 @@ export default function VehiclesCataloguePage() {
                 );
               })
             )}
+          </div>
+
+          {/* Official Specifications Strip */}
+          <div className="mt-space-xl rounded-2xl bg-pure-white p-6 border border-surface-border flex flex-col items-center gap-3">
+            <span className="font-badge-pill text-[11px] uppercase text-deep-black tracking-widest">
+              Official Feature &amp; Specification Highlights
+            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/specifications/scooter-specifications-strip.png"
+              alt="Hydraulic Suspension, USB Charging, 5-6 HRS Charging Time, 100-150 KG Load Capacity, Available Colors"
+              width={875}
+              height={285}
+              loading="lazy"
+              className="w-full max-w-[680px] h-auto object-contain"
+            />
           </div>
 
           {/* Comparison Prompt */}

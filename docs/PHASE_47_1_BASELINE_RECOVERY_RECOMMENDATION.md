@@ -1,0 +1,17 @@
+# Phase 47.1 — Baseline Recovery Recommendation
+
+## Options
+
+| Option | Advantages | Risks/dependencies | Approval and verification |
+|---|---|---|---|
+| **A — Recover Phase 46 RC, selectively reconcile active fixes** | Brings together V1–V13, configurator/commerce, durable email/OTP/idempotency and the test set already associated with Phase 46; RC has local complete history/tree | RC is a different product tree with substantial UI changes; payment remains provider/owner blocked; pricing mismatch remains; broad application diff; Phase 46 test results are historical; local RC not on public remote | Owner must select RC as baseline and approve publication/recovery. Review all RC implementation/security, run active+RC regressions and isolated PG17 migration/integration tests. Preserve any selected active-branch fixes after code review. |
+| **B — Keep active branch, selectively restore verified RC components** | Smaller conceptual change if only missing required capabilities are restored; retains active branch’s current route/UI and report state | Components depend on one another: V10/V13 support OTP/idempotency/outbox; V11 commerce depends on config/pricing; V12 operations. Cherry-pick or partial restoration can create mismatched schemas/contracts/tests. CI currently lacks the explicit PG integration test call. | Owner approval needed for scope and implementation. Dependency graph and compatibility plan first; add forward-only migrations only after target DB evidence; test clean PG and existing customer/auth/booking flows. |
+| **C — New integration branch after authorization** | Isolates a reviewed integration candidate from both evidence refs; allows reproducible comparison and staged gates | Requires authorized branch creation/switch workflow and possibly publication; does not by itself resolve commercial price, provider, Docker/PG constraints; larger integration conflict/regression surface | Explicit owner authorization required. Define parent, preserve both refs, integrate only reviewed commits, run full tests and PG17 against clean isolated DB, review diff/security and customer journeys. |
+
+## Recommendation
+
+**Recommend Option A as the review baseline, not as an executed recovery.** The local hardened RC is the only inspected ref containing the complete V1–V13 and linked commerce/configurator/reliability source/test set, and has a contemporaneous Phase 46 report tied to its exact commit. However, its historical pass evidence is not current verification, the RC is not advertised by the public remote heads observed, and open price/provider decisions prevent commercial readiness. The active branch's workflow and example-env differences must be reconciled deliberately; do not treat the RC as automatically superior or production-ready.
+
+Before choosing A, require: (1) owner approval of baseline/ref; (2) owner decision on Veloce price and accessory quotation policy; (3) review of current CI behavior and secret configuration; (4) disposable PG17 migration + integration test; (5) full auth, reservation, test ride, payment fail-closed, notification and UI regression; (6) owner/provider approvals before any live payment/notification/deploy action. Option B is viable only if the owner explicitly wants to remain on the active tree and accepts a multi-commit, dependency-aware restoration project. Option C is not authorized in this phase.
+
+No branch, code, migration, CI workflow, or commercial value was changed.

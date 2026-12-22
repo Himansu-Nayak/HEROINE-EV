@@ -1,0 +1,55 @@
+/* HEROINE-EV — Kinetic Motion Language (KML) Accessibility & Pause Controls */
+
+/* User-initiated pause or background tab pause */
+[data-motion-paused="true"] .kml-beacon-ring,
+[data-motion-paused="true"] .kml-energy-flow-loop,
+[data-motion-paused="true"] .kml-hero-beam,
+[data-motion-paused="true"] .animate-ping,
+[data-motion-paused="true"] .animate-pulse,
+[data-kml-hidden="true"] .kml-beacon-ring,
+[data-kml-hidden="true"] .kml-energy-flow-loop,
+[data-kml-hidden="true"] .animate-ping,
+[data-kml-hidden="true"] .animate-pulse {
+  animation-play-state: paused !important;
+}
+
+[data-motion-paused="true"] .kml-reveal,
+[data-motion-paused="true"] .kml-hero-stagger-1,
+[data-motion-paused="true"] .kml-hero-stagger-2,
+[data-motion-paused="true"] .kml-hero-stagger-3,
+[data-motion-paused="true"] .kml-hero-stagger-4,
+[data-motion-paused="true"] .kml-hero-product-frame,
+[data-motion-paused="true"] .kml-hero-trace,
+[data-motion-paused="true"] .kml-panel-enter,
+[data-motion-paused="true"] .kml-drawer-enter {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kml-reveal,
+  .kml-hero-stagger-1,
+  .kml-hero-stagger-2,
+  .kml-hero-stagger-3,
+  .kml-hero-stagger-4,
+  .kml-hero-product-frame,
+  .kml-hero-trace,
+  .kml-hero-beam,
+  .kml-energy-stroke,
+  .kml-energy-flow-loop,
+  .kml-beacon-ring,
+  .kml-panel-enter,
+  .kml-drawer-enter,
+  .kml-trajectory-rail {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .kml-hero-beam {
+    display: none !important;
+  }
+}

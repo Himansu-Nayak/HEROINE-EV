@@ -7,6 +7,7 @@ import { Container } from '@/components/ui/Container';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { TelemetryMetric } from '@/components/ui/TelemetryMetric';
+import { PrecisionAssembly } from '@/components/motion/PrecisionAssembly';
 
 const pulseS = VEHICLES[0];
 
@@ -15,12 +16,12 @@ const TECH_SPEC_ROWS = [
   { label: '0–40 km/h Sprint', value: '2.9 seconds' },
   { label: 'True Top Velocity', value: '105 km/h (electronically governed)' },
   { label: 'Battery Architecture', value: '3.94 kWh Dual Removable HyperDrive™ (2 × 1.97 kWh)' },
-  { label: 'Pack Weight', value: '8.2 kg per removable cell (cast aluminum IP67)' },
+  { label: 'Pack Weight', value: 'Final production specification to be confirmed' },
   { label: 'Peak Motor Output', value: '11.5 kW Mid-Drive PMSM / 148 Nm @ Rear Wheel' },
   { label: 'Home Dock Pro Charge', value: '0–80% in 65 minutes (15A domestic socket)' },
-  { label: 'SuperGrid™ Station Swap', value: '90 seconds automated dual-cell swap' },
-  { label: 'Connected Core', value: 'HEROINE OS 4.0 · 5G eSIM · Smart NFC · OTA' },
-  { label: 'Braking & Safety', value: 'Dual-Channel ABS + Regenerative Eco-Brake + Guardian Fence' },
+  { label: 'Removable Pack System', value: 'Dual removable HyperDrive™ packs · dock compatibility to be confirmed' },
+  { label: 'Connected Core', value: 'HEROINE OS 4.0 — connected feature availability to be confirmed' },
+  { label: 'Braking & Safety', value: 'Regenerative braking; final brake and safety specification to be confirmed' },
 ];
 
 export default function PulseSDetailPage() {
@@ -39,48 +40,64 @@ export default function PulseSDetailPage() {
   return (
     <div className="flex flex-col w-full">
       {/* Hero */}
-      <section className="relative min-h-[82vh] flex flex-col justify-between bg-deep-black border-b border-surface-border overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <StitchImage
-            src="/images/stitch/10-close-up-editorial-studio-photograph-049b79b0.jpg"
-            alt="HEROINE Pulse S carbon-fiber fairing and LED matrix headlights"
-            priority
-            className="w-full h-full object-cover brightness-[0.72]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/45 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-deep-black/90 via-deep-black/30 to-transparent" />
-        </div>
-
-        <Container className="relative z-10 pt-space-xl pb-space-lg mt-auto">
-          <div className="max-w-3xl flex flex-col gap-space-md">
-            <span className="inline-flex w-max items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest">
-              Flagship Supersport // MY 2025
-            </span>
-            <h1 className="font-display-hero text-[2.75rem] md:text-display-hero text-pure-white uppercase leading-none">
-              HEROINE PULSE S
-            </h1>
-            <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl">
-              Sculpted by wind. Forged in carbon. Dual swappable HyperDrive™ architecture with
-              sub-3-second launch velocity.
-            </p>
-            <div className="flex flex-wrap items-center gap-space-md pt-2">
-              <Link
-                href={`/reserve?model=pulse-s&color=${activeColor.id}`}
-                className="px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink-lg"
-              >
-                Reserve Pulse S — {pulseS.priceFormatted}
-              </Link>
-              <Link
-                href="/test-ride/book?model=pulse-s"
-                className="px-space-xl py-3.5 rounded-full border border-primary text-primary font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary hover:text-deep-black transition-all"
-              >
-                Book Priority Test Ride
-              </Link>
+      <section className="relative py-space-2xl bg-deep-black border-b border-surface-border overflow-hidden">
+        <Container>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+            <div className="lg:col-span-6 flex flex-col gap-space-md">
+              <span className="inline-flex w-max items-center gap-2 px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary font-badge-pill text-badge-pill uppercase tracking-widest">
+                Flagship Supersport // MY 2025
+              </span>
+              <h1 className="font-display-hero text-[2.75rem] md:text-display-hero text-pure-white uppercase leading-none">
+                HEROINE PULSE S
+              </h1>
+              <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl">
+                Sculpted by wind. Forged in carbon. Dual swappable HyperDrive™ architecture with
+                sub-3-second launch velocity.
+              </p>
+              <div className="flex flex-wrap items-center gap-space-md pt-2">
+                <Link
+                  href={`/reserve?model=pulse-s&color=${activeColor.id}`}
+                  className="px-space-xl py-3.5 rounded-full bg-secondary-container text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-brand-pink halo-pink-lg"
+                >
+                  Reserve Pulse S — {pulseS.priceFormatted}
+                </Link>
+                <Link
+                  href="/test-ride/book?model=pulse-s"
+                  className="px-space-xl py-3.5 rounded-full border border-primary text-primary font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary hover:text-deep-black transition-all"
+                >
+                  Book Priority Test Ride
+                </Link>
+              </div>
             </div>
+            <div className="lg:col-span-6">
+              <div className="rounded-3xl bg-pure-white p-6 border border-surface-border flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeColor.image}
+                  alt={`HEROINE Pulse S in ${activeColor.name}`}
+                  width={818}
+                  height={758}
+                  loading="eager"
+                  decoding="sync"
+                  className="w-full max-w-[420px] h-auto object-contain"
+                />
+              </div>
+            </div>
+          </div>
+          <div className="mt-space-xl rounded-2xl bg-pure-white p-4 border border-surface-border flex items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/specifications/scooter-specifications-strip.png"
+              alt="Hydraulic Suspension, USB Charging, 5-6 HRS Charging Time, 100-150 KG Load Capacity, Available Colors"
+              width={875}
+              height={285}
+              loading="lazy"
+              className="w-full max-w-[640px] h-auto object-contain"
+            />
           </div>
         </Container>
 
-        <div className="relative z-10 bg-surface-dark/95 backdrop-blur-xl border-t border-surface-border py-space-md">
+        <div className="relative z-10 bg-surface-dark/95 backdrop-blur-xl border-t border-surface-border py-space-md mt-space-xl">
           <Container className="grid grid-cols-2 md:grid-cols-4 gap-gutter">
             <TelemetryMetric value="2.9" unit="SEC" label="0-40 km/h" accent="secondary" />
             <TelemetryMetric value="165" unit="KM" label="Certified IDC Range" accent="primary" />
@@ -101,8 +118,8 @@ export default function PulseSDetailPage() {
               Sculpted by wind. Forged in carbon.
             </h2>
             <p className="text-telemetry-muted font-body-md">
-              Switch between calibrated Synapse OS drive curves to preview live telemetry targets
-              before your test ride.
+              Switch between mode profiles to preview indicative range and speed targets for
+              each Pulse S drive mode.
             </p>
 
             {/* Drive Mode Segmented Switcher */}
@@ -236,9 +253,9 @@ export default function PulseSDetailPage() {
               HyperDrive™ Dual-Bay Architecture
             </h2>
             <p className="text-telemetry-muted font-body-md">
-              Two hot-swappable 60V 30Ah cast-aluminum battery modules unlock seamlessly from the
-              floorboard. Charge indoors via Home Dock Pro in 65 minutes or exchange at any
-              SuperGrid™ automated vault in 90 seconds.
+              Two removable 60V 30Ah cast-aluminum battery modules unlock from the floorboard.
+              Charge indoors with the compatible home dock (published 0–80% in about 65 minutes)
+              or explore verified public charging through the Odisha discovery portal.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
@@ -255,6 +272,38 @@ export default function PulseSDetailPage() {
               </Link>
             </div>
           </div>
+        </Container>
+      </section>
+
+      {/* Precision Assembly Architecture */}
+      <section className="py-space-xl bg-deep-black border-b border-surface-border">
+        <Container>
+          <PrecisionAssembly
+            title="HEROINE Pulse S Chassis & Powertrain Stack"
+            layers={[
+              {
+                id: 'monocoque',
+                code: 'LYR-01',
+                title: 'Aerospace Carbon Monocoque',
+                spec: 'Torsional +42%',
+                description: 'Die-cast alloy subframe with balanced 48:52 center of mass.',
+              },
+              {
+                id: 'cells',
+                code: 'LYR-02',
+                title: 'Dual HyperDrive™ Cells',
+                spec: '3.94 kWh · 165 km',
+                description: 'Two hot-swappable 60V 30Ah modules with IP67 thermal encapsulation.',
+              },
+              {
+                id: 'drive',
+                code: 'LYR-03',
+                title: '11.5 kW Mid-Drive PMSM',
+                spec: '105 km/h · 2.9s',
+                description: '148 Nm rear-wheel torque with regenerative eco-brake recovery.',
+              },
+            ]}
+          />
         </Container>
       </section>
 

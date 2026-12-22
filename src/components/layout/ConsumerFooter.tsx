@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { FOOTER_COLUMNS } from '@/data/navigation';
 import { Icon } from '@/components/ui/Icon';
 import { Container } from '@/components/ui/Container';
+import { MotionSignal } from '@/components/motion/MotionSignal';
+import { MotionPauseControl } from '@/components/motion/MotionPauseControl';
 
 export function ConsumerFooter() {
   const [email, setEmail] = useState('');
@@ -46,6 +48,41 @@ export function ConsumerFooter() {
   return (
     <footer className="w-full bg-surface-container-lowest border-t border-surface-border text-on-surface-variant pt-space-2xl pb-space-xl">
       <Container>
+        <div className="mb-space-xl pb-space-lg border-b border-surface-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-4 bg-pure-white rounded-xl px-4 py-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/heroine-ev-logo.png"
+              alt="HEROINE-EV — Odisha. Powered by Electric."
+              width={204}
+              height={185}
+              loading="lazy"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+          <div className="inline-flex flex-wrap items-center gap-4 bg-pure-white rounded-xl px-4 py-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/kampa-infra-logo.png"
+              alt="Kampa Infra & Renewable Energy Developers Private Limited"
+              width={1086}
+              height={362}
+              loading="lazy"
+              className="h-8 w-auto object-contain"
+            />
+            <span className="h-6 w-px bg-black/15" aria-hidden="true" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/brand/kmmpl-logo.jpg"
+              alt="KMMPL"
+              width={255}
+              height={413}
+              loading="lazy"
+              className="h-8 w-auto object-contain"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-gutter pb-space-2xl border-b border-surface-border">
           {FOOTER_COLUMNS.map((col) => (
             <div key={col.title} className="flex flex-col gap-space-sm">
@@ -70,13 +107,13 @@ export function ConsumerFooter() {
               Newsletter
             </span>
             <div className="flex items-center gap-space-xs mb-space-xs">
-              <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
+              <MotionSignal accent="primary" size="sm" />
               <span className="font-badge-pill text-badge-pill uppercase text-primary">
-                Telemetry Feed Live
+                Odisha Updates
               </span>
             </div>
             <p className="font-body-sm text-body-sm text-telemetry-muted mb-space-xs">
-              Direct engineering dispatches and rollout updates.
+              Odisha network updates and platform dispatches. No spam.
             </p>
             <form onSubmit={handleSubscribe} className="flex flex-col gap-space-xs" noValidate>
               <div className="flex items-center rounded-full bg-surface-dark border border-surface-border px-space-sm py-1.5 focus-within:border-primary">
@@ -115,10 +152,18 @@ export function ConsumerFooter() {
           </div>
         </div>
 
+        <p className="font-body-sm text-body-sm text-telemetry-muted border-b border-surface-border py-space-md">
+          400+ EV charging stations have been reported statewide across Odisha (606 installed
+          public stations: 165 fast, 441 slow; PIB PRID=2204635, 16 Dec 2025). HEROINE-EV does not
+          claim ownership or operation of independently reported stations; HEROINE-EV owned,
+          partner, and planned station counts remain 0 verified pending documentary and live
+          telemetry confirmation.
+        </p>
+
         <div className="pt-space-lg flex flex-col md:flex-row items-center justify-between gap-gutter">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-space-md">
             <span className="font-label-data text-label-data text-telemetry-muted">
-              © 2025 HEROINE MOTOR CORP.
+              © 2026 HEROINE-EV · KAMPA INFRA AND RENEWABLE ENERGY DEVELOPER PRIVATE LIMITED
             </span>
             <Link
               href="/privacy"
@@ -140,7 +185,7 @@ export function ConsumerFooter() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-space-md">
+          <div className="flex flex-wrap items-center gap-space-sm sm:gap-space-md">
             <div className="flex items-center gap-space-sm text-telemetry-muted">
               <Link
                 href="/technology"
@@ -164,9 +209,10 @@ export function ConsumerFooter() {
                 <Icon name="share" className="text-[18px]" />
               </Link>
             </div>
+            <MotionPauseControl />
             <div className="flex items-center gap-space-xs px-space-sm py-1 rounded-full border border-surface-border text-telemetry-muted font-badge-pill text-badge-pill uppercase">
               <Icon name="language" className="text-[14px]" />
-              <span>Global · EN</span>
+              <span>Odisha · EN</span>
             </div>
           </div>
         </div>

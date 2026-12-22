@@ -8,19 +8,19 @@ import { calculateCommuteSavings, formatInr } from '@/lib/formatters';
 import { Icon } from '@/components/ui/Icon';
 import { StitchImage } from '@/components/ui/StitchImage';
 import { Container } from '@/components/ui/Container';
+import { TelemetryCounter } from '@/components/motion/TelemetryCounter';
 
 export function VehicleLineupSection() {
-  const [filter, setFilter] = useState<'all' | 'performance' | 'touring'>('all');
+  const [filter, setFilter] = useState<'all' | 'performance' | 'touring' | 'urban'>('all');
   const [selectedColors, setSelectedColors] = useState<Record<string, string>>({
-    'pulse-s': 'stealth-obsidian',
+    'pulse-s': 'cyber-quartz',
     'apex-gt': 'midnight-core',
     'veloce-urban': 'pure-polar',
   });
 
   const filteredVehicles = VEHICLES.filter((v) => {
     if (filter === 'all') return true;
-    if (filter === 'performance') return v.category === 'performance' || v.category === 'urban';
-    return v.category === 'touring';
+    return v.category === filter;
   });
 
   return (
@@ -29,32 +29,33 @@ export function VehicleLineupSection() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-space-xl">
           <div className="flex flex-col gap-space-xs">
             <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-              Bespoke Engineering
+              Odisha-Ready Lineup
             </span>
             <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg uppercase text-pure-white">
-              Engineered For The Radical
+              Engineered For Everyday Electric Riding
             </h2>
             <p className="font-body-md text-body-md text-telemetry-muted">
-              Select your chassis profile. Every model features swappable architecture.
+              Three electric scooters for city commutes, weekend rides, and long-distance touring.
+              Published specifications shown; confirm final delivery details before purchase.
             </p>
           </div>
 
           <div
-            role="tablist"
-            aria-label="Filter vehicle chassis"
-            className="inline-flex p-1 bg-surface-dark rounded-full border border-surface-border w-max"
+            role="group"
+            aria-label="Filter vehicle lineup"
+            className="inline-flex flex-wrap p-1 bg-surface-dark rounded-2xl sm:rounded-full border border-surface-border max-w-full"
           >
             {[
               { id: 'all', label: 'All Models' },
               { id: 'performance', label: 'Supersport' },
               { id: 'touring', label: 'Touring' },
+              { id: 'urban', label: 'City' },
             ].map((tab) => {
               const active = filter === tab.id;
               return (
                 <button
                   key={tab.id}
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   type="button"
                   onClick={() => setFilter(tab.id as typeof filter)}
                   className={`px-space-md py-1.5 rounded-full font-badge-pill text-badge-pill uppercase transition-all cursor-pointer ${
@@ -104,19 +105,18 @@ export function VehicleLineupSection() {
                   ? 'bg-secondary-container text-pure-white hover:bg-brand-pink'
                   : 'border border-surface-border text-pure-white hover:bg-surface-bright hover:border-primary';
 
-            const detailHref =
-              vehicle.slug === 'pulse-s' ? '/vehicles/pulse-s' : `/vehicles?model=${vehicle.slug}`;
+            const detailHref = `/vehicles/${vehicle.slug}`;
 
             return (
               <article
                 key={vehicle.id}
-                className={`group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} transition-all duration-300 overflow-hidden`}
+                className={`kml-card-precision group flex flex-col bg-surface-dark rounded-lg border border-surface-border ${hoverBorder} overflow-hidden`}
               >
-                <div className="relative h-64 w-full bg-surface-container-lowest overflow-hidden">
+                <div className="relative h-64 w-full bg-pure-white p-4 flex items-center justify-center overflow-hidden">
                   <StitchImage
                     src={activeColor.image || vehicle.image}
                     alt={`${vehicle.alt} (${activeColor.name})`}
-                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                    className="max-h-56 w-auto object-contain object-center group-hover:scale-105 transition-transform duration-500"
                   />
                   <span
                     className={`absolute top-space-md left-space-md px-space-sm py-1 bg-surface-dark/90 backdrop-blur-md font-badge-pill text-badge-pill uppercase rounded-full border ${badgeColor}`}
@@ -183,10 +183,10 @@ export function VehicleLineupSection() {
                               setSelectedColors((prev) => ({ ...prev, [vehicle.id]: cw.id }))
                             }
                             style={{ backgroundColor: cw.hex }}
-                            className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                            className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
                               isSelected
-                                ? `border-2 ${cw.ringClass} scale-125`
-                                : 'border border-surface-border hover:scale-110'
+                                ? `border-2 ${cw.ringClass} scale-110`
+                                : 'border border-surface-border hover:scale-105'
                             }`}
                           />
                         );
@@ -199,15 +199,16 @@ export function VehicleLineupSection() {
 
                   <div className="flex items-center gap-space-sm pt-space-xs">
                     <Link
-                      href={`/reserve?model=${vehicle.id}&color=${activeColor.id}`}
-                      className={`flex-1 py-2.5 rounded-full font-badge-pill text-badge-pill uppercase tracking-widest text-center transition-colors ${ctaClass}`}
+                      href={`/vehicles/configure?model=${vehicle.id}&color=${activeColor.id}`}
+                      aria-label={`Configure ${vehicle.name} in ${activeColor.name}`}
+                      className={`kml-cta-torque flex-1 py-2.5 rounded-full font-badge-pill text-badge-pill uppercase tracking-widest text-center ${ctaClass}`}
                     >
                       Configure
                     </Link>
                     <Link
                       href={detailHref}
                       aria-label={`View ${vehicle.name} details`}
-                      className="p-2.5 rounded-full border border-surface-border text-pure-white hover:border-primary transition-colors flex items-center justify-center"
+                      className="kml-regen-chip p-2.5 rounded-full border border-surface-border text-pure-white hover:border-primary flex items-center justify-center"
                     >
                       <Icon name="arrow_outward" className="text-[18px]" />
                     </Link>
@@ -236,14 +237,15 @@ export function SavingsTeaserSection() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
             <div className="lg:col-span-5 flex flex-col gap-space-sm">
               <span className="font-badge-pill text-badge-pill text-secondary uppercase tracking-widest">
-                Economic Velocity
+                Running-Cost Estimator
               </span>
               <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase">
-                Decimate Fuel Overhead.
+                Estimate Your Savings.
               </h2>
               <p className="font-body-md text-body-md text-telemetry-muted">
-                ICE scooters burn ₹2.8 per kilometer in petrol and maintenance. The HEROINE Pulse S
-                costs less than ₹0.22 per kilometer on off-peak domestic grid electricity.
+                Illustrative estimate using standard petrol and domestic electricity assumptions.
+                The HEROINE Pulse S running cost depends on local electricity tariff, riding style,
+                and battery condition.
               </p>
               <div className="flex items-center gap-space-md pt-space-md">
                 <Link
@@ -292,7 +294,7 @@ export function SavingsTeaserSection() {
                     Standard Petrol 125cc
                   </span>
                   <span className="font-headline-md text-headline-md text-telemetry-muted line-through">
-                    {formatInr(annualPetrol)}/yr
+                    <TelemetryCounter value={annualPetrol} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                   <span className="font-body-sm text-body-sm text-telemetry-muted mt-0.5">
                     Based on ₹103/L fuel
@@ -304,7 +306,7 @@ export function SavingsTeaserSection() {
                     HEROINE Pulse S
                   </span>
                   <span className="font-headline-md text-headline-md text-primary font-bold">
-                    {formatInr(annualEv)}/yr
+                    <TelemetryCounter value={annualEv} formatter={(n) => `${formatInr(n)}/yr`} />
                   </span>
                   <span className="font-body-sm text-body-sm text-pure-white mt-0.5">
                     Dual-Cell Efficiency
@@ -317,7 +319,7 @@ export function SavingsTeaserSection() {
                   Net 3-Year Pocket Savings:
                 </span>
                 <span className="font-headline-sm text-headline-sm text-secondary font-bold">
-                  {formatInr(threeYearSavings)}
+                  <TelemetryCounter value={threeYearSavings} formatter={formatInr} />
                 </span>
               </div>
             </div>
@@ -339,16 +341,18 @@ export function CockpitMockupCard() {
         <div className="flex items-center justify-between pb-space-xs border-b border-surface-border">
           <div className="flex items-center gap-space-xs">
             <Icon name="bluetooth_connected" className="text-primary text-[18px]" />
-            <span className="font-label-data text-label-data text-pure-white">PULSE S · LINKED</span>
+            <span className="font-label-data text-label-data text-pure-white">
+              COCKPIT PREVIEW · ILLUSTRATIVE
+            </span>
           </div>
           <span className="font-badge-pill text-badge-pill text-secondary uppercase">
-            {preCool ? 'COOLING ACTIVE' : 'STANDBY 98%'}
+            {preCool ? 'PRE-COOL PREVIEW' : 'DEMO STATE'}
           </span>
         </div>
 
-        {/* Live Circular Telemetry Graphic */}
+        {/* Illustrative Telemetry Graphic */}
         <div className="relative flex flex-col items-center justify-center py-space-sm">
-          <svg className="w-48 h-48 -rotate-90" viewBox="0 0 120 120" aria-label="142 km remaining range gauge">
+          <svg className="w-48 h-48 -rotate-90" viewBox="0 0 120 120" aria-label="Illustrative range gauge preview">
             <circle cx="60" cy="60" r="50" fill="transparent" stroke="#242424" strokeWidth="8" />
             <circle
               cx="60"
@@ -367,16 +371,16 @@ export function CockpitMockupCard() {
               142
             </span>
             <span className="font-label-data text-label-data text-telemetry-muted uppercase mt-1">
-              KM REMAINING
+              KM REMAINING (PREVIEW)
             </span>
             <span className="font-badge-pill text-[10px] text-primary uppercase mt-1">
-              DUAL PACK BALANCED
+              NOT LIVE VEHICLE DATA
             </span>
           </div>
         </div>
 
         {/* Interactive Quick Command Strip */}
-        <div className="grid grid-cols-3 gap-space-xs text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-xs text-center">
           <button
             type="button"
             onClick={() => setUnlocked((v) => !v)}
@@ -429,17 +433,17 @@ export function CockpitMockupCard() {
           </button>
         </div>
 
-        {/* Recent Telemetry Log */}
+        {/* Illustrative Interaction Log */}
         <div className="bg-surface p-space-sm rounded-md border border-surface-border flex items-center justify-between">
           <div>
             <span className="font-label-data text-[11px] text-telemetry-muted uppercase">
-              Last Trip · 18.4 km (Demo)
+              Illustrative Preview State
             </span>
             <div className="font-headline-sm text-body-md text-pure-white">
-              Eco-Regen Saved 1.8 kWh
+              Interface Demo Controls
             </div>
           </div>
-          <span className="font-headline-sm text-body-sm text-primary font-bold">+12%</span>
+          <span className="font-label-data text-[10px] text-primary uppercase">DEMO</span>
         </div>
       </div>
     </div>
@@ -464,14 +468,14 @@ export function DealerBannerSearch() {
       <div className="flex-1 flex items-center bg-deep-black rounded-full border border-surface-border px-space-md py-2 focus-within:border-primary">
         <Icon name="pin_drop" className="text-telemetry-muted mr-space-xs text-[20px]" />
         <label htmlFor="home-dealer-search" className="sr-only">
-          Enter City or 6-Digit PIN Code
+          Enter Odisha city or 6-Digit PIN Code
         </label>
         <input
           id="home-dealer-search"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Enter City or 6-Digit PIN Code (e.g. 560001)"
+          placeholder="Enter Odisha city or PIN Code (e.g. Bhubaneswar or 751001)"
           className="w-full bg-transparent text-pure-white font-body-sm outline-none placeholder-telemetry-muted"
         />
       </div>
@@ -479,7 +483,7 @@ export function DealerBannerSearch() {
         type="submit"
         className="inline-flex items-center justify-center px-space-xl py-3 rounded-full bg-primary text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest hover:bg-primary-fixed transition-colors cursor-pointer"
       >
-        Find Studio
+        Search Odisha Network
       </button>
     </form>
   );
@@ -488,19 +492,19 @@ export function DealerBannerSearch() {
 const HOME_FAQS = [
   {
     q: 'How does the swappable dual-pack battery system work?',
-    a: 'The HEROINE Pulse S houses two independent HyperDrive™ battery packs under the footboard. You can charge them directly inside the vehicle using the onboard port, or unlock and remove either cell (8.2 kg each) to charge indoors with the included Home Dock Pro. The vehicle can also run seamlessly on a single pack at limited top speed if one is charging.',
+    a: 'The HEROINE Pulse S is designed around two removable HyperDrive™ battery packs. You can charge them inside the vehicle or remove the packs for indoor charging with the compatible dock. Published range and charging figures are shown on the model page; confirm delivered specifications and charging accessories before purchase.',
   },
   {
-    q: 'What is the real-world range compared to IDC test figures?',
-    a: 'While the official IDC test cycle certificates 165 km, our real-world Dynamic Mode testing delivers a reliable 135 km with a 75 kg rider at city commuting speeds. In Ludicrous Sport mode with rapid full-throttle pulls, you can expect an exhilarating 105 km range.',
+    q: 'What do the IDC range and real-world range figures mean?',
+    a: 'The IDC (Indian Driving Cycle) figure is a standardized laboratory test result. Real-world range varies with rider weight, terrain, weather, tyre pressure, and riding style. Treat published range as an indicative certified figure and ask for a test ride to evaluate your typical route.',
   },
   {
-    q: 'What warranty and roadside protection is included?',
-    a: 'Every HEROINE vehicle includes a comprehensive 5-Year / 60,000 km battery and powertrain warranty target (final commercial terms to be confirmed upon delivery), alongside 24/7 Roadside Assistance and SuperGrid automated swapping access.',
+    q: 'What warranty and roadside support is available?',
+    a: 'Warranty terms and roadside support coverage are subject to final confirmation. You can review current coverage notes and submit a warranty claim or roadside request through the Ownership portal; submitted requests are routed to the central Odisha operations queue.',
   },
   {
     q: 'How do I get delivery and registration completed?',
-    a: 'Our digital onboarding handles RTO registration, state EV subsidy documentation, and high-security registration plates (HSRP). You can collect your prepared vehicle at any Experience Center or select contactless doorstep white-glove delivery.',
+    a: 'Share your Odisha district and PIN code during enquiry or reservation. The team will confirm RTO registration documents, applicable state EV incentives, and delivery or handover arrangements. Physical locations are listed only after documentary verification.',
   },
 ];
 

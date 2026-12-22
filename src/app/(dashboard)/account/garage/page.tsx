@@ -20,7 +20,7 @@ const INITIAL_FLEET: FleetUnit[] = [
     id: 'unit-1',
     model: 'HEROINE Pulse S',
     vin: 'HRN-EV-2025-APEX-00942',
-    reg: 'KA 01 EV 9042',
+    reg: 'OD 02 EV 9042',
     soc: 84,
     rangeKm: 142,
     image: '/images/bespoke/asset_pulse_s_studio.png',
@@ -29,7 +29,7 @@ const INITIAL_FLEET: FleetUnit[] = [
     id: 'unit-2',
     model: 'HEROINE Veloce Urban',
     vin: 'HRN-EV-2025-VEL-00418',
-    reg: 'KA 03 EV 4118',
+    reg: 'OD 05 EV 4118',
     soc: 96,
     rangeKm: 118,
     image: '/images/bespoke/asset_pulse_s_pavilion.png',
@@ -52,14 +52,14 @@ export default function DigitalGaragePage() {
       id: `unit-${Date.now()}`,
       model: newModel,
       vin: newVin.trim().toUpperCase(),
-      reg: 'PROVISIONED (DEMO)',
+      reg: 'PREVIEW ENTRY',
       soc: 100,
       rangeKm: newModel.includes('Apex') ? 210 : 165,
       image: '/images/stitch/03-futuristic-black-and-crimson-electri-25a5e882.jpg',
     };
     setFleet((prev) => [...prev, unit]);
     setNewVin('');
-    setStatusMsg(`Cryptographic VIN ${unit.vin} provisioned to Demo Fleet.`);
+    setStatusMsg(`VIN ${unit.vin} added to Preview Garage.`);
   };
 
   return (
@@ -67,7 +67,7 @@ export default function DigitalGaragePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-            Connected Fleet Telemetry // Verified Demo
+            Connected Fleet Telemetry // Illustrative Preview
           </span>
           <h1 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
             DIGITAL GARAGE // FLEET COMMAND
@@ -120,13 +120,13 @@ export default function DigitalGaragePage() {
         <div className="flex items-center gap-2 text-primary">
           <Icon name="verified_user" className="text-[20px]" />
           <span className="font-badge-pill text-badge-pill uppercase">
-            FIPS 140-3 Style Demo Provisioning
+            Local Preview Provisioning
           </span>
         </div>
         <h2 className="font-headline-md text-pure-white uppercase">
           Register New Vehicle to Fleet
         </h2>
-        <form onSubmit={handleProvision} className="flex flex-col md:flex-row gap-3">
+        <form onSubmit={handleProvision} className="flex flex-col lg:flex-row gap-3">
           <select
             aria-label="Vehicle Model"
             value={newModel}

@@ -9,10 +9,10 @@ import { careerApplicationSchema } from '@/lib/validation';
 
 const DEPTS = [
   'All Roles',
-  'Synapse OS & Firmware',
+  'HEROINE OS & Firmware',
   'Powertrain & Battery',
   'Industrial Design',
-  'SuperGrid Ops',
+  'Charging Network Ops',
 ] as const;
 
 export default function CareersPage() {

@@ -1,12 +1,38 @@
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 
 const PORT = 3099;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-const server = spawn('npx', ['next', 'start', '-p', String(PORT)], {
-  shell: true,
-  stdio: ['ignore', 'pipe', 'pipe'],
+// Synthetic, non-secret smoke-test environment: satisfies the production startup
+// guard without connecting to any real service. The backend URL is intentionally
+// unreachable so offline API failure paths remain testable.
+const SMOKE_ENV = {
+  ...process.env,
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgresql://smoke_placeholder:smoke_placeholder@127.0.0.1:55432/heroine_smoke_placeholder',
+  OTP_HASH_SECRET: 'smoke-test-only-otp-hash-secret-32-chars',
+  NEXT_PUBLIC_SITE_URL: 'https://heroineev.com',
+  NEXT_PUBLIC_API_BASE_URL: 'http://127.0.0.1:58123/api/v1',
+  RESEND_API_KEY: 're_smoke_placeholder_only',
+  RESEND_FROM_EMAIL: 'HEROINE-EV <no-reply@heroineev.com>',
+  RESEND_WEBHOOK_SECRET: 'whsec_smoke_placeholder_only',
+  ADMIN_NOTIFICATION_EMAIL: 'ops@heroineev.com',
+  HEROINE_TRUSTED_PROXY_HOPS: '0',
+};
+
+const server = spawn(
+  process.execPath,
+  [resolve('node_modules/next/dist/bin/next'), 'start', '-p', String(PORT)],
+  {
+    windowsHide: true,
+    stdio: 'ignore',
+    env: SMOKE_ENV,
+  }
+);
+const serverExit = new Promise((resolveExit) => {
+  server.once('exit', (code, signal) => resolveExit({ code, signal }));
 });
 
 async function waitForServer() {
@@ -30,6 +56,8 @@ try {
     '/menu',
     '/vehicles',
     '/vehicles/pulse-s',
+    '/vehicles/apex-gt',
+    '/vehicles/veloce-urban',
     '/vehicles/compare',
     '/pricing',
     '/accessories',
@@ -38,6 +66,8 @@ try {
     '/test-ride/pass',
     '/dealers',
     '/dealers/indiranagar',
+    '/dealers/koramangala',
+    '/contact/inquiry',
     '/charging',
     '/charging/locator',
     '/charging/calculator',
@@ -65,6 +95,14 @@ try {
     '/account/documents',
     '/account/settings',
     '/account/login',
+    '/admin/dashboard',
+    '/admin/crm/leads',
+    '/admin/dealers',
+    '/admin/test-rides',
+    '/admin/reservations',
+    '/admin/notifications',
+    '/admin/reports',
+    '/admin/settings',
     '/sitemap.xml',
     '/robots.txt',
   ];
@@ -79,6 +117,15 @@ try {
       // Check security header
       assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      const csp = res.headers.get('content-security-policy') || '';
+      assert.ok(csp.includes("default-src 'self'"), 'CSP default-src missing');
+      assert.ok(csp.includes('object-src \'none\''), 'CSP object-src missing');
+      assert.ok(!csp.includes('*'), 'CSP must not contain wildcard sources');
+      assert.equal(res.headers.get('x-dns-prefetch-control'), 'off');
+      assert.ok(res.headers.get('referrer-policy'));
+      assert.ok(res.headers.get('permissions-policy'));
+      // HSTS must remain off unless explicitly enabled for a verified HTTPS deployment.
+      assert.equal(res.headers.get('strict-transport-security'), null);
     }
   }
   console.log(`All ${routes.length} routes returned HTTP 200 + security headers verified`);
@@ -91,37 +138,45 @@ try {
   });
   assert.equal(badNews.status, 400);
 
-  const okNews = await fetch(`${BASE}/api/newsletter`, {
+  const offlineNews = await fetch(`${BASE}/api/newsletter`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'pilot@example.com' }),
   });
-  assert.equal(okNews.status, 200);
-  const okNewsJson = await okNews.json();
-  assert.equal(okNewsJson.ok, true);
+  assert.equal(offlineNews.status, 503);
+  const offlineNewsJson = await offlineNews.json();
+  assert.equal(offlineNewsJson.ok, false);
+  assert.equal(offlineNewsJson.persisted, false);
 
-  const okRide = await fetch(`${BASE}/api/test-rides`, {
+  const unverifiedRide = await fetch(`${BASE}/api/test-rides`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       modelId: 'pulse-s',
       variant: 'Pulse S // Hyper Dual-Pack',
       experienceMode: 'studio',
-      city: 'Bengaluru',
-      locationName: 'HEROINE Studio Indiranagar',
-      date: '2026-12-05',
+      city: 'Bhubaneswar',
+      locationName: 'HEROINE Studio Bhubaneswar',
+      date: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
       timeSlot: '11:00 AM',
       fullName: 'Aarav Mehta',
       phone: '9876543210',
       email: 'aarav@example.com',
-      licenseNumber: 'KA01202200194',
+      licenseNumber: 'OD02202200194',
       consent: true,
     }),
   });
-  assert.equal(okRide.status, 200);
-  const rideJson = await okRide.json();
-  assert.ok(rideJson.passCode.startsWith('HRN-'));
-  console.log('API validation & prototype endpoints verified cleanly.');
+  assert.equal(unverifiedRide.status, 401);
+  const rideJson = await unverifiedRide.json();
+  assert.equal(rideJson.ok, false);
+  console.log('API validation, mandatory OTP fail-closed (401), and truthful 503 backend-offline failure verified cleanly.');
 } finally {
-  server.kill();
+  if (server.exitCode === null && !server.killed) {
+    server.kill();
+  }
+  const stopped = await Promise.race([
+    serverExit.then(() => true),
+    new Promise((resolveExit) => setTimeout(() => resolveExit(false), 5000)),
+  ]);
+  if (!stopped) throw new Error('Next.js smoke-test server did not stop within 5 seconds');
 }

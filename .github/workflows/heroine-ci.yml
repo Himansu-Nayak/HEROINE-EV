@@ -1,0 +1,399 @@
+name: HEROINE-EV CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'rc/**'
+      - 'chore/**'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  NEXT_TELEMETRY_DISABLED: '1'
+  TZ: UTC
+
+jobs:
+  frontend-ci:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SITE_URL: https://heroineev.com
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:58123/api/v1
+      NEXT_PUBLIC_PROTOTYPE_MODE: 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Prepare CI report directory
+        run: mkdir -p ci-reports
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-reports/frontend-npm-ci.log
+
+      - name: TypeScript typecheck
+        run: |
+          set -euo pipefail
+          npm run typecheck 2>&1 | tee ci-reports/frontend-typecheck.log
+
+      - name: ESLint
+        run: |
+          set -euo pipefail
+          npm run lint 2>&1 | tee ci-reports/frontend-lint.log
+
+      - name: Node.js regression, security, and accessibility-source tests
+        run: |
+          set -euo pipefail
+          mapfile -t TEST_FILES < <(find tests -maxdepth 1 -type f -name '*.test.mjs' ! -name 'phase26_postgres_integration.test.mjs' | sort)
+          if [[ ${#TEST_FILES[@]} -eq 0 ]]; then
+            echo "No Node test files discovered." >&2
+            exit 1
+          fi
+          echo "Discovered ${#TEST_FILES[@]} Node test files (PostgreSQL integration excluded)."
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination=ci-reports/frontend-node-junit.xml \
+            "${TEST_FILES[@]}" 2>&1 | tee ci-reports/frontend-node-tests.log
+
+      - name: Next.js production build (synthetic CI environment)
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee ci-reports/frontend-build.log
+
+      - name: Route, API-validation, and security-header smoke test
+        run: |
+          set -euo pipefail
+          node tests/e2e_routes.mjs 2>&1 | tee ci-reports/frontend-e2e-routes.log
+
+      - name: Upload frontend reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-ci-reports
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Write frontend CI summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Frontend CI — ${{ job.status }}"
+            echo ""
+            echo '- Logs and JUnit XML: `frontend-ci-reports` artifact under `ci-reports/`'
+            echo '- Node tests exclude `phase26_postgres_integration.test.mjs` (covered by PostgreSQL job)'
+            echo '- Build/route smoke test uses synthetic non-secret CI environment values only'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ job.status }}" != "success" ]]; then
+            echo "Frontend CI failed; inspect the failing step and uploaded frontend reports." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  backend-ci:
+    name: Backend CI (Java 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Prepare CI report directory
+        run: mkdir -p ci-reports
+
+      - name: Resolve dependencies and compile backend
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -f backend/pom.xml -DskipTests test-compile 2>&1 | tee ci-reports/backend-dependency-resolution.log
+
+      - name: Run backend unit, guard, security, and payment tests
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -f backend/pom.xml test 2>&1 | tee ci-reports/backend-tests.log
+
+      - name: Upload backend reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-ci-reports
+          path: |
+            ci-reports/
+            backend/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Write backend CI summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Backend CI (Java 21) — ${{ job.status }}"
+            echo ""
+            echo '- Maven dependency resolution and test logs: `backend-ci-reports` artifact under `ci-reports/`'
+            echo '- Surefire JUnit XML/text reports: `backend-ci-reports` artifact under `backend/target/surefire-reports/`'
+            echo '- Default Maven profile runs unit, production-guard, security, and payment tests; disposable PostgreSQL group is excluded and run in its dedicated job'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ job.status }}" != "success" ]]; then
+            echo "Backend CI failed; inspect `ci-reports/backend-tests.log` and uploaded Surefire reports." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  postgres-17-integration:
+    name: PostgreSQL 17 Migration & Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL 17 binaries (PGDG)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
+          /usr/lib/postgresql/17/bin/postgres --version
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Prepare CI report directory
+        run: mkdir -p ci-reports
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-reports/postgres-npm-ci.log
+
+      - name: Run disposable PostgreSQL 17 guard, migration, and integration tests
+        run: |
+          set -euo pipefail
+          bash scripts/test/run-disposable-postgres.sh 2>&1 | tee ci-reports/postgres-17-integration.log
+
+      - name: Upload PostgreSQL reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-17-reports
+          path: |
+            ci-reports/
+            backend/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Write PostgreSQL integration summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## PostgreSQL 17 Migration & Integration — ${{ job.status }}"
+            echo ""
+            if grep -q 'Disposable PostgreSQL run completed and its owned temporary directory was removed.' ci-reports/postgres-17-integration.log 2>/dev/null; then
+              echo '- Result: disposable PostgreSQL 17 cluster, guard tests, migration verification, and PostgreSQL integration tests completed; owned temporary directory removed'
+            else
+              echo '- Result: run did not complete cleanly; inspect `postgres-17-integration.log` in the `postgres-17-reports` artifact'
+            fi
+            echo '- Isolation: unique run ID, random loopback non-5432 port, random credentials, ownership marker, and trap-based cleanup on success or failure'
+            echo '- No production database, production credentials, or production network target is used'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  security-hygiene:
+    name: Security & Supply-Chain Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Prepare CI report directory
+        run: mkdir -p ci-reports
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund 2>&1 | tee ci-reports/security-npm-ci.log
+
+      - name: Audit production dependencies
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --audit-level=high 2>&1 | tee ci-reports/npm-audit.log
+
+      - name: Check tracked files for prohibited artifacts and secret patterns
+        run: |
+          set -euo pipefail
+          node scripts/ci/check-repository-hygiene.mjs 2>&1 | tee ci-reports/repository-hygiene.log
+
+      - name: Check changed-file whitespace hygiene
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base="$PR_BASE_SHA"
+          elif [[ "$EVENT_NAME" == "push" && "$EVENT_BEFORE" =~ ^[0-9a-f]{40}$ && "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+            base="$EVENT_BEFORE"
+          else
+            if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            fi
+            base="$(git merge-base refs/remotes/origin/main HEAD)"
+            if [[ "$base" == "$(git rev-parse HEAD)" ]]; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"
+            fi
+          fi
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "Unable to resolve a valid diff base commit: ${base:-<empty>}" >&2
+            exit 1
+          fi
+          echo "Checking whitespace on ${base}...HEAD (docs excluded for legacy Markdown line-break whitespace)."
+          git diff --check "${base}...HEAD" -- . ':(exclude)docs' 2>&1 | tee ci-reports/git-diff-check.log
+
+      - name: Validate deployment shell syntax and workflow YAML
+        run: |
+          set -euo pipefail
+          for f in deployment/scripts/*.sh deployment/scripts/lib/*.sh deployment/host/*.sh; do
+            bash -n "$f"
+          done
+          node -e "const fs=require('fs'), yaml=require('js-yaml'); yaml.load(fs.readFileSync('.github/workflows/heroine-deploy.yml','utf8'));" \
+            2>&1 | tee ci-reports/deploy-syntax.log
+
+      - name: Run Linux host-provisioning dry-run tests
+        run: |
+          set -euo pipefail
+          bash deployment/scripts/test-provision-host.sh 2>&1 | tee ci-reports/provision-host-tests.log
+
+      - name: Upload security hygiene reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-hygiene-reports
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Write security hygiene summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Security & Supply-Chain Hygiene — ${{ job.status }}"
+            echo ""
+            echo '- Production dependency audit (`npm audit --omit=dev --audit-level=high`)'
+            echo '- Tracked-file prohibition checks for env files, dumps, key material, caches, and generated reports'
+            echo '- High-confidence credential-pattern scan that reports path/line only and never prints matched values'
+            echo '- Changed-file whitespace check (`git diff --check`), excluding legacy `docs/` line-break whitespace'
+            echo '- Logs: `security-hygiene-reports` artifact under `ci-reports/`'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ job.status }}" != "success" ]]; then
+            echo "Security hygiene failed; inspect `ci-reports/npm-audit.log`, `repository-hygiene.log`, and `git-diff-check.log`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  ci-acceptance-gate:
+    name: CI Acceptance Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - frontend-ci
+      - backend-ci
+      - postgres-17-integration
+      - security-hygiene
+    if: always()
+    steps:
+      - name: Enforce all mandatory CI jobs passed
+        env:
+          FRONTEND_RESULT: ${{ needs.frontend-ci.result }}
+          BACKEND_RESULT: ${{ needs.backend-ci.result }}
+          POSTGRES_RESULT: ${{ needs.postgres-17-integration.result }}
+          SECURITY_RESULT: ${{ needs.security-hygiene.result }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## CI Acceptance Gate"
+            echo ""
+            echo "| Mandatory job | Result |"
+            echo "| --- | --- |"
+            echo "| frontend-ci | \`${FRONTEND_RESULT}\` |"
+            echo "| backend-ci | \`${BACKEND_RESULT}\` |"
+            echo "| postgres-17-integration | \`${POSTGRES_RESULT}\` |"
+            echo "| security-hygiene | \`${SECURITY_RESULT}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for entry in \
+            "frontend-ci=${FRONTEND_RESULT}" \
+            "backend-ci=${BACKEND_RESULT}" \
+            "postgres-17-integration=${POSTGRES_RESULT}" \
+            "security-hygiene=${SECURITY_RESULT}"; do
+            job_name="${entry%%=*}"
+            result="${entry#*=}"
+            if [[ "$result" != "success" ]]; then
+              echo "Required CI job did not pass: ${job_name}=${result}" >&2
+              failed=1
+            fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "CI Acceptance Gate FAILED. Review failed job logs and uploaded artifacts." >&2
+            exit 1
+          fi
+          echo "All required CI jobs passed."

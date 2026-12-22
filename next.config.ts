@@ -1,16 +1,16 @@
 import type { NextConfig } from 'next';
+import { buildSecurityHeaders } from './src/lib/security/security-headers';
 
-const securityHeaders = [
-  { key: 'X-DNS-Prefetch-Control', value: 'on' },
-  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-  { key: 'X-Content-Type-Options', value: 'nosniff' },
-  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
-];
+const securityHeaders = buildSecurityHeaders({
+  nodeEnv: process.env.NODE_ENV,
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+  apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL,
+  enableHsts: process.env.HEROINE_ENABLE_HSTS === 'true',
+}).filter((h) => h.key !== 'Content-Security-Policy');
 
 const nextConfig: NextConfig = {
   images: {
-    unoptimized: true,
+    formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
         protocol: 'https',

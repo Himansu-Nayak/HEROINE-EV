@@ -1,0 +1,8 @@
+# PHASE 35 — GAP ANALYSIS & PRODUCT DATA RECONCILIATION
+
+| Finding ID | Severity | Affected Module / File | Root Cause & Evidence | Remediation / Status |
+|---|---|---|---|---|
+| **P35-GAP-01** | **HIGH** | `V3__create_vehicle_catalog_tables.sql` vs `src/data/vehicles.ts` | **Veloce Urban Pricing Mismatch:** `V3` line 55 sets `base_price_inr = 114900` (`₹1,14,900`), while `src/data/vehicles.ts` line 116 sets `priceInr: 119900` (`₹1,19,900`). Pulse S (`139900`) and Apex GT (`159900`) match across both. | **OWNER_APPROVAL_REQUIRED** — Flagged without silently overwriting either price. |
+| **P35-GAP-02** | **MEDIUM** | `src/app/api/{careers,newsletter,reservations,roadside,service-bookings,support,test-rides,warranty-claims}/route.ts` | On PR #1 branch, Next.js App Router `/api/*` handlers return `prototypeMode: true` (while `/reserve`, `/test-ride/book`, `/contact/inquiry`, and `/account/*` call Spring Boot `/api/v1/*` directly). | **DOCUMENTED** — Full PostgreSQL persistence for those forms exists on stacked Phase 26–34 branches (`V12`–`V13`). |
+| **P35-GAP-03** | **MEDIUM** | `chore/heroine-ci-bootstrap:.github/workflows/heroine-ci.yml` | Conditional `backend-ci` and `postgres-17-integration` skip cleanly on repositories without backend/`V13`; adding a final gate job on PR #3 will prevent skipped checks from appearing green when required. | **RECOMMENDED FOR PR #3** (preserving PR #3 `actionlint` pass). |
+| **P35-GAP-04** | **LOW** | `src/app/(consumer)/reserve/page.tsx`, `login/page.tsx`, `contact/inquiry/page.tsx` | `<Suspense>` wrappers render `<h1>` after client hydration (`h1: 0` at initial `domcontentloaded`, `h1: 1` after mount). | **INFORMATIONAL** — SEO/SSR enhancement candidate post-merge. |

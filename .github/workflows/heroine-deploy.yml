@@ -1,0 +1,597 @@
+name: HEROINE-EV Production Deploy
+
+# Production deployment workflow.
+#
+# Safety model:
+#   - Only runs for commits on `main` (feature branches can never deploy).
+#   - Requires a successful HEROINE-EV CI run on the exact commit SHA, with all
+#     five mandatory CI jobs (including CI Acceptance Gate) green.
+#   - Requires repository variable PRODUCTION_ENVIRONMENT_READY=true, which the
+#     owner sets only after creating the protected `production` environment
+#     (required reviewer + deployment branch policy `main`). Without it the
+#     release gate fails before any job references the environment, so the
+#     environment is never auto-created unprotected.
+#   - Live deploys additionally require PRODUCTION_DEPLOY_ENABLED=true. Until
+#     then every run is a read-only DRY RUN (no uploads, no backups, no
+#     activation, no restarts, no writes on the host).
+#   - Runs are serialized by a single non-cancelling concurrency group.
+
+on:
+  workflow_run:
+    workflows: ['HEROINE-EV CI']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (no production changes)'
+        type: boolean
+        default: true
+      allow_pending_migrations:
+        description: 'Owner-approved pending Flyway versions (comma-separated, exact match). Leave empty to fail closed.'
+        type: string
+        default: ''
+      confirm_sha:
+        description: 'For live deploys: full 40-char commit SHA on main being confirmed'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heroine-ev-production-deploy
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  TZ: UTC
+
+jobs:
+  release-gate:
+    name: Release Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      release_id: ${{ steps.gate.outputs.release_id }}
+      dry_run: ${{ steps.gate.outputs.dry_run }}
+      ci_run_id: ${{ steps.gate.outputs.ci_run_id }}
+      allow_pending: ${{ steps.gate.outputs.allow_pending }}
+      gate_passed: ${{ steps.gate.outputs.gate_passed }}
+    steps:
+      - name: Verify branch, CI success, required checks, and deploy mode
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_VALUE: ${{ github.ref }}
+          GITHUB_SHA_VALUE: ${{ github.sha }}
+          WR_ID: ${{ github.event.workflow_run.id }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_PATH: ${{ github.event.workflow_run.path }}
+          VARS_ENVIRONMENT_READY: ${{ vars.PRODUCTION_ENVIRONMENT_READY }}
+          VARS_DEPLOY_ENABLED: ${{ vars.PRODUCTION_DEPLOY_ENABLED }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_CONFIRM_SHA: ${{ inputs.confirm_sha }}
+          INPUT_ALLOW_PENDING: ${{ inputs.allow_pending_migrations }}
+        run: |
+          set -euo pipefail
+
+          fail() { echo "::error::$*" >&2; exit 1; }
+          out() { printf '%s=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"; }
+
+          echo "gate_passed=false" >> "$GITHUB_OUTPUT"
+
+          # 1. Protected production environment must exist before this workflow
+          #    ever references it (otherwise GitHub would auto-create an
+          #    unprotected environment).
+          if [[ "${VARS_ENVIRONMENT_READY}" != "true" ]]; then
+            fail "PRODUCTION_ENVIRONMENT_READY is not 'true'. Create the protected 'production' environment (required reviewers + deployment branch policy 'main') and set this repository variable before running this workflow."
+          fi
+
+          # 2. Resolve the candidate commit and the CI run that must have passed.
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$WR_HEAD_BRANCH" == "main" ]] || fail "trigger CI run was for branch '$WR_HEAD_BRANCH', not main"
+            [[ "$WR_HEAD_REPO" == "$REPO" ]] || fail "trigger CI run was for repository '$WR_HEAD_REPO', not '$REPO'"
+            [[ "$WR_CONCLUSION" == "success" ]] || fail "trigger CI run did not succeed (conclusion: $WR_CONCLUSION)"
+            [[ "$WR_EVENT" == "push" || "$WR_EVENT" == "workflow_dispatch" ]] || fail "trigger CI event '$WR_EVENT' is not allowed"
+            [[ "$WR_PATH" == ".github/workflows/heroine-ci.yml" ]] || fail "trigger run was not the HEROINE-EV CI workflow ('$WR_PATH')"
+            [[ "$WR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "invalid trigger commit SHA"
+            SHA="$WR_HEAD_SHA"
+            CI_RUN_ID="$WR_ID"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$GITHUB_REF_VALUE" == "refs/heads/main" ]] || fail "manual deploys are only allowed from refs/heads/main (got '$GITHUB_REF_VALUE')"
+            [[ "$GITHUB_SHA_VALUE" =~ ^[0-9a-f]{40}$ ]] || fail "invalid commit SHA"
+            SHA="$GITHUB_SHA_VALUE"
+            CI_RUN_ID="$(python3 - "$SHA" <<'PY'
+          import json, os, subprocess, sys
+          sha = sys.argv[1]
+          repo = os.environ["REPO"]
+          raw = subprocess.check_output([
+              "gh", "api",
+              f"repos/{repo}/actions/workflows/heroine-ci.yml/runs?head_sha={sha}&branch=main&per_page=20",
+          ], text=True)
+          runs = [r for r in json.loads(raw).get("workflow_runs", [])
+                  if r.get("conclusion") == "success"
+                  and r.get("head_sha") == sha
+                  and r.get("head_branch") == "main"
+                  and r.get("event") in ("push", "workflow_dispatch")]
+          runs.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+          print(runs[0]["id"] if runs else "")
+          PY
+          )"
+            [[ -n "$CI_RUN_ID" ]] || fail "no successful HEROINE-EV CI run found on main for commit $SHA"
+          else
+            fail "unsupported event: $EVENT_NAME"
+          fi
+
+          # 3. Confirm the CI run belongs to the same commit and succeeded.
+          run_meta="$(gh api "repos/$REPO/actions/runs/$CI_RUN_ID" --jq '[.head_sha, .head_branch, .conclusion, .path] | @tsv')"
+          IFS=$'\t' read -r run_sha run_branch run_conclusion run_path <<< "$run_meta"
+          [[ "$run_sha" == "$SHA" ]] || fail "CI run $CI_RUN_ID is for commit $run_sha, not $SHA"
+          [[ "$run_branch" == "main" ]] || fail "CI run $CI_RUN_ID is for branch $run_branch, not main"
+          [[ "$run_conclusion" == "success" ]] || fail "CI run $CI_RUN_ID conclusion is '$run_conclusion', not success"
+          [[ "$run_path" == ".github/workflows/heroine-ci.yml" ]] || fail "CI run $CI_RUN_ID is not from heroine-ci.yml"
+
+          # 4. All five mandatory CI jobs must be green, including the acceptance gate.
+          gh api "repos/$REPO/actions/runs/$CI_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/ci-jobs.json"
+          python3 - "$RUNNER_TEMP/ci-jobs.json" <<'PY'
+          import json, sys
+          required = [
+              "Frontend CI",
+              "Backend CI (Java 21)",
+              "PostgreSQL 17 Migration & Integration",
+              "Security & Supply-Chain Hygiene",
+              "CI Acceptance Gate",
+          ]
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              jobs = json.load(fh).get("jobs", [])
+          by_name = {}
+          for job in jobs:
+              name = job.get("name", "")
+              # Keep the most recent job entry for each name (re-runs add entries).
+              by_name[name] = job
+          missing = [name for name in required if name not in by_name]
+          failed = [f"{name}={by_name[name].get('conclusion')}" for name in required if name in by_name and by_name[name].get("conclusion") != "success"]
+          if missing:
+              print("::error::missing required CI jobs: " + ", ".join(missing), file=sys.stderr)
+          if failed:
+              print("::error::required CI jobs not successful: " + ", ".join(failed), file=sys.stderr)
+          if missing or failed:
+              sys.exit(1)
+          print("All five mandatory CI jobs passed for this commit.")
+          PY
+
+          # 5. Decide dry-run vs live and validate inputs.
+          #    workflow_run is ALWAYS dry-run; live production deployment requires
+          #    an explicit workflow_dispatch with confirm_sha == SHA and
+          #    PRODUCTION_DEPLOY_ENABLED=true.
+          CONFIRM_SHA=""
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            DRY_RUN="${INPUT_DRY_RUN:-true}"
+            ALLOW_PENDING="${INPUT_ALLOW_PENDING:-}"
+            CONFIRM_SHA="${INPUT_CONFIRM_SHA:-}"
+          else
+            ALLOW_PENDING=""
+            DRY_RUN="true"
+          fi
+
+          if [[ "$DRY_RUN" != "true" ]]; then
+            [[ "$EVENT_NAME" == "workflow_dispatch" ]] || fail "live deploys are only permitted via explicit workflow_dispatch"
+            [[ "${VARS_DEPLOY_ENABLED}" == "true" ]] || fail "live deploys are disabled: set repository variable PRODUCTION_DEPLOY_ENABLED=true only after owner approval"
+            [[ "$CONFIRM_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "live deploy requires a 40-char lowercase confirm_sha"
+            [[ "$SHA" == "$CONFIRM_SHA" ]] || fail "live deploy requires confirm_sha to equal the commit SHA being deployed ($SHA)"
+            DRY_RUN="false"
+          else
+            DRY_RUN="true"
+          fi
+
+          if [[ -n "$ALLOW_PENDING" ]]; then
+            [[ "$ALLOW_PENDING" =~ ^[0-9]+(\.[0-9]+)*(,[0-9]+(\.[0-9]+)*)*$ ]] || fail "allow_pending_migrations must be a comma-separated list of numeric Flyway versions"
+            [[ "$DRY_RUN" == "false" ]] || fail "allow_pending_migrations is only meaningful for a live deploy"
+          fi
+
+          RELEASE_ID="$(date -u +%Y%m%dT%H%M%SZ)-${SHA:0:12}"
+
+          out sha "$SHA"
+          out release_id "$RELEASE_ID"
+          out dry_run "$DRY_RUN"
+          out ci_run_id "$CI_RUN_ID"
+          out allow_pending "$ALLOW_PENDING"
+          out gate_passed "true"
+
+          {
+            echo "## Release Gate"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Commit | \`$SHA\` |"
+            echo "| Branch | \`main\` |"
+            echo "| CI run | \`$CI_RUN_ID\` (all 5 mandatory jobs success) |"
+            echo "| Release ID | \`$RELEASE_ID\` |"
+            echo "| Mode | $([[ "$DRY_RUN" == "true" ]] && echo 'DRY RUN (read-only)' || echo 'LIVE DEPLOY') |"
+            echo "| Pending migrations allowlist | \`${ALLOW_PENDING:-none (fail closed)}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: ${{ needs.release-gate.outputs.dry_run == 'true' && 'Production Deploy (DRY RUN)' || 'Production Deploy (LIVE)' }}
+    needs: release-gate
+    if: needs.release-gate.result == 'success' && needs.release-gate.outputs.gate_passed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: read
+    env:
+      SHA: ${{ needs.release-gate.outputs.sha }}
+      RELEASE_ID: ${{ needs.release-gate.outputs.release_id }}
+      DRY_RUN: ${{ needs.release-gate.outputs.dry_run }}
+      CI_RUN_ID: ${{ needs.release-gate.outputs.ci_run_id }}
+      ALLOW_PENDING: ${{ needs.release-gate.outputs.allow_pending }}
+      EXPECTED_SITE_URL: https://heroineev.com
+      EXPECTED_API_BASE_URL: https://heroineev.com/api/v1
+      EXPECTED_PROTOTYPE_MODE: 'false'
+      HEROINE_CONFIG_FILE: deployment/config/deploy.env
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-gate.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Validate deployment secrets (names and shape only)
+        env:
+          VPS_HOST: ${{ secrets.HOSTINGER_VPS_HOST }}
+          VPS_USER: ${{ secrets.HOSTINGER_VPS_USER }}
+          VPS_KEY: ${{ secrets.HOSTINGER_VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.HOSTINGER_VPS_SSH_PORT }}
+          VPS_KNOWN_HOSTS: ${{ secrets.HOSTINGER_VPS_SSH_KNOWN_HOSTS }}
+          ALLOW_ROOT_DEPLOY: ${{ vars.HEROINE_ALLOW_ROOT_DEPLOY }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*" >&2; exit 1; }
+
+          [[ -n "$VPS_HOST" ]] || fail "missing secret HOSTINGER_VPS_HOST"
+          [[ -n "$VPS_USER" ]] || fail "missing secret HOSTINGER_VPS_USER"
+          [[ -n "$VPS_KEY" ]] || fail "missing secret HOSTINGER_VPS_SSH_KEY"
+          [[ -n "$VPS_PORT" ]] || fail "missing secret HOSTINGER_VPS_SSH_PORT"
+          [[ -n "$VPS_KNOWN_HOSTS" ]] || fail "missing secret HOSTINGER_VPS_SSH_KNOWN_HOSTS (strict host key verification is mandatory)"
+
+          [[ "$VPS_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || fail "HOSTINGER_VPS_HOST contains unexpected characters"
+          [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "HOSTINGER_VPS_USER is not a valid Linux account name"
+          [[ "$VPS_PORT" =~ ^[0-9]+$ ]] && (( VPS_PORT >= 1 && VPS_PORT <= 65535 )) || fail "HOSTINGER_VPS_SSH_PORT must be numeric 1-65535"
+
+          if [[ "$VPS_USER" == "root" && "${ALLOW_ROOT_DEPLOY}" != "true" ]]; then
+            fail "HOSTINGER_VPS_USER is root; root deployments are refused unless repository variable HEROINE_ALLOW_ROOT_DEPLOY=true is explicitly approved"
+          fi
+          [[ "$VPS_USER" != "root" ]] || echo "::warning::root deploy account explicitly allowed by HEROINE_ALLOW_ROOT_DEPLOY"
+
+          grep -qF "$VPS_HOST" <<< "$VPS_KNOWN_HOSTS" || fail "HOSTINGER_VPS_SSH_KNOWN_HOSTS does not contain an entry for the configured host"
+          grep -q 'PRIVATE KEY-----' <<< "$VPS_KEY" || fail "HOSTINGER_VPS_SSH_KEY does not look like a PEM/OpenSSH private key"
+
+          install -d -m 0700 "$RUNNER_TEMP/heroine-ssh"
+          (
+            umask 077
+            printf '%s\n' "$VPS_KEY" > "$RUNNER_TEMP/heroine-ssh/id_deploy"
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/heroine-ssh/known_hosts"
+          )
+          chmod 0600 "$RUNNER_TEMP/heroine-ssh/id_deploy" "$RUNNER_TEMP/heroine-ssh/known_hosts"
+
+          {
+            echo "SSH_KEY=$RUNNER_TEMP/heroine-ssh/id_deploy"
+            echo "SSH_KNOWN_HOSTS=$RUNNER_TEMP/heroine-ssh/known_hosts"
+            echo "VPS_HOST=$VPS_HOST"
+            echo "VPS_USER=$VPS_USER"
+            echo "VPS_PORT=$VPS_PORT"
+          } >> "$GITHUB_ENV"
+          echo "Deployment secrets validated (values not printed)."
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build backend (Maven packaging)
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-reports
+          mvn -B -ntp -f backend/pom.xml -DskipTests package 2>&1 | tee deploy-reports/backend-build.log
+          JAR="backend/target/heroine-ev-backend-0.1.0-SNAPSHOT.jar"
+          [[ -f "$JAR" ]] || { echo "::error::expected backend jar not found: $JAR"; exit 1; }
+          mkdir -p dist/release/backend
+          cp "$JAR" dist/release/backend/app.jar
+          sha256sum dist/release/backend/app.jar | tee deploy-reports/backend-jar.sha256
+
+      - name: Build frontend (Next.js production build)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://heroineev.com
+          NEXT_PUBLIC_API_BASE_URL: https://heroineev.com/api/v1
+          NEXT_PUBLIC_PROTOTYPE_MODE: 'false'
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-reports dist/release/frontend
+          npm ci --no-audit --no-fund 2>&1 | tee deploy-reports/frontend-npm-ci.log
+          npm run build 2>&1 | tee deploy-reports/frontend-build.log
+          npm prune --omit=dev 2>&1 | tee deploy-reports/frontend-prune.log
+          for entry in .next node_modules public src package.json package-lock.json next.config.ts tsconfig.json; do
+            [[ -e "$entry" ]] || { echo "::error::missing frontend build output: $entry"; exit 1; }
+          done
+          mv .next node_modules dist/release/frontend/
+          cp -a public src package.json package-lock.json next.config.ts tsconfig.json dist/release/frontend/
+          tar -czf dist/frontend.tar.gz -C dist/release/frontend \
+            .next node_modules public src package.json package-lock.json next.config.ts tsconfig.json
+          ls -la dist/frontend.tar.gz | tee deploy-reports/frontend-tar.txt
+
+      - name: Write release metadata and verify artifacts
+        env:
+          GITHUB_REPOSITORY_VALUE: ${{ github.repository }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-reports
+
+          JAR_SHA="$(sha256sum dist/release/backend/app.jar | awk '{print $1}')"
+          TAR_SHA="$(sha256sum dist/frontend.tar.gz | awk '{print $1}')"
+          BUILD_ID="$(tr -d '\r\n' < dist/release/frontend/.next/BUILD_ID)"
+          NEXT_VERSION="$(node -e "console.log(require('./dist/release/frontend/node_modules/next/package.json').version)")"
+
+          export NODE_VERSION="$(node -v)"
+          export JAVA_VERSION="$(java -version 2>&1 | head -n 1)"
+          JAR_SHA="$JAR_SHA" TAR_SHA="$TAR_SHA" BUILD_ID="$BUILD_ID" NEXT_VERSION="$NEXT_VERSION" python3 - <<'PY'
+          import json, os, platform, time
+          release_id = os.environ["RELEASE_ID"]
+          sha = os.environ["SHA"]
+          doc = {
+              "schema": 1,
+              "release_id": release_id,
+              "sha": sha,
+              "short_sha": sha[:12],
+              "source_ref": "refs/heads/main",
+              "ci_run_id": os.environ.get("CI_RUN_ID", ""),
+              "deploy_workflow_run_id": os.environ.get("WORKFLOW_RUN_ID", ""),
+              "repository": os.environ.get("GITHUB_REPOSITORY_VALUE", ""),
+              "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "builder": "github-actions",
+              "node_version": os.environ.get("NODE_VERSION", ""),
+              "java_version": os.environ.get("JAVA_VERSION", ""),
+              "runner_os": f"{platform.system()} {platform.machine()}",
+              "next_version": os.environ["NEXT_VERSION"],
+              "frontend_build_id": os.environ["BUILD_ID"],
+              "frontend_tar_sha256": os.environ["TAR_SHA"],
+              "backend_jar_sha256": os.environ["JAR_SHA"],
+              "build_env": {
+                  "NEXT_PUBLIC_SITE_URL": os.environ["EXPECTED_SITE_URL"],
+                  "NEXT_PUBLIC_API_BASE_URL": os.environ["EXPECTED_API_BASE_URL"],
+                  "NEXT_PUBLIC_PROTOTYPE_MODE": os.environ["EXPECTED_PROTOTYPE_MODE"],
+              },
+          }
+          with open("dist/release/release.json", "w", encoding="utf-8") as fh:
+              json.dump(doc, fh, indent=2, sort_keys=True)
+              fh.write("\n")
+          PY
+
+          cat dist/release/release.json | tee deploy-reports/release.json
+          cp dist/release/release.json deploy-reports/release.json
+
+          echo "==> Verifying release artifacts"
+          bash deployment/scripts/check-artifacts.sh \
+            --dir dist/release \
+            --expected-release-id "$RELEASE_ID" \
+            --expected-sha "$SHA" 2>&1 | tee deploy-reports/check-artifacts.log
+
+      - name: Build release bundle (checksums, scripts, manifest)
+        run: |
+          set -euo pipefail
+          rm -rf bundle && mkdir -p bundle/scripts/lib bundle/scripts/config bundle/backend
+          cp dist/release/release.json bundle/release.json
+          cp dist/release/backend/app.jar bundle/backend/app.jar
+          cp dist/frontend.tar.gz bundle/frontend.tar.gz
+          cp deployment/scripts/*.sh bundle/scripts/
+          cp deployment/scripts/lib/*.sh deployment/scripts/lib/*.mjs bundle/scripts/lib/
+          cp deployment/config/deploy.env bundle/scripts/config/deploy.env
+          chmod +x bundle/scripts/*.sh
+          (
+            cd bundle
+            { find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum ; } > SHA256SUMS
+            sha256sum -c --strict SHA256SUMS >/dev/null
+          )
+          # Bundle entries are relative to the bundle root (release.json, SHA256SUMS, scripts/, ...).
+          tar -czf dist/bundle.tar.gz -C bundle .
+          sha256sum dist/bundle.tar.gz | awk '{print $1}' > dist/bundle.sha256
+          cp dist/bundle.sha256 deploy-reports/bundle.sha256
+          echo "bundle sha256: $(cat dist/bundle.sha256)"
+
+      - name: Remote read-only preflight and migration gate
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-reports
+          LOG="deploy-reports/deploy-$RELEASE_ID.log"
+
+          ssh_opts=(-i "$SSH_KEY" -p "$VPS_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_KNOWN_HOSTS" -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+            -o ServerAliveInterval=15 -o LogLevel=ERROR)
+          remote() { ssh "${ssh_opts[@]}" "${VPS_USER}@${VPS_HOST}" "$@"; }
+
+          # Build a read-only remote script stream: shared lib + config + preflight.
+          {
+            cat deployment/scripts/lib/common.sh
+            echo 'set -a'
+            cat deployment/config/deploy.env
+            echo 'set +a'
+            echo 'HEROINE_CONFIG_LOADED=1'
+            echo 'HEROINE_DRY_RUN=1'
+            cat deployment/scripts/preflight.sh
+            echo 'main --dry-run'
+          } > "$RUNNER_TEMP/remote-preflight.sh"
+
+          echo "==> Remote read-only preflight"
+          remote 'bash -s' < "$RUNNER_TEMP/remote-preflight.sh" 2>&1 | tee -a "$LOG"
+
+          echo "==> Remote database migration state (read-only)"
+          {
+            cat deployment/scripts/lib/common.sh
+            echo 'set -a'
+            cat deployment/config/deploy.env
+            echo 'set +a'
+            echo 'HEROINE_CONFIG_LOADED=1'
+            cat deployment/scripts/check-migrations.sh
+            echo 'main --print-applied'
+          } > "$RUNNER_TEMP/remote-applied.sh"
+          remote 'bash -s' < "$RUNNER_TEMP/remote-applied.sh" > "$RUNNER_TEMP/applied.tsv" 2>> "$LOG"
+
+          bash deployment/scripts/check-migrations.sh --print-jar dist/release/backend/app.jar > "$RUNNER_TEMP/jar.tsv"
+          APPLIED_TSV="$RUNNER_TEMP/applied.tsv" JAR_TSV="$RUNNER_TEMP/jar.tsv" ALLOW_PENDING="$ALLOW_PENDING" python3 - <<'PY' 2>&1 | tee -a "$LOG"
+          import os, sys
+
+          def read_rows(path):
+              versions = {}
+              failed = []
+              with open(path, encoding="utf-8") as fh:
+                  for line in fh:
+                      parts = line.rstrip("\n").split("\t")
+                      if len(parts) < 2 or not parts[0].strip():
+                          continue
+                      version = parts[0].strip()
+                      versions[version] = parts[1].strip()
+                      if len(parts) >= 3 and parts[2].strip() != "t":
+                          failed.append(version)
+              return versions, failed
+
+          def normalize(desc):
+              return desc.replace("_", " ").lower()
+
+          applied, failed = read_rows(os.environ["APPLIED_TSV"])
+          jar, _ = read_rows(os.environ["JAR_TSV"])
+          allow_raw = os.environ.get("ALLOW_PENDING", "").strip()
+          allow = {v.strip() for v in allow_raw.split(",") if v.strip()} if allow_raw else set()
+
+          mismatch = [
+              v for v in sorted(set(jar) & set(applied))
+              if normalize(jar[v]) != normalize(applied[v])
+          ]
+          missing = sorted(set(applied) - set(jar), key=lambda v: [int(p) for p in v.split(".")])
+          pending = sorted(set(jar) - set(applied), key=lambda v: [int(p) for p in v.split(".")])
+          print(f"migration gate (dry-run): applied={len(applied)} artifact={len(jar)} pending={pending or 'none'} missing_from_artifact={missing or 'none'} description_mismatches={mismatch or 'none'} failed_rows={failed or 'none'}")
+
+          if failed:
+              print("::error::flyway_schema_history contains failed migration(s): " + ", ".join("V" + v for v in failed))
+              sys.exit(1)
+          if mismatch:
+              print("::error::migration description mismatch between database and artifact: " + ", ".join("V" + v for v in mismatch))
+              sys.exit(1)
+          if missing:
+              print("::error::database has applied migrations missing from the artifact (downgrade/wrong database)")
+              sys.exit(1)
+          if pending:
+              if not allow:
+                  print("::error::pending Flyway migrations detected: " + ", ".join("V" + v for v in pending) + " — failing closed; requires explicit owner approval via allow_pending_migrations")
+                  sys.exit(1)
+              if allow != set(pending):
+                  print("::error::allow_pending_migrations does not exactly match pending migrations: " + ", ".join("V" + v for v in pending))
+                  sys.exit(1)
+              print("pending migrations explicitly approved: " + ", ".join("V" + v for v in pending))
+          PY
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "==> DRY RUN complete: no files uploaded, no backup created, no release activated, no service restarted"
+            {
+              echo ""
+              echo "### Dry run complete"
+              echo ""
+              echo "- Remote read-only preflight passed."
+              echo "- Migration gate passed for artifact vs database."
+              echo "- **No production mutation was performed** (no upload, backup, activation, restart, migration, Nginx/DNS change, or secret replacement)."
+              echo "- Set repository variable \`PRODUCTION_DEPLOY_ENABLED=true\` (owner approval) to allow a live deploy."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "==> LIVE DEPLOY for release $RELEASE_ID"
+          APPLY_SCRIPTS_DIR="/opt/heroine-ev/deploy/scripts/$RELEASE_ID"
+
+          remote "test ! -e /opt/heroine-ev/releases/$RELEASE_ID" || { echo "::error::release directory already exists: /opt/heroine-ev/releases/$RELEASE_ID"; exit 1; }
+          remote "mkdir -p /opt/heroine-ev/deploy/incoming/$RELEASE_ID"
+
+          scp_opts=(-i "$SSH_KEY" -P "$VPS_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_KNOWN_HOSTS" -o IdentitiesOnly=yes -o ConnectTimeout=20 -o LogLevel=ERROR)
+          scp "${scp_opts[@]}" dist/bundle.tar.gz "${VPS_USER}@${VPS_HOST}:/opt/heroine-ev/deploy/incoming/$RELEASE_ID/bundle.tar.gz"
+          scp "${scp_opts[@]}" deployment/scripts/remote-receive.sh "${VPS_USER}@${VPS_HOST}:/opt/heroine-ev/deploy/incoming/$RELEASE_ID/remote-receive.sh"
+
+          echo "==> Staging release on host"
+          remote "bash /opt/heroine-ev/deploy/incoming/$RELEASE_ID/remote-receive.sh \
+            --release-id '$RELEASE_ID' \
+            --sha '$SHA' \
+            --bundle /opt/heroine-ev/deploy/incoming/$RELEASE_ID/bundle.tar.gz \
+            --bundle-sha256 '$(cat dist/bundle.sha256)' \
+            --app-root /opt/heroine-ev \
+            --releases-dir /opt/heroine-ev/releases \
+            --deploy-dir /opt/heroine-ev/deploy \
+            --app-group heroine-ev" 2>&1 | tee -a "$LOG"
+
+          echo "==> Running remote deploy (log preserved on host at /opt/heroine-ev/deploy/logs/deploy-$RELEASE_ID.log)"
+          ALLOW_ARG=""
+          if [[ -n "$ALLOW_PENDING" ]]; then
+            ALLOW_ARG="--allow-pending '$ALLOW_PENDING'"
+          fi
+          set -o pipefail
+          remote "set -o pipefail; bash '$APPLY_SCRIPTS_DIR/deploy.sh' --release-id '$RELEASE_ID' --sha '$SHA' $ALLOW_ARG 2>&1 | tee '/opt/heroine-ev/deploy/logs/deploy-$RELEASE_ID.log'" 2>&1 | tee -a "$LOG"
+
+      - name: Upload deployment logs and release manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-logs-${{ needs.release-gate.outputs.release_id }}
+          path: |
+            deploy-reports/
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Clean up SSH material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/heroine-ssh" "$RUNNER_TEMP/remote-preflight.sh" "$RUNNER_TEMP/remote-applied.sh" "$RUNNER_TEMP/applied.tsv" "$RUNNER_TEMP/jar.tsv"
+
+      - name: Write deployment summary
+        if: always()
+        run: |
+          set -euo pipefail
+          MODE="DRY RUN (read-only)"
+          [[ "$DRY_RUN" == "true" ]] || MODE="LIVE DEPLOY"
+          {
+            echo "## Production Deploy - ${{ job.status }}"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Mode | $MODE |"
+            echo "| Commit | \`$SHA\` |"
+            echo "| Release ID | \`$RELEASE_ID\` |"
+            echo "| CI run verified | \`$CI_RUN_ID\` |"
+            echo "| Job status | \`${{ job.status }}\` |"
+            echo ""
+            echo "- Logs / manifest artifact: \`deploy-logs-$RELEASE_ID\` (90-day retention)."
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "- This was a DRY RUN: no production mutation occurred and no deployment is implied."
+            else
+              echo "- Host-side deploy log: \`/opt/heroine-ev/deploy/logs/deploy-$RELEASE_ID.log\`."
+              echo "- On health-check failure the orchestrator rolls back the application release only; the database is never rolled back or restored."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

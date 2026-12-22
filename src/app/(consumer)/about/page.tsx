@@ -7,7 +7,8 @@ import { StitchImage } from '@/components/ui/StitchImage';
 export const metadata: Metadata = {
   title: 'About HEROINE-EV & Vision Ecosystem',
   description:
-    'Moving the Future Forward. Explore HEROINE-EV operating tenets, mega-facility blueprint, and executive leadership vision.',
+    'Moving the Future Forward. Explore HEROINE-EV operating tenets, modular battery and manufacturing vision, and Odisha-wide electric mobility plans.',
+  alternates: { canonical: '/about' },
 };
 
 export default function AboutPage() {
@@ -29,8 +30,9 @@ export default function AboutPage() {
             Moving the Future Forward.
           </h1>
           <p className="font-body-lg text-on-surface-variant max-w-2xl mt-4">
-            HEROINE-EV exists to eliminate range compromise through modular aerospace battery
-            architecture, surgical industrial design, and high-voltage urban performance.
+            HEROINE-EV exists to reduce range and charging anxiety through modular battery
+            architecture, purposeful industrial design, and electric performance engineered for
+            Odisha roads.
           </p>
         </Container>
       </section>
@@ -51,7 +53,7 @@ export default function AboutPage() {
               {
                 num: '02',
                 title: 'Decentralized Energy Freedom',
-                desc: 'Swappable 8.2 kg HyperDrive™ modules decouple EV ownership from basement charging politics.',
+                desc: 'Removable HyperDrive™ modules are designed to decouple EV ownership from fixed home charging constraints (pack specifications pending final confirmation).',
               },
               {
                 num: '03',

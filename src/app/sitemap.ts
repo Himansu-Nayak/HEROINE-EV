@@ -1,12 +1,15 @@
 import type { MetadataRoute } from 'next';
+import { resolveSiteUrl } from '@/lib/config/site-url';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const base = resolveSiteUrl();
   const routes = [
     '',
     '/menu',
     '/vehicles',
     '/vehicles/pulse-s',
+    '/vehicles/apex-gt',
+    '/vehicles/veloce-urban',
     '/vehicles/compare',
     '/pricing',
     '/accessories',
@@ -14,10 +17,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/test-ride/book',
     '/test-ride/pass',
     '/dealers',
-    '/dealers/indiranagar',
     '/charging',
     '/charging/locator',
+    '/charging/coverage',
     '/charging/calculator',
+    '/vehicles/configure',
+    '/contact/inquiry',
     '/academy',
     '/ownership',
     '/ownership/service/book',
@@ -39,7 +44,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return routes.map((route) => ({
     url: `${base}${route}`,
-    lastModified: new Date('2026-11-30'),
+    lastModified: new Date('2026-12-19'),
     changeFrequency: 'weekly',
     priority: route === '' ? 1 : 0.8,
   }));

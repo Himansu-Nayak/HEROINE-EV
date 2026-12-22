@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supportTicketSchema } from '@/lib/validation';
+import { buildBackendErrorResponse, forwardToBackend } from '@/lib/api/backend-proxy';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,12 +13,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({
-      ok: true,
-      prototypeMode: true,
-      referenceId: `SUP-${Math.floor(10000 + Math.random() * 89999)}`,
-      notice: 'Support inquiry logged in prototype mode (no CRM ticket backend connected).',
+    const upstream = await forwardToBackend(request, '/inquiries', {
+      topic: `[SUPPORT] ${parsed.data.topic}`.slice(0, 80),
+      fullName: parsed.data.fullName,
+      email: parsed.data.email,
+      message: parsed.data.message.slice(0, 1000),
     });
+
+    if (!upstream.ok) {
+      return buildBackendErrorResponse(upstream.status, upstream.data);
+    }
+
+    const receipt = (upstream.data.data || {}) as Record<string, unknown>;
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: true,
+        referenceId: String(receipt.leadId || ''),
+        status: String(receipt.status || 'NEW'),
+        createdAt: receipt.createdAt,
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ ok: false, error: 'Malformed request body' }, { status: 400 });
   }

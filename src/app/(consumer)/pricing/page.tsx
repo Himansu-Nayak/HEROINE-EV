@@ -8,15 +8,15 @@ import { Container } from '@/components/ui/Container';
 import { StitchImage } from '@/components/ui/StitchImage';
 
 const STATE_SUBSIDIES: Record<string, number> = {
-  'Karnataka (Bengaluru)': 0,
-  'Maharashtra (Mumbai / Pune)': 10000,
-  'Delhi NCR': 15000,
-  'Telangana (Hyderabad)': 5000,
+  'Odisha (All 30 Districts)': 0,
+  'Odisha (Bhubaneswar / Cuttack)': 0,
+  'Odisha (Rourkela / Sambalpur)': 0,
+  'Odisha (Berhampur / Puri)': 0,
 };
 
 export default function PricingPage() {
   const [selectedModelId, setSelectedModelId] = useState('pulse-s');
-  const [stateName, setStateName] = useState('Karnataka (Bengaluru)');
+  const [stateName, setStateName] = useState('Odisha (All 30 Districts)');
   const [downPayment, setDownPayment] = useState(25000);
   const [tenureMonths, setTenureMonths] = useState(36);
   const [interestRate, setInterestRate] = useState(9.5);
@@ -59,15 +59,19 @@ export default function PricingPage() {
                   onClick={() => setSelectedModelId(v.id)}
                   role="button"
                   tabIndex={0}
+                  aria-pressed={active}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') setSelectedModelId(v.id);
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedModelId(v.id);
+                    }
                   }}
                   className={`rounded-2xl bg-surface-dark border p-space-lg transition-all cursor-pointer ${
                     active ? 'border-primary halo-green' : 'border-surface-border hover:border-outline'
                   }`}
                 >
-                  <div className="h-44 rounded-xl overflow-hidden bg-surface-container-lowest mb-4">
-                    <StitchImage src={v.image} alt={v.alt} className="w-full h-full object-cover" />
+                  <div className="h-44 rounded-xl overflow-hidden bg-pure-white p-3 flex items-center justify-center mb-4">
+                    <StitchImage src={v.image} alt={v.alt} className="max-h-36 w-auto object-contain" />
                   </div>
                   <div className="flex items-baseline justify-between">
                     <h3 className="font-headline-sm text-pure-white uppercase">{v.name}</h3>
@@ -243,19 +247,19 @@ export default function PricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
             {[
               {
-                badge: 'SUPERGRID ACCESS',
+                badge: 'CHARGING NETWORK (ROADMAP)',
                 title: 'First-Year Network Onboarding',
-                desc: 'Complimentary SuperGrid™ swap credits for early Pulse S reservations (final terms to be confirmed).',
+                desc: 'Future charging and ownership benefit packages for early Pulse S reservations. Final terms are to be confirmed and no verified charging credits are currently offered.',
               },
               {
                 badge: 'CORPORATE LEASE',
-                title: 'Zero-Down EV Fleet Plan',
-                desc: 'Tax-advantaged corporate salary sacrifice options available via partner fintech desks.',
+                title: 'Future Fleet Programme (Terms Pending)',
+                desc: 'Corporate fleet and salary-sacrifice structures are planned. Final terms, finance partners and availability are not yet confirmed.',
               },
               {
                 badge: 'EXCHANGE BONUS',
-                title: 'ICE Trade-In Valuation',
-                desc: 'Instant studio appraisal for existing 110cc–160cc petrol two-wheelers at Experience Centers.',
+                title: 'ICE Trade-In Interest (Planned)',
+                desc: 'A trade-in valuation programme for petrol two-wheelers is planned. No live appraisal, assured value or bonus is currently offered.',
               },
             ].map((offer) => (
               <div
@@ -270,11 +274,57 @@ export default function PricingPage() {
                   <p className="text-sm text-telemetry-muted mt-2">{offer.desc}</p>
                 </div>
                 <Link
-                  href="/test-ride/book"
+                  href="/contact/inquiry?topic=Vehicle%20Inquiry"
                   className="text-xs font-label-data uppercase text-primary hover:underline"
                 >
-                  Check Eligibility at Studio →
+                  Enquire About Offers
                 </Link>
+              </div>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* Financial Partner Logos */}
+      <section className="py-space-2xl bg-surface border-t border-surface-border">
+        <Container>
+          <div className="mb-space-lg">
+            <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
+              Financing Ecosystem Reference
+            </span>
+            <h2 className="font-headline-lg text-headline-lg-mobile md:text-headline-md text-pure-white uppercase mt-1">
+              Financial Partner Network
+            </h2>
+            <p className="text-sm text-telemetry-muted mt-1 max-w-2xl">
+              Lender logos are shown as indicative ecosystem references only. No active partnership,
+              rate or approval is claimed or guaranteed; financing availability is to be confirmed
+              directly with the relevant lender.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            {[
+              { src: '/assets/finance/hdfc-bank.jpg', alt: 'HDFC Bank', w: 259, h: 91 },
+              { src: '/assets/finance/icici-bank.jpg', alt: 'ICICI Bank', w: 354, h: 89 },
+              { src: '/assets/finance/tvs-credit.jpg', alt: 'TVS Credit', w: 306, h: 84 },
+              { src: '/assets/finance/home-credit.jpg', alt: 'Home Credit', w: 280, h: 97 },
+              { src: '/assets/finance/hdb-financial-services.jpg', alt: 'HDB Financial Services', w: 278, h: 85 },
+              { src: '/assets/finance/lazypay.jpg', alt: 'LazyPay', w: 306, h: 84 },
+              { src: '/assets/finance/zestmoney.jpg', alt: 'ZestMoney', w: 243, h: 80 },
+            ].map((partner) => (
+              <div
+                key={partner.src}
+                className="rounded-xl bg-pure-white border border-surface-border p-3 h-20 flex items-center justify-center"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={partner.src}
+                  alt={partner.alt}
+                  width={partner.w}
+                  height={partner.h}
+                  loading="lazy"
+                  className="max-h-11 w-auto object-contain"
+                />
               </div>
             ))}
           </div>

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
+import { MotionSignal } from '@/components/motion/MotionSignal';
 import { StitchImage } from '@/components/ui/StitchImage';
 
 type LifecycleState = 'D' | 'B' | 'C' | 'E';
@@ -21,12 +22,12 @@ export default function AccountOverviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-space-md">
           <div className="flex flex-wrap items-center gap-space-sm">
             <span className="px-space-sm py-1 rounded-full bg-surface-container-high text-primary font-badge-pill text-badge-pill uppercase tracking-widest flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping" />
+              <MotionSignal accent="primary" size="xs" />
               SYNAPSE CLOUD SYNCED (3s AGO)
             </span>
             <span className="text-surface-border text-label-data">/</span>
             <span className="font-label-data text-label-data text-telemetry-muted">
-              DEMO TELEMETRY // VERIFIED SIMULATION
+              ILLUSTRATIVE PREVIEW // NOT LIVE VEHICLE DATA
             </span>
           </div>
           <div className="flex items-center gap-space-sm">
@@ -126,7 +127,7 @@ export default function AccountOverviewPage() {
               45-Min Trial Pass Active · #APX-GT-772
             </h2>
             <p className="text-sm text-telemetry-muted mt-1">
-              HEROINE Studio Indiranagar · Bring your driving licence and closed-toe shoes.
+              Test-ride requests are confirmed by the Odisha team after location and slot review. Bring your driving licence and closed-toe shoes.
             </p>
           </div>
           <Link
@@ -168,7 +169,7 @@ export default function AccountOverviewPage() {
               <div className="flex items-center gap-space-xs mb-1">
                 <span className="w-2 h-2 rounded-full bg-primary" />
                 <span className="font-badge-pill text-badge-pill uppercase text-primary tracking-widest">
-                  Aura Cockpit Online
+                  Owner Cockpit Online
                 </span>
               </div>
               <h2 className="font-headline-md text-headline-md text-pure-white uppercase">
@@ -296,7 +297,7 @@ export default function AccountOverviewPage() {
                   State of Charge (SoC)
                 </span>
                 <span className="font-badge-pill text-badge-pill text-secondary mt-1">
-                  SUPERGRID READY
+                  HEROINE OS READY
                 </span>
               </div>
             </div>

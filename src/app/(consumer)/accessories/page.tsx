@@ -89,9 +89,21 @@ export default function AccessoriesPage() {
                 </button>
               ))}
             </div>
-            <span className="font-label-data text-label-data uppercase text-primary">
-              {items.length} MODULES ACTIVE · {shortlist.length} SHORTLISTED
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-label-data text-label-data uppercase text-primary">
+                {items.length} MODULES ACTIVE · {shortlist.length} SHORTLISTED
+              </span>
+              <Link
+                href={
+                  shortlist.length > 0
+                    ? `/vehicles/configure?acc=${shortlist.join(',')}`
+                    : '/vehicles/configure'
+                }
+                className="kml-cta-torque px-4 py-2 rounded-full bg-secondary-container text-pure-white font-badge-pill text-[11px] uppercase hover:bg-brand-pink"
+              >
+                Open in Configurator
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter">

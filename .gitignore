@@ -20,14 +20,28 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Local env files
+# Local env files (example template stays tracked)
 .env
-.env*.local
+.env.*
+!.env.example
+!.env.example.*
+backend/.env
+backend/.env.*
+
+# Local database backups
+*.dump
+*.sql.gz
 
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
 
-# Test outputs
+# Test outputs and temporary compilation folders
 /playwright-report/
 /test-results/
+.tmp-*/
+/ci-reports/
+
+# Java / Maven
+backend/target/
+backend/.mvn/timing.properties

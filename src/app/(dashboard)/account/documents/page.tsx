@@ -6,7 +6,7 @@ export default function AccountDocumentsPage() {
     <div className="px-margin-mobile md:px-margin py-space-xl space-y-6">
       <div>
         <span className="font-badge-pill text-badge-pill text-primary uppercase">
-          Aura Portal // Encrypted Vault
+          Owner Portal // Document Vault
         </span>
         <h1 className="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-pure-white uppercase mt-1">
           Owner Documents
@@ -22,7 +22,7 @@ export default function AccountDocumentsPage() {
           'Registration Certificate (Demo Placeholder)',
           'Battery Warranty Deed (Terms to be confirmed)',
           'Comprehensive EV Insurance Policy (Demo Placeholder)',
-          'Synapse OS Cryptographic Key Backup',
+          'HEROINE OS Cryptographic Key Backup (Demo Placeholder)',
         ].map((doc) => (
           <div
             key={doc}

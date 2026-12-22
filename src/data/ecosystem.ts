@@ -4,7 +4,7 @@ import type {
   ExperienceStudio,
   NewsArticle,
   ServiceCentre,
-  SuperGridHub,
+  ChargingNetworkHub,
 } from '@/types';
 
 export const ACCESSORIES: AccessoryItem[] = [
@@ -19,7 +19,7 @@ export const ACCESSORIES: AccessoryItem[] = [
     image: '/images/bespoke/asset_battery_cutaway.png',
     alt: 'HEROINE Home Dock Pro Wallbox with brushed aluminum modular battery dock',
     description:
-      'High-efficiency wall-mounted charging dock with live telemetry sync and 65-minute rapid top-up.',
+      'High-efficiency wall-mounted charging dock designed for home telemetry sync and rapid top-up (final specifications to be confirmed).',
     specs: ['3.3 kW Dual Output', '15A Domestic Compatible', 'IP65 Rated Enclosure', 'OTA Telemetry Sync'],
   },
   {
@@ -80,294 +80,128 @@ export const ACCESSORIES: AccessoryItem[] = [
   },
 ];
 
-export const EXPERIENCE_STUDIOS: ExperienceStudio[] = [
-  {
-    id: 'indiranagar',
-    slug: 'indiranagar',
-    name: 'HEROINE Studio Indiranagar',
-    city: 'Bengaluru',
-    pinCode: '560038',
-    address: '842, 100 Feet Rd, HAL 2nd Stage, Indiranagar, Bengaluru, Karnataka 560038 (Demo Studio)',
-    isDemoLocation: true,
-    isFlagship: true,
-    hours: '09:30 AM – 08:30 PM IST',
-    phone: '+91 80 0000 0101 (Demo)',
-    coordinates: { x: 42, y: 38 },
-    fleetAvailable: ['Pulse S', 'Apex GT', 'Veloce Urban'],
-    amenities: ['Test Ride Active', '90s Battery Swap', 'Master Service Hub', 'Lounge & Espresso'],
-    fastSwapBays: 8,
-  },
-  {
-    id: 'koramangala',
-    slug: 'koramangala',
-    name: 'HEROINE Experience Center — Koramangala',
-    city: 'Bengaluru',
-    pinCode: '560034',
-    address: '14th Main Rd, Sector 4, Koramangala, Bengaluru, Karnataka 560034 (Demo Studio)',
-    isDemoLocation: true,
-    hours: '10:00 AM – 09:00 PM IST',
-    phone: '+91 80 0000 0102 (Demo)',
-    coordinates: { x: 48, y: 66 },
-    fleetAvailable: ['Pulse S', 'Apex GT'],
-    amenities: ['Test Ride Active', 'Home Dock Experience', 'SuperGrid Hub'],
-    fastSwapBays: 6,
-  },
-  {
-    id: 'whitefield',
-    slug: 'whitefield',
-    name: 'HEROINE Whitefield Tech Hub',
-    city: 'Bengaluru',
-    pinCode: '560066',
-    address: 'ITPL Main Rd, Whitefield, Bengaluru 560066 (Demo Studio)',
-    isDemoLocation: true,
-    hours: '09:00 AM – 09:30 PM IST',
-    phone: '+91 80 0000 0103 (Demo)',
-    coordinates: { x: 78, y: 44 },
-    fleetAvailable: ['Pulse S', 'Veloce Urban'],
-    amenities: ['Test Ride Active', 'Rapid Swap Station'],
-    fastSwapBays: 12,
-  },
-  {
-    id: 'jayanagar',
-    slug: 'jayanagar',
-    name: 'HEROINE Jayanagar Experience Hub',
-    city: 'Bengaluru',
-    pinCode: '560011',
-    address: '9th Main Rd, 4th Block, Jayanagar, Bengaluru, Karnataka 560011 (Demo Studio)',
-    isDemoLocation: true,
-    hours: '10:00 AM – 08:30 PM IST',
-    phone: '+91 80 0000 0104 (Demo)',
-    coordinates: { x: 30, y: 72 },
-    fleetAvailable: ['Pulse S', 'Apex GT', 'Veloce Urban'],
-    amenities: ['Test Ride Active', 'Fast DC Charging'],
-    fastSwapBays: 5,
-  },
-  {
-    id: 'bandra-west',
-    slug: 'bandra-west',
-    name: 'HEROINE Studio Bandra',
-    city: 'Mumbai',
-    pinCode: '400050',
-    address: 'Linking Rd Corridor, Bandra West, Mumbai 400050 (Demo Studio)',
-    isDemoLocation: true,
-    hours: '10:00 AM – 09:00 PM IST',
-    phone: '+91 22 0000 0201 (Demo)',
-    coordinates: { x: 26, y: 48 },
-    fleetAvailable: ['Pulse S', 'Veloce Urban'],
-    amenities: ['Test Ride Active', '90s Battery Swap', 'Lounge'],
-    fastSwapBays: 6,
-  },
-  {
-    id: 'cyberhub',
-    slug: 'cyberhub',
-    name: 'HEROINE Experience Studio Gurugram',
-    city: 'Delhi NCR',
-    pinCode: '122002',
-    address: 'DLF Cyber Corridor, Gurugram, Haryana 122002 (Demo Studio)',
-    isDemoLocation: true,
-    hours: '10:00 AM – 09:00 PM IST',
-    phone: '+91 124 000 0301 (Demo)',
-    coordinates: { x: 64, y: 28 },
-    fleetAvailable: ['Pulse S', 'Apex GT'],
-    amenities: ['Test Ride Active', 'SuperGrid Hub', 'Service Bay'],
-    fastSwapBays: 8,
-  },
-];
+/**
+ * No physical HEROINE-EV experience studio in Odisha has been verified with a
+ * documentary address, phone number, or operational hours. This list therefore
+ * stays empty rather than showing fabricated demo studios. Test-ride requests
+ * continue to flow through the live API and owner enquiry desk.
+ */
+export const EXPERIENCE_STUDIOS: ExperienceStudio[] = [];
 
-export const SUPERGRID_HUBS: SuperGridHub[] = [
-  {
-    id: 'hub-indiranagar',
-    name: 'HEROINE SuperGrid Hub 01 — 100ft Road Indiranagar',
-    area: 'Indiranagar',
-    city: 'Bengaluru',
-    type: 'hybrid',
-    status: 'OPERATIONAL',
-    baysAvailable: 8,
-    baysTotal: 10,
-    powerRating: '2x 30kW DC + Solar Microgrid',
-    swapTime: '78s Avg Swap',
-    coordinates: { x: 38, y: 34 },
-    isDemoLocation: true,
-  },
-  {
-    id: 'hub-koramangala',
-    name: 'HEROINE Fast Energy Node — Koramangala 4th Block',
-    area: 'Koramangala',
-    city: 'Bengaluru',
-    type: 'hypercharger',
-    status: 'OPERATIONAL',
-    baysAvailable: 2,
-    baysTotal: 4,
-    powerRating: 'Dual CCS2 / Type 2 AC (15kW)',
-    swapTime: 'DC Fast Node',
-    coordinates: { x: 46, y: 62 },
-    isDemoLocation: true,
-  },
-  {
-    id: 'hub-whitefield',
-    name: 'HEROINE Hub 03 — Whitefield EPIP Zone',
-    area: 'Whitefield',
-    city: 'Bengaluru',
-    type: 'swap',
-    status: 'OPERATIONAL',
-    baysAvailable: 12,
-    baysTotal: 12,
-    powerRating: '6 Robotic Swap Bays + 4x 60kW Hyper Plugs',
-    swapTime: '90s Robotic Swap',
-    coordinates: { x: 74, y: 42 },
-    isDemoLocation: true,
-  },
-  {
-    id: 'hub-jayanagar',
-    name: 'HEROINE Metro Hub — Jayanagar 4th Block',
-    area: 'Jayanagar',
-    city: 'Bengaluru',
-    type: 'hybrid',
-    status: 'HIGH DEMAND',
-    baysAvailable: 5,
-    baysTotal: 8,
-    powerRating: 'AC Dock + Rapid Swap + Solar Canopy',
-    swapTime: '85s Avg Swap',
-    coordinates: { x: 28, y: 74 },
-    isDemoLocation: true,
-  },
-];
+/**
+ * No HEROINE-EV-owned or partner charging hub with verified coordinates,
+ * live bay availability, or verified status exists in the repository.
+ * Discovery is rendered honestly from district-level data instead.
+ */
+export const CHARGING_NETWORK_HUBS: ChargingNetworkHub[] = [];
 
+/**
+ * No verified physical service centre exists yet. A single enquiry desk entry
+ * keeps service-request forms functional while making verification status explicit.
+ */
 export const SERVICE_CENTRES: ServiceCentre[] = [
   {
-    id: 'svc-alpha',
-    name: 'HEROINE Hyper-Service Hub · Alpha',
-    city: 'Bengaluru',
-    address: 'Demo Grid 01, Sample Tech Corridor, Indiranagar, Bengaluru (Sample Location)',
-    bayCount: 8,
-    mobileVanAvailable: true,
-    rating: '4.9/5 (Demo)',
-    nextSlot: 'Today, 02:30 PM',
-    isDemoLocation: true,
-  },
-  {
-    id: 'svc-beta',
-    name: 'HEROINE Diagnostic Bay · South',
-    city: 'Bengaluru',
-    address: 'Demo Grid 02, Koramangala Industrial Layout, Bengaluru (Sample Location)',
-    bayCount: 5,
-    mobileVanAvailable: true,
-    rating: '4.8/5 (Demo)',
-    nextSlot: 'Tomorrow, 10:00 AM',
-    isDemoLocation: true,
-  },
-  {
-    id: 'svc-west',
-    name: 'HEROINE Fleet Service Node · Mumbai',
-    city: 'Mumbai',
-    address: 'Demo Grid 03, Andheri Mobility Park, Mumbai (Sample Location)',
-    bayCount: 6,
-    mobileVanAvailable: true,
-    rating: '4.9/5 (Demo)',
-    nextSlot: 'Tomorrow, 11:30 AM',
-    isDemoLocation: true,
-  },
-  {
-    id: 'svc-north',
-    name: 'HEROINE Telemetry Workshop · NCR',
-    city: 'Delhi NCR',
-    address: 'Demo Grid 04, Udyog Vihar Phase III, Gurugram (Sample Location)',
-    bayCount: 6,
+    id: 'odisha-service-desk',
+    name: 'Odisha Service Enquiry Desk (Centre Assignment Pending)',
+    city: 'Bhubaneswar',
+    address:
+      'No verified physical service-centre address yet. Requests are logged centrally and assigned once a verified centre is confirmed.',
+    bayCount: 0,
     mobileVanAvailable: false,
-    rating: '4.7/5 (Demo)',
-    nextSlot: 'Tomorrow, 03:00 PM',
-    isDemoLocation: true,
+    rating: 'Not rated — verification pending',
+    nextSlot: 'Confirmed after enquiry',
+    isDemoLocation: false,
   },
 ];
 
 export const NEWSROOM_ARTICLES: NewsArticle[] = [
   {
-    id: 'supergrid-48',
-    slug: 'supergrid-48-hubs',
+    id: 'odisha-network-discovery',
+    slug: 'odisha-network-discovery-launch',
     category: 'INFRASTRUCTURE',
-    date: 'OCT 14, 2025',
-    readTime: '4 MIN READ',
-    title: 'HEROINE-EV Expands SuperGrid™ 90-Second Robotic Battery Swap Network to 48 Metropolitan Hubs.',
+    date: 'DEC 19, 2026',
+    readTime: '3 MIN READ',
+    title: 'HEROINE-EV Opens Odisha-Wide Network Discovery Across All 30 Districts.',
     excerpt:
-      'Transforming hyper-urban micromobility across Tier-1 metros. Featuring dual 60V 30Ah pack synchronized handshakes, sub-millimeter vision guidance, and bidirectional grid stabilization nodes.',
+      'A transparent, source-qualified discovery experience covering all 30 districts of Odisha — with clearly separated reported statewide stations, verified HEROINE-EV categories, and honest missing-data states. Live station pins and uptime are shown only after verification.',
     image: '/images/stitch/56-background-image-63a1a198.jpg',
     featured: true,
   },
   {
-    id: 'monsoon-validation',
-    slug: 'monsoon-validation-50000km',
-    category: 'ENGINEERING',
-    date: 'OCT 02, 2025',
-    readTime: '6 MIN READ',
-    title: 'HEROINE Pulse S Completes Comprehensive 50,000 KM High-Stress Monsoonal Validation.',
+    id: 'odisha-charging-data-notes',
+    slug: 'odisha-charging-data-verification-notes',
+    category: 'CORPORATE',
+    date: 'DEC 16, 2026',
+    readTime: '5 MIN READ',
+    title: 'How We Read Odisha’s Reported EV Charging Numbers: Source and Verification Notes.',
     excerpt:
-      'High-humidity thermal degradation testing across the Western Ghats confirms IP67 waterproof battery seals and zero powertrain derating at sustained peak output.',
+      'Odisha’s 606 installed public EV charging stations (165 fast, 441 slow) are a PIB-reported statewide figure dated 16 December 2025. That number does not prove live uptime, per-district counts, or HEROINE-EV affiliation. Here is the verification standard we apply before showing any pin.',
+    image: '/images/stitch/59-background-image-1945bfd3.jpg',
+  },
+  {
+    id: 'pulse-s-owner-handbook',
+    slug: 'pulse-s-owner-handbook-battery-care',
+    category: 'ENGINEERING',
+    date: 'DEC 10, 2026',
+    readTime: '4 MIN READ',
+    title: 'Pulse S Owner Handbook: Swappable Pack Care and Monsoon Checks.',
+    excerpt:
+      'Practical guidance for the dual HyperDrive™ removable packs, home docking, and pre-monsoon inspection points, aligned with the published vehicle specifications and warranty workflow.',
     image: '/images/stitch/57-background-image-e46a4932.jpg',
   },
   {
-    id: 'synapse-os-4',
-    slug: 'synapse-os-4-rollout',
+    id: 'heroine-os-roadmap-notes',
+    slug: 'heroine-os-roadmap-notes',
     category: 'TELEMETRY',
-    date: 'SEP 27, 2025',
+    date: 'DEC 02, 2026',
     readTime: '3 MIN READ',
-    title: 'Synapse OS 4.0 Rolling Out: Introducing Zero-Latency Predictive Sentry & OTA Regen Calibration.',
+    title: 'HEROINE OS Roadmap Notes: Connected Features and Service Workflows.',
     excerpt:
-      'Wireless software update integrates localized micro-radar detection, instant security notifications, and rider-customizable regenerative braking curves.',
+      'An overview of the documented connected-vehicle roadmap — phone-as-key NFC, proximity alerts, and OTA calibration — with current feature availability subject to vehicle delivery and owner confirmation.',
     image: '/images/stitch/58-background-image-87dfcb52.jpg',
-  },
-  {
-    id: 'circular-aluminum',
-    slug: 'circular-aluminum-charter',
-    category: 'CORPORATE',
-    date: 'SEP 18, 2025',
-    readTime: '8 MIN READ',
-    title: 'HEROINE Foundation Publishes 2025 Lifecycle Carbon Disclosures & Circular Aluminum Charter.',
-    excerpt:
-      'Lifecycle charter outlining recycled structural metallurgy across the Apex frame and roadmap toward net-zero cradle-to-gate production.',
-    image: '/images/stitch/59-background-image-1945bfd3.jpg',
   },
 ];
 
 export const CAREER_ROLES: CareerRole[] = [
   {
-    id: 'rtos-principal',
-    title: 'Principal Embedded Linux & RTOS Engineer — Synapse OS',
-    department: 'Synapse OS & Firmware',
-    location: 'Bengaluru R&D Hub',
-    type: 'Full-time On-site',
-    level: 'Principal',
+    id: 'embedded-odisha',
+    title: 'Embedded Systems Engineer — Vehicle Control Stack',
+    department: 'HEROINE OS & Firmware',
+    location: 'Bhubaneswar, Odisha / Hybrid',
+    type: 'Full-time',
+    level: 'Mid–Senior',
     summary:
-      'Architect ultra-low-latency vehicle control stacks and CAN-FD pipelines for the HEROINE Hyper-Mobility Core (Rust, C++20, Yocto Linux).',
+      'Work on low-latency vehicle control and connected telemetry services for the HEROINE-EV platform (Rust, C++20, Yocto Linux).',
   },
   {
-    id: 'bms-architect',
-    title: 'Senior Battery Management & Thermal Systems Architect',
+    id: 'bms-odisha',
+    title: 'Battery Management & Thermal Systems Engineer',
     department: 'Powertrain & Battery',
-    location: 'Bengaluru Labs',
-    type: 'Full-time On-site',
+    location: 'Bhubaneswar, Odisha / Hybrid',
+    type: 'Full-time',
     level: 'Senior / Staff',
     summary:
-      'Lead 60V modular pack electro-thermal modeling, Neural BMS cell-balancing firmware, and IP67 structural pack validation.',
+      'Support modular pack electro-thermal modelling, BMS cell-balancing evaluation, and structural pack validation.',
   },
   {
-    id: 'cmf-industrial-lead',
-    title: 'Lead Industrial & CMF Designer — Chassis Systems',
+    id: 'design-odisha',
+    title: 'Industrial & CMF Designer — Chassis Systems',
     department: 'Industrial Design',
-    location: 'Bengaluru / Hybrid',
+    location: 'Odisha / Hybrid',
     type: 'Full-time Hybrid',
-    level: 'Lead',
+    level: 'Mid–Lead',
     summary:
-      'Shape carbon monocoque bodywork, anodized cockpit switchgear, and luminous phosphor instrumentation language.',
+      'Shape bodywork, cockpit switchgear, and instrumentation language for upcoming HEROINE-EV vehicles.',
   },
   {
-    id: 'supergrid-robotics',
-    title: 'Robotics Mechatronics Lead — SuperGrid™ Swap Vaults',
-    department: 'SuperGrid Ops',
-    location: 'Pune & Bengaluru',
-    type: 'Full-time On-site',
-    level: 'Lead',
+    id: 'network-ops-odisha',
+    title: 'Charging Network Operations Associate — Odisha',
+    department: 'Charging Network Ops',
+    location: 'Bhubaneswar, Odisha',
+    type: 'Full-time',
+    level: 'Associate',
     summary:
-      'Engineer sub-millimeter vision-guided actuators for 90-second automated dual-pack extraction and high-current docking.',
+      'Coordinate station data verification, partner documentation, and field checks across Odisha’s 30 districts as the network is verified and onboarded.',
   },
 ];
 
@@ -376,36 +210,36 @@ export const ACADEMY_GLOSSARY = [
     term: 'IDC Range vs. Real-World',
     code: 'METRIC_01',
     definition:
-      'IDC (Indian Driving Cycle) measures standardized laboratory efficiency (165 km on Pulse S). Real-world Dynamic Mode averages ~135 km in mixed city traffic.',
+      'IDC (Indian Driving Cycle) is a standardized laboratory efficiency figure (165 km on Pulse S). Real-world range varies with rider weight, terrain, weather, and riding style; independent owner testing is recommended.',
   },
   {
-    term: 'Neural BMS (Battery Management)',
+    term: 'Battery Management System (BMS)',
     code: 'SYS_02',
     definition:
-      'Active millivolt balancing controller inside each HyperDrive™ pack that regulates cell temperature, isolates faults, and extends pack life to 1,500+ cycles.',
+      'Electronics inside each removable pack that monitor cell voltage and temperature, balance cells, and isolate faults to help protect pack life and safety.',
   },
   {
-    term: 'Regenerative Braking (Eco-Regen)',
+    term: 'Regenerative Braking (Regen)',
     code: 'KINETIC_03',
     definition:
-      'Captures deceleration kinetic energy through the mid-drive motor, feeding charge back into the battery cells and reducing mechanical brake pad wear.',
+      'Recovers kinetic energy during deceleration and feeds it back into the battery, reducing brake wear and improving efficiency.',
   },
   {
     term: 'IP67 Ingress Protection',
     code: 'SHIELD_04',
     definition:
-      'Complete protection against dust ingress and temporary water immersion up to 1 meter for 30 minutes, engineered for severe monsoon riding.',
+      'Dust-tight protection and short-duration water immersion resistance (up to 1 meter for 30 minutes) under the IP67 standard; always follow owner-manual care instructions.',
   },
   {
-    term: 'SuperGrid™ 90s Swap',
-    code: 'GRID_05',
+    term: 'Swappable Battery Pack',
+    code: 'PACK_05',
     definition:
-      'Automated station exchange where depleted 8.2 kg HyperDrive™ modules are replaced with balanced 100%-charged packs in under 90 seconds.',
+      'A removable pack design that allows charging away from the vehicle. Swap-station access and bay availability are shown only when verified; no live swap network is currently claimed in Odisha.',
   },
   {
     term: 'CAN-FD Vehicle Bus',
     code: 'BUS_06',
     definition:
-      'High-speed Controller Area Network Flexible Data-Rate bus synchronizing motor inverter, BMS packs, ABS, and Synapse OS 4.0 cockpit.',
+      'High-speed Controller Area Network Flexible Data-Rate wiring that connects the motor controller, BMS, braking systems, and connected vehicle display.',
   },
 ];

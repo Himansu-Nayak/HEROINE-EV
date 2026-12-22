@@ -20,18 +20,17 @@ export default function ServiceCentresLocatorPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-space-xl">
           <div>
             <span className="font-badge-pill text-badge-pill text-primary uppercase tracking-widest">
-              DEMO // SAMPLE LOCATION · NOT REAL ADDRESSES
+              ODISHA SERVICE COVERAGE // VERIFIED CENTRES PENDING
             </span>
             <h1 className="font-display-hero text-[2.25rem] md:text-display-hero text-pure-white uppercase mt-1">
-              Service Centre Locator
+              Odisha Service Centre Locator
             </h1>
             <p className="text-telemetry-muted mt-2">
-              Locate authorized HEROINE-EV hyper-service hubs, diagnostics bays, and battery swap
-              stations.
+              Digital service requests are open across all 30 Odisha districts. Physical service-centre addresses are published only upon verification.
             </p>
           </div>
-          <div className="flex gap-2">
-            {['All', 'Bengaluru', 'Mumbai', 'Delhi NCR'].map((c) => (
+          <div className="flex flex-wrap gap-2">
+            {['All', 'Bhubaneswar', 'Cuttack', 'Rourkela', 'Sambalpur'].map((c) => (
               <button
                 key={c}
                 type="button"
@@ -53,32 +52,36 @@ export default function ServiceCentresLocatorPage() {
             {items.map((centre) => (
               <div
                 key={centre.id}
-                onClick={() => setSelectedId(centre.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setSelectedId(centre.id);
-                }}
-                className={`p-space-lg rounded-2xl border cursor-pointer transition-all ${
+                className={`p-space-lg rounded-2xl border transition-all ${
                   centre.id === active.id
                     ? 'bg-surface-dark border-primary halo-green'
                     : 'bg-surface-dark border-surface-border hover:border-outline'
                 }`}
               >
                 <div className="flex justify-between items-center">
-                  <span className="font-badge-pill text-[10px] text-primary uppercase">
-                    DEMO // SAMPLE LOCATION
+                  <span className="font-badge-pill text-[10px] text-secondary uppercase">
+                    VERIFICATION PENDING // NOT A PHYSICAL CENTRE
                   </span>
-                  <span className="text-xs text-secondary font-mono">{centre.bayCount} Bays</span>
+                  <span className="text-xs text-telemetry-muted font-mono">
+                    {centre.bayCount} Verified Bays
+                  </span>
                 </div>
-                <h2 className="font-headline-sm text-pure-white mt-1">{centre.name}</h2>
+                <h2 className="font-headline-sm text-pure-white mt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(centre.id)}
+                    aria-pressed={centre.id === active.id}
+                    className="inline-flex min-h-[44px] items-center text-left hover:text-primary cursor-pointer"
+                  >
+                    {centre.name}
+                  </button>
+                </h2>
                 <p className="text-xs text-telemetry-muted mt-1">{centre.address}</p>
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-surface-border text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-surface-border text-xs">
                   <span className="text-primary">Next Slot: {centre.nextSlot}</span>
                   <Link
                     href="/ownership/service/book"
-                    onClick={(e) => e.stopPropagation()}
-                    className="font-badge-pill uppercase text-pure-white hover:text-primary"
+                    className="inline-flex min-h-[44px] items-center px-2 -mr-2 font-badge-pill uppercase text-pure-white hover:text-primary"
                   >
                     Book Service →
                   </Link>
@@ -96,7 +99,7 @@ export default function ServiceCentresLocatorPage() {
             <div className="absolute bottom-4 left-4 right-4 p-5 rounded-xl bg-surface-dark/95 backdrop-blur-md border border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="font-badge-pill text-[10px] text-primary uppercase">
-                  Selected Hub (Sample Grid) · Hours: To be confirmed
+                  Selected Enquiry Desk · Physical Centre Verification Pending
                 </span>
                 <h3 className="font-headline-sm text-pure-white">{active.name}</h3>
                 <p className="text-xs text-telemetry-muted">{active.address}</p>

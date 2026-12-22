@@ -83,10 +83,10 @@ export default function RoadsideAssistancePage() {
           </div>
           <a
             href="tel:+918000000999"
-            className="min-h-[64px] px-6 py-4 rounded-full bg-brand-pink text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest flex items-center justify-center gap-2 shrink-0"
+            className="min-h-[64px] px-6 py-4 rounded-full bg-brand-pink text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest flex items-center justify-center gap-2 shrink-0"
           >
             <Icon name="call" className="text-[20px]" />
-            <span>Emergency Helpline (Demo)</span>
+            <span>Odisha Assistance Desk — Coverage Confirmed After Triage</span>
           </a>
         </div>
 
@@ -143,7 +143,7 @@ export default function RoadsideAssistancePage() {
                     type="text"
                     value={vinOrReg}
                     onChange={(e) => setVinOrReg(e.target.value)}
-                    placeholder="KA 01 EV 9042"
+                    placeholder="OD 02 AB 1234"
                     className="w-full min-h-[48px] bg-surface-container-lowest border border-surface-border rounded-full px-4 text-pure-white outline-none focus:border-primary"
                   />
                 </div>
@@ -172,7 +172,7 @@ export default function RoadsideAssistancePage() {
                     type="text"
                     value={locationText}
                     onChange={(e) => setLocationText(e.target.value)}
-                    placeholder="100ft Rd Indiranagar near Metro Pillar 42"
+                    placeholder="Odisha city / area, landmark, and vehicle location"
                     className="flex-1 min-h-[48px] bg-surface-container-lowest border border-surface-border rounded-full px-4 text-pure-white outline-none focus:border-primary"
                   />
                   <button
@@ -207,7 +207,7 @@ export default function RoadsideAssistancePage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:w-auto min-h-[60px] px-8 rounded-full bg-brand-pink text-pure-white font-badge-pill text-badge-pill uppercase tracking-widest cursor-pointer halo-pink-lg"
+                className="w-full sm:w-auto min-h-[60px] px-8 rounded-full bg-brand-pink text-deep-black font-badge-pill text-badge-pill uppercase tracking-widest cursor-pointer halo-pink-lg"
               >
                 {submitting ? 'Dispatching Triage...' : 'Request Emergency Support (Prototype)'}
               </button>
