@@ -384,11 +384,17 @@ function TestRideBookContent() {
                         onChange={(e) => handleDealerSelect(e.target.value)}
                         className="w-full px-4 py-3 rounded-xl bg-surface-container-lowest border border-surface-border text-pure-white text-sm outline-none focus:border-primary"
                       >
-                        {dealers.map((d) => (
-                          <option key={d.slug} value={d.slug}>
-                            {d.name} — {d.city}
+                        {dealers.length === 0 ? (
+                          <option value="">
+                            No verified Odisha studios published yet — use Doorstep Concierge
                           </option>
-                        ))}
+                        ) : (
+                          dealers.map((d) => (
+                            <option key={d.slug} value={d.slug}>
+                              {d.name} — {d.city}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                   ) : (

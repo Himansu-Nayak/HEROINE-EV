@@ -22,10 +22,16 @@ public class DealerService {
 
     @Transactional(readOnly = true)
     public List<DealerDtos.DealerView> listDealers(String city) {
+        if (city != null && !city.isBlank() && !OdishaLocationPolicy.isVerifiedOdishaCity(city)) {
+            return List.of();
+        }
         List<Dealer> dealers = (city == null || city.isBlank())
                 ? dealerRepository.findAllByActiveTrueOrderByCityAscNameAsc()
                 : dealerRepository.findAllByActiveTrueAndCityIgnoreCaseOrderByNameAsc(city.trim());
-        return dealers.stream().map(DealerService::toView).toList();
+        return dealers.stream()
+                .filter(OdishaLocationPolicy::isVerifiedPublicOdishaDealer)
+                .map(DealerService::toView)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -40,6 +46,7 @@ public class DealerService {
     @Transactional(readOnly = true)
     public DealerDtos.DealerView getBySlug(String slug) {
         Dealer d = dealerRepository.findBySlugAndActiveTrue(slug)
+                .filter(OdishaLocationPolicy::isVerifiedPublicOdishaDealer)
                 .orElseThrow(() -> new ResourceNotFoundException("Dealer not found: " + slug));
         return toView(d);
     }
@@ -53,6 +60,7 @@ public class DealerService {
 
     @Transactional
     public DealerDtos.DealerView createDealer(DealerDtos.CreateDealerRequest req, UUID actorId) {
+        OdishaLocationPolicy.validateOdishaDealerInput(req.name(), req.city(), req.address());
         String slug = req.slug().trim().toLowerCase();
         if (dealerRepository.findBySlugIgnoreCase(slug).isPresent()) {
             throw new ConflictException("Dealer slug already exists: " + slug);
@@ -73,6 +81,9 @@ public class DealerService {
 
     @Transactional
     public DealerDtos.DealerView updateDealer(UUID id, DealerDtos.UpdateDealerRequest req, UUID actorId) {
+        if (req.active()) {
+            OdishaLocationPolicy.validateOdishaDealerInput(req.name(), req.city(), req.address());
+        }
         Dealer d = dealerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Dealer not found"));
         d.setName(req.name().trim());
@@ -91,6 +102,9 @@ public class DealerService {
     public DealerDtos.DealerView updateStatus(UUID id, boolean active, UUID actorId) {
         Dealer d = dealerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Dealer not found"));
+        if (active) {
+            OdishaLocationPolicy.validateOdishaDealerInput(d.getName(), d.getCity(), d.getAddress());
+        }
         d.setActive(active);
         d = dealerRepository.save(d);
         auditService.log(actorId, active ? "DEALER_ACTIVATED" : "DEALER_DEACTIVATED",

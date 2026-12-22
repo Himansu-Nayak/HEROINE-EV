@@ -11,6 +11,7 @@ execFileSync(
   process.platform === 'win32' ? 'npx.cmd' : 'npx',
   [
     'tsc',
+    'src/lib/location/odisha-location-policy.ts',
     'src/lib/api/configuration.ts',
     'src/lib/api/errors.ts',
     'src/lib/api/types.ts',
@@ -38,7 +39,7 @@ const {
   createTestRide,
   fetchTestRideByPassCode,
   createReservation,
-} = require(path.join(outDir, 'endpoints', 'business.js'));
+} = require(path.join(outDir, 'api', 'endpoints', 'business.js'));
 
 function mockFetchOnce(status, payload) {
   const original = globalThis.fetch;
@@ -54,29 +55,44 @@ function mockFetchOnce(status, payload) {
   };
 }
 
-test('fetchDealers and fetchDealerBySlug hit expected endpoints', async () => {
+test('fetchDealers and fetchDealerBySlug hit expected endpoints and enforce Odisha-only filter', async () => {
   const restore1 = mockFetchOnce(200, {
     success: true,
-    data: [{ id: '1', slug: 'indiranagar', name: 'Studio', city: 'Bengaluru', address: '100 Ft Rd', operatingHours: '10-8', flagship: true }],
+    data: [
+      { id: '1', slug: 'bhubaneswar-patia', name: 'HEROINE Odisha Hub', city: 'Bhubaneswar', address: 'Patia, Bhubaneswar, Odisha', operatingHours: '10-8', flagship: true },
+      { id: '2', slug: 'indiranagar', name: 'Studio', city: 'Bengaluru', address: '100 Ft Rd', operatingHours: '10-8', flagship: true },
+      { id: '3', slug: 'connaught-place', name: 'Studio', city: 'Delhi', address: 'New Delhi', operatingHours: '10-8', flagship: true },
+    ],
   });
   try {
-    const list = await fetchDealers('Bengaluru');
+    const list = await fetchDealers('Bhubaneswar');
     assert.equal(list.length, 1);
-    assert.ok(mockFetchOnce.lastCall.url.endsWith('/dealers?city=Bengaluru'));
+    assert.equal(list[0].slug, 'bhubaneswar-patia');
+    assert.ok(mockFetchOnce.lastCall.url.endsWith('/dealers?city=Bhubaneswar'));
   } finally {
     restore1();
   }
 
   const restore2 = mockFetchOnce(200, {
     success: true,
-    data: { id: '1', slug: 'indiranagar', name: 'Studio', city: 'Bengaluru', address: '100 Ft Rd', operatingHours: '10-8', flagship: true },
+    data: { id: '1', slug: 'bhubaneswar-patia', name: 'HEROINE Odisha Hub', city: 'Bhubaneswar', address: 'Patia, Bhubaneswar, Odisha', operatingHours: '10-8', flagship: true },
   });
   try {
-    const dealer = await fetchDealerBySlug('indiranagar');
-    assert.equal(dealer.slug, 'indiranagar');
-    assert.ok(mockFetchOnce.lastCall.url.endsWith('/dealers/indiranagar'));
+    const dealer = await fetchDealerBySlug('bhubaneswar-patia');
+    assert.equal(dealer.slug, 'bhubaneswar-patia');
+    assert.ok(mockFetchOnce.lastCall.url.endsWith('/dealers/bhubaneswar-patia'));
   } finally {
     restore2();
+  }
+
+  const restore3 = mockFetchOnce(200, {
+    success: true,
+    data: { id: '2', slug: 'indiranagar', name: 'Studio', city: 'Bengaluru', address: '100 Ft Rd', operatingHours: '10-8', flagship: true },
+  });
+  try {
+    await assert.rejects(() => fetchDealerBySlug('indiranagar'), /not an active verified Odisha/i);
+  } finally {
+    restore3();
   }
 });
 
