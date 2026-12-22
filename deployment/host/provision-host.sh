@@ -1,27 +1,24 @@
 #!/usr/bin/env bash
-# HEROINE-EV Phase 50.3 host preparation (one-time, owner-approved).
+# HEROINE-EV Phase 50.3+ host preparation (one-time, owner-approved).
 #
-# This script was authored and reviewed during Phase 50.3 but is NOT executed
-# by the pipeline and MUST NOT be run without separate explicit owner approval.
+# This script was authored and reviewed for safe, idempotent host preparation
+# and MUST NOT be executed without explicit owner approval.
 #
 # It prepares the shared Hostinger VPS for least-privilege GitHub Actions
 # deployments by:
-#   1. creating the dedicated `heroine-deploy` account (key-only, no general sudo)
-#   2. narrowing directory ownership/permissions under /opt/heroine-ev
-#   3. introducing the `/opt/heroine-ev/current` release symlink
-#   4. installing systemd units for the backend and frontend (replacing the
-#      root-owned PM2 `heroine_ev` process)
+#   1. validating/creating the app group/user and dedicated `heroine-deploy` account
+#   2. creating /opt/heroine-ev/{releases,backups,deploy,shared,logs} safely
+#   3. bootstrapping or validating `/opt/heroine-ev/current` without hardcoding a single rc1 tag
+#   4. installing and enabling both systemd units (backend + frontend)
 #   5. installing a narrow sudoers drop-in for the two HEROINE-EV units only
 #   6. creating a read-only PostgreSQL backup role and its 0600 credential file
-#   7. optionally hardening sshd (PasswordAuthentication no,
-#      PermitRootLogin prohibit-password)
-#
-# It is idempotent and NEVER touches:
-#   OHO TECH, MECT, other databases, Nginx site configs, Certbot, DNS, UFW.
+#   7. safely migrating an existing PM2 `heroine_ev` frontend only after the
+#      new systemd service is verified healthy (with PM2 rollback on failure)
+#   8. optionally hardening sshd (PasswordAuthentication no, PermitRootLogin prohibit-password)
 #
 # Usage:
-#   provision-host.sh --deploy-pubkey <path-to-deploy-key.pub> [--apply --yes] [--harden-sshd]
-# Default mode is DRY-RUN: prints every action without changing the host.
+#   provision-host.sh --deploy-pubkey <path-to-deploy-key.pub> [--seed-release <name>] [--apply --yes] [--harden-sshd]
+# Default mode is DRY-RUN: checks prerequisites, classifies installation state, and prints actions without mutating the host.
 
 set -uo pipefail
 
@@ -34,10 +31,14 @@ APPLY=0
 ASSUME_YES=0
 HARDEN_SSHD=0
 DEPLOY_PUBKEY=""
+SEED_RELEASE=""
+HOST_STATE="unknown"
+RESOLVED_SEED_PATH=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --deploy-pubkey) DEPLOY_PUBKEY="$2"; shift 2 ;;
+    --seed-release) SEED_RELEASE="$2"; shift 2 ;;
     --apply) APPLY=1; shift ;;
     --yes) ASSUME_YES=1; shift ;;
     --harden-sshd) HARDEN_SSHD=1; shift ;;
@@ -65,6 +66,11 @@ run() {
 grep -qE '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) ' "$DEPLOY_PUBKEY" \
   || die "--deploy-pubkey does not look like an OpenSSH public key"
 
+if [[ -n "$SEED_RELEASE" ]]; then
+  [[ "$SEED_RELEASE" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ && "$SEED_RELEASE" != *".."* ]] \
+    || die "invalid --seed-release name: '$SEED_RELEASE'"
+fi
+
 if [[ "$APPLY" == "1" && "$ASSUME_YES" != "1" ]]; then
   printf 'This will modify the production host. Type "APPLY HEROINE-EV PHASE 50.3" to continue: '
   read -r confirmation
@@ -75,11 +81,159 @@ if [[ "$APPLY" != "1" ]]; then
   log INFO "DRY-RUN mode: no host changes will be made (pass --apply --yes to execute)"
 fi
 
-for cmd in getent useradd groupadd usermod install visudo systemctl sudo psql pg_isready curl sshd; do
+for cmd in getent useradd groupadd usermod install visudo systemctl sudo psql pg_isready curl sshd readlink; do
   command -v "$cmd" >/dev/null 2>&1 || die "required command missing: $cmd"
 done
 
-# --- 1. deploy account ------------------------------------------------------
+# --- 0. Prerequisite & Installation State Inspection ------------------------
+
+is_valid_release_dir() {
+  local dir="$1"
+  [[ -d "$dir" && -f "$dir/backend/app.jar" && -d "$dir/frontend/.next" ]]
+}
+
+detect_pm2_heroine() {
+  command -v pm2 >/dev/null 2>&1 || return 1
+  pm2 jlist 2>/dev/null | grep -q '"name":"heroine_ev"'
+}
+
+inspect_prerequisites_and_state() {
+  local prereq_errors=0
+  local has_current=0 has_pm2=0 has_systemd_fe=0 has_systemd_be=0
+
+  log INFO "Inspecting host prerequisites and installation state..."
+
+  if getent group "$HEROINE_APP_GROUP" >/dev/null 2>&1; then
+    log INFO "app group present: $HEROINE_APP_GROUP"
+  else
+    log WARN "app group missing: $HEROINE_APP_GROUP (will be created on --apply)"
+  fi
+
+  if getent passwd "$HEROINE_APP_USER" >/dev/null 2>&1; then
+    log INFO "app user present: $HEROINE_APP_USER"
+  else
+    log WARN "app user missing: $HEROINE_APP_USER (will be created on --apply)"
+  fi
+
+  if [[ -d "${HEROINE_APP_ROOT}/shared" ]]; then
+    log INFO "shared directory present: ${HEROINE_APP_ROOT}/shared"
+  else
+    log WARN "shared directory missing: ${HEROINE_APP_ROOT}/shared (will be created on --apply)"
+  fi
+
+  for env_name in backend.env frontend.env; do
+    if [[ -f "${HEROINE_APP_ROOT}/shared/${env_name}" ]]; then
+      log INFO "runtime env present: ${HEROINE_APP_ROOT}/shared/${env_name}"
+    else
+      log WARN "runtime env missing: ${HEROINE_APP_ROOT}/shared/${env_name}"
+      [[ "$APPLY" == "1" ]] && { log ERROR "refusing --apply without ${HEROINE_APP_ROOT}/shared/${env_name}"; prereq_errors=1; }
+    fi
+  done
+
+  if [[ -d "${HEROINE_APP_ROOT}/logs" ]]; then
+    log INFO "logs directory present: ${HEROINE_APP_ROOT}/logs"
+  else
+    log WARN "logs directory missing: ${HEROINE_APP_ROOT}/logs (will be created on --apply)"
+  fi
+
+  if pg_isready -h "$DB_HOST" -p "$DB_PORT" >/dev/null 2>&1; then
+    log INFO "PostgreSQL reachable at ${DB_HOST}:${DB_PORT}"
+  else
+    log WARN "PostgreSQL not reachable at ${DB_HOST}:${DB_PORT}"
+    prereq_errors=1
+  fi
+
+  if [[ -L "${HEROINE_APP_ROOT}/current" ]]; then
+    has_current=1
+    local current_target
+    current_target="$(readlink -f "${HEROINE_APP_ROOT}/current" 2>/dev/null || true)"
+    if is_valid_release_dir "$current_target"; then
+      log INFO "current symlink valid -> $current_target"
+    else
+      log ERROR "current symlink points to incomplete/missing release: '${current_target:-broken}'"
+      prereq_errors=1
+    fi
+  elif [[ -e "${HEROINE_APP_ROOT}/current" ]]; then
+    log ERROR "${HEROINE_APP_ROOT}/current exists and is not a symlink (ambiguous state)"
+    prereq_errors=1
+  fi
+
+  if detect_pm2_heroine; then
+    has_pm2=1
+    log INFO "PM2 process 'heroine_ev' detected (PM2 migration candidate)"
+  fi
+
+  if systemctl list-unit-files "$FRONTEND_SERVICE" 2>/dev/null | grep -q "$FRONTEND_SERVICE"; then
+    has_systemd_fe=1
+  fi
+  if systemctl list-unit-files "$BACKEND_SERVICE" 2>/dev/null | grep -q "$BACKEND_SERVICE"; then
+    has_systemd_be=1
+  fi
+
+  if (( has_pm2 == 1 && has_systemd_fe == 1 )) && systemctl is-active --quiet "$FRONTEND_SERVICE"; then
+    log ERROR "ambiguous state: both PM2 'heroine_ev' and active $FRONTEND_SERVICE detected"
+    prereq_errors=1
+  fi
+
+  if (( has_current == 1 && has_systemd_fe == 1 && has_systemd_be == 1 && has_pm2 == 0 )); then
+    HOST_STATE="already-provisioned"
+  elif (( has_pm2 == 1 )); then
+    HOST_STATE="pm2-migration"
+  else
+    HOST_STATE="fresh"
+  fi
+  log INFO "Classified installation state: $HOST_STATE"
+
+  # Resolve seed release when `current` symlink does not yet exist.
+  if (( has_current == 0 )); then
+    if [[ -n "$SEED_RELEASE" ]]; then
+      if is_valid_release_dir "${HEROINE_RELEASES_DIR}/${SEED_RELEASE}"; then
+        RESOLVED_SEED_PATH="releases/${SEED_RELEASE}"
+      else
+        log ERROR "explicit --seed-release '${SEED_RELEASE}' is missing or incomplete under ${HEROINE_RELEASES_DIR}"
+        prereq_errors=1
+      fi
+    elif [[ -d "$HEROINE_RELEASES_DIR" ]]; then
+      local candidate
+      for candidate in "${HEROINE_RELEASES_DIR}"/*; do
+        if [[ -d "$candidate" && ! -L "$candidate" ]] && is_valid_release_dir "$candidate"; then
+          RESOLVED_SEED_PATH="releases/$(basename "$candidate")"
+          break
+        fi
+      done
+    fi
+
+    if [[ -n "$RESOLVED_SEED_PATH" ]]; then
+      log INFO "resolved valid seed release: $RESOLVED_SEED_PATH"
+    else
+      log WARN "no complete seed release found under ${HEROINE_RELEASES_DIR}"
+      if [[ "$HOST_STATE" == "pm2-migration" || "$APPLY" == "1" ]]; then
+        log ERROR "refusing to activate an empty/missing release; stage a complete release or pass --seed-release <name>"
+        prereq_errors=1
+      fi
+    fi
+  fi
+
+  if (( prereq_errors > 0 )); then
+    die "host prerequisite/state check failed; resolve the errors above before --apply"
+  fi
+}
+
+# --- 1. app & deploy accounts -----------------------------------------------
+
+ensure_app_account() {
+  if getent group "$HEROINE_APP_GROUP" >/dev/null 2>&1; then
+    log INFO "app group already exists: $HEROINE_APP_GROUP"
+  else
+    run groupadd --system "$HEROINE_APP_GROUP"
+  fi
+
+  if getent passwd "$HEROINE_APP_USER" >/dev/null 2>&1; then
+    log INFO "app user already exists: $HEROINE_APP_USER"
+  else
+    run useradd --system --no-create-home --gid "$HEROINE_APP_GROUP" --shell /usr/sbin/nologin --comment "HEROINE-EV runtime user" "$HEROINE_APP_USER"
+  fi
+}
 
 ensure_deploy_user() {
   if getent passwd "$HEROINE_DEPLOY_USER" >/dev/null 2>&1; then
@@ -91,7 +245,8 @@ ensure_deploy_user() {
 }
 
 install_authorized_keys() {
-  local home="/home/${HEROINE_DEPLOY_USER}" auth="${home}/.ssh/authorized_keys"
+  local home="/home/${HEROINE_DEPLOY_USER}"
+  local auth="${home}/.ssh/authorized_keys"
   local key_line
   key_line="restrict $(tr -d '\r\n' < "$DEPLOY_PUBKEY")"
   run install -d -m 0700 -o "$HEROINE_DEPLOY_USER" -g "$HEROINE_DEPLOY_USER" "${home}/.ssh"
@@ -112,7 +267,17 @@ install_authorized_keys() {
 # --- 2. directories ---------------------------------------------------------
 
 prepare_directories() {
-  run mkdir -p "$HEROINE_APP_ROOT" "$HEROINE_RELEASES_DIR" "$HEROINE_BACKUPS_DIR" "$HEROINE_DEPLOY_DIR" "$HEROINE_DEPLOY_DIR/scripts" "$HEROINE_DEPLOY_DIR/state" "$HEROINE_DEPLOY_DIR/logs" "$HEROINE_DEPLOY_DIR/incoming"
+  run mkdir -p \
+    "$HEROINE_APP_ROOT" \
+    "$HEROINE_RELEASES_DIR" \
+    "$HEROINE_BACKUPS_DIR" \
+    "$HEROINE_DEPLOY_DIR" \
+    "$HEROINE_DEPLOY_DIR/scripts" \
+    "$HEROINE_DEPLOY_DIR/state" \
+    "$HEROINE_DEPLOY_DIR/logs" \
+    "$HEROINE_DEPLOY_DIR/incoming" \
+    "${HEROINE_APP_ROOT}/shared" \
+    "${HEROINE_APP_ROOT}/logs"
 
   # Sticky group-writable roots: the deploy account can add its own entries but
   # cannot rename or delete root-owned entries (shared/, legacy releases).
@@ -130,11 +295,14 @@ prepare_directories() {
   run chmod 0700 "$HEROINE_DEPLOY_DIR"
 
   # Shared env: deploy can traverse/stat but not read the 0600 env files.
-  run chown "root:${HEROINE_DEPLOY_USER}" "$HEROINE_APP_ROOT/shared"
-  run chmod 0710 "$HEROINE_APP_ROOT/shared"
+  run chown "root:${HEROINE_DEPLOY_USER}" "${HEROINE_APP_ROOT}/shared"
+  run chmod 0710 "${HEROINE_APP_ROOT}/shared"
 
-  # Staged releases are created by the deploy account and read by the app user;
-  # the app group needs group-read/traverse on the releases root.
+  # Logs directory owned by runtime app user/group for systemd backend output.
+  run chown "${HEROINE_APP_USER}:${HEROINE_APP_GROUP}" "${HEROINE_APP_ROOT}/logs"
+  run chmod 0750 "${HEROINE_APP_ROOT}/logs"
+
+  # Staged releases are created by the deploy account and read by the app user.
   run chgrp "$HEROINE_APP_GROUP" "$HEROINE_RELEASES_DIR"
 }
 
@@ -144,15 +312,10 @@ prepare_current_symlink() {
   if [[ -L "${HEROINE_APP_ROOT}/current" ]]; then
     log INFO "current symlink already exists -> $(readlink -f "${HEROINE_APP_ROOT}/current")"
   else
-    local seed=""
-    if [[ -d "${HEROINE_RELEASES_DIR}/v1.0.0-rc1-a487139" ]]; then
-      seed="releases/v1.0.0-rc1-a487139"
-    else
-      die "no baseline release v1.0.0-rc1-a487139 found in ${HEROINE_RELEASES_DIR}; cannot seed current symlink"
-    fi
-    run ln -sfn "$seed" "${HEROINE_APP_ROOT}/current"
+    [[ -n "$RESOLVED_SEED_PATH" ]] || die "cannot seed current symlink without a validated seed release"
+    run ln -sfn "$RESOLVED_SEED_PATH" "${HEROINE_APP_ROOT}/current"
     run chown -h "${HEROINE_DEPLOY_USER}:${HEROINE_APP_GROUP}" "${HEROINE_APP_ROOT}/current"
-    log INFO "seeded current -> $seed (existing rc1 release; no behavior change)"
+    log INFO "seeded current -> $RESOLVED_SEED_PATH"
   fi
 
   # Keep legacy /opt/heroine-ev/frontend path working and pointing at current/.
@@ -163,16 +326,13 @@ prepare_current_symlink() {
 
 install_units() {
   if [[ "$APPLY" == "1" ]]; then
-    # Never switch the running units to an incomplete seed release.
-    [[ -f "${HEROINE_APP_ROOT}/current/backend/app.jar" ]] \
-      || die "seeded current release is missing backend/app.jar; refusing to switch backend unit"
-    [[ -d "${HEROINE_APP_ROOT}/current/frontend/.next" ]] \
-      || die "seeded current release is missing frontend/.next; refusing to switch frontend unit"
+    is_valid_release_dir "${HEROINE_APP_ROOT}/current" \
+      || die "current release is incomplete (missing backend/app.jar or frontend/.next); refusing to install/switch units"
   fi
-  run install -m 0644 -o root -g root "${SCRIPT_DIR}/heroine-ev-backend.service" /etc/systemd/system/heroine-ev-backend.service
-  run install -m 0644 -o root -g root "${SCRIPT_DIR}/heroine-ev-frontend.service" /etc/systemd/system/heroine-ev-frontend.service
+  run install -m 0644 -o root -g root "${SCRIPT_DIR}/heroine-ev-backend.service" "/etc/systemd/system/${BACKEND_SERVICE}"
+  run install -m 0644 -o root -g root "${SCRIPT_DIR}/heroine-ev-frontend.service" "/etc/systemd/system/${FRONTEND_SERVICE}"
   run systemctl daemon-reload
-  run systemctl enable heroine-ev-frontend.service
+  run systemctl enable "$BACKEND_SERVICE" "$FRONTEND_SERVICE"
 }
 
 # --- 5. sudoers -------------------------------------------------------------
@@ -236,18 +396,63 @@ create_backup_role() {
 # --- 7. migrate frontend from root PM2 to systemd ---------------------------
 
 migrate_frontend_to_systemd() {
-  if ! command -v pm2 >/dev/null 2>&1; then
-    log INFO "pm2 not found; nothing to migrate"
+  local had_pm2=0
+  if detect_pm2_heroine; then
+    had_pm2=1
   else
-    if pm2 jlist 2>/dev/null | grep -q '"name":"heroine_ev"'; then
-      run pm2 delete heroine_ev
-      run pm2 save
-    else
-      log INFO "PM2 process heroine_ev not present; already migrated"
-    fi
+    log INFO "PM2 process heroine_ev not present; no PM2 migration needed"
   fi
-  run systemctl restart heroine-ev-backend.service
-  run systemctl enable --now heroine-ev-frontend.service
+
+  if [[ "$APPLY" != "1" ]]; then
+    run systemctl restart "$BACKEND_SERVICE"
+    if (( had_pm2 == 1 )); then
+      log DRY "pm2 stop heroine_ev (retain definition until systemd health verified)"
+    fi
+    run systemctl enable --now "$FRONTEND_SERVICE"
+    if (( had_pm2 == 1 )); then
+      log DRY "verify 127.0.0.1:${FRONTEND_PORT} healthy -> then pm2 delete heroine_ev && pm2 save"
+    fi
+    return 0
+  fi
+
+  systemctl restart "$BACKEND_SERVICE" || die "failed to start $BACKEND_SERVICE"
+
+  if (( had_pm2 == 1 )); then
+    # Stop PM2 to free port 3003 without deleting it yet so rollback is immediate if systemd fails.
+    pm2 stop heroine_ev || die "failed to stop PM2 heroine_ev"
+  fi
+
+  if ! systemctl enable --now "$FRONTEND_SERVICE"; then
+    if (( had_pm2 == 1 )); then
+      log ERROR "systemd $FRONTEND_SERVICE failed to start; restoring PM2 heroine_ev"
+      pm2 start heroine_ev || true
+    fi
+    die "failed to start $FRONTEND_SERVICE"
+  fi
+
+  local healthy=0 i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${FRONTEND_PORT}/" || true)" == "200" ]]; then
+      healthy=1
+      break
+    fi
+    sleep 2
+  done
+
+  if (( healthy == 0 )); then
+    log ERROR "systemd $FRONTEND_SERVICE failed health check on 127.0.0.1:${FRONTEND_PORT}; rolling back"
+    systemctl stop "$FRONTEND_SERVICE" || true
+    if (( had_pm2 == 1 )); then
+      pm2 start heroine_ev || true
+    fi
+    die "frontend health check failed after systemd switch"
+  fi
+
+  if (( had_pm2 == 1 )); then
+    pm2 delete heroine_ev
+    pm2 save
+    log INFO "PM2 heroine_ev removed after systemd $FRONTEND_SERVICE verified healthy"
+  fi
 }
 
 # --- 8. optional sshd hardening ---------------------------------------------
@@ -286,21 +491,20 @@ verify_host() {
   fi
   local failed=0
 
-  systemctl is-active --quiet heroine-ev-backend.service || { log ERROR "backend unit is not active"; failed=1; }
-  systemctl is-active --quiet heroine-ev-frontend.service || { log ERROR "frontend unit is not active"; failed=1; }
+  systemctl is-active --quiet "$BACKEND_SERVICE" || { log ERROR "backend unit is not active"; failed=1; }
+  systemctl is-active --quiet "$FRONTEND_SERVICE" || { log ERROR "frontend unit is not active"; failed=1; }
+  systemctl is-enabled --quiet "$BACKEND_SERVICE" || { log ERROR "backend unit is not enabled"; failed=1; }
+  systemctl is-enabled --quiet "$FRONTEND_SERVICE" || { log ERROR "frontend unit is not enabled"; failed=1; }
 
-  [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:${FRONTEND_PORT}/ || true)" == "200" ]] \
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:${FRONTEND_PORT}/" || true)" == "200" ]] \
     || { log ERROR "frontend on 127.0.0.1:${FRONTEND_PORT} is not healthy"; failed=1; }
-  [[ "$(curl -s --max-time 5 http://127.0.0.1:${BACKEND_PORT}/actuator/health || true)" == *'"status":"UP"'* ]] \
+  [[ "$(curl -s --max-time 5 "http://127.0.0.1:${BACKEND_PORT}/actuator/health" || true)" == *'"status":"UP"'* ]] \
     || { log ERROR "backend on 127.0.0.1:${BACKEND_PORT} is not healthy"; failed=1; }
 
   visudo -cq || { log ERROR "visudo validation failed"; failed=1; }
   sudo -n -l -U "$HEROINE_DEPLOY_USER" 2>/dev/null | grep -q "$BACKEND_SERVICE" \
     || { log ERROR "sudoers rule for $HEROINE_DEPLOY_USER not detected"; failed=1; }
 
-  # Run the same read-only preflight as the deploy account (never as root).
-  # Stage a temporary deploy-readable copy so the provisioning checkout itself
-  # can stay root-only.
   local verify_dir verify_rc=0
   verify_dir="$(mktemp -d /tmp/heroine-preflight.XXXXXX)" || die "unable to create preflight staging directory"
   mkdir -p "${verify_dir}/scripts/lib" "${verify_dir}/config"
@@ -326,6 +530,8 @@ verify_host() {
 # --- main -------------------------------------------------------------------
 
 log INFO "HEROINE-EV Phase 50.3 host preparation (mode=$([[ "$APPLY" == "1" ]] && echo APPLY || echo DRY-RUN))"
+inspect_prerequisites_and_state
+ensure_app_account
 ensure_deploy_user
 install_authorized_keys
 prepare_directories

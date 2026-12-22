@@ -11,10 +11,12 @@ interface SafeReleaseMetadata {
 }
 
 function readSafeReleaseMetadata(): SafeReleaseMetadata {
+  // Only inspect release.json co-located with the running frontend package
+  // (current/frontend/.. -> current/release.json, or current/frontend/release.json).
+  // Never fall back to an unrelated absolute path that could report a stale SHA.
   const candidates = [
     path.resolve(process.cwd(), '..', 'release.json'),
     path.resolve(process.cwd(), 'release.json'),
-    '/opt/heroine-ev/current/release.json',
   ];
 
   for (const filePath of candidates) {
@@ -22,9 +24,9 @@ function readSafeReleaseMetadata(): SafeReleaseMetadata {
       if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
         const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf8')) as Record<string, unknown>;
         return {
-          sha: typeof parsed.sha === 'string' ? parsed.sha : undefined,
-          short_sha: typeof parsed.short_sha === 'string' ? parsed.short_sha : undefined,
-          release_id: typeof parsed.release_id === 'string' ? parsed.release_id : undefined,
+          sha: typeof parsed.sha === 'string' && parsed.sha.trim() ? parsed.sha.trim() : undefined,
+          short_sha: typeof parsed.short_sha === 'string' && parsed.short_sha.trim() ? parsed.short_sha.trim() : undefined,
+          release_id: typeof parsed.release_id === 'string' && parsed.release_id.trim() ? parsed.release_id.trim() : undefined,
         };
       }
     } catch {
