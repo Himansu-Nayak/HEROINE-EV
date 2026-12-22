@@ -22,6 +22,7 @@ public class RateLimiterService {
 
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
     private final ConcurrentLinkedDeque<String> order = new ConcurrentLinkedDeque<>();
+    private final Object evictLock = new Object();
 
     public void checkLimit(String key, int maxRequests, long windowSeconds) {
         long now = Instant.now().getEpochSecond();
@@ -36,6 +37,9 @@ public class RateLimiterService {
             if (existing == null) {
                 order.addLast(key);
                 bucket = fresh;
+                if (buckets.size() > MAX_BUCKETS) {
+                    evictIfNeeded(now - 3600);
+                }
             } else {
                 bucket = existing;
             }
@@ -54,21 +58,23 @@ public class RateLimiterService {
     }
 
     private void evictIfNeeded(long staleCutoffSec) {
-        int steps = 0;
-        while (buckets.size() >= MAX_BUCKETS && steps < EVICT_BATCH_LIMIT) {
-            steps++;
-            String oldestKey = order.pollFirst();
-            if (oldestKey == null) {
-                break;
-            }
-            Bucket candidate = buckets.get(oldestKey);
-            if (candidate == null) {
-                continue;
-            }
-            if (candidate.lastSeenEpochSec <= staleCutoffSec || buckets.size() >= MAX_BUCKETS) {
-                buckets.remove(oldestKey, candidate);
-            } else {
-                order.addLast(oldestKey);
+        synchronized (evictLock) {
+            int steps = 0;
+            while (buckets.size() > MAX_BUCKETS && steps < EVICT_BATCH_LIMIT) {
+                steps++;
+                String oldestKey = order.pollFirst();
+                if (oldestKey == null) {
+                    break;
+                }
+                Bucket candidate = buckets.get(oldestKey);
+                if (candidate == null) {
+                    continue;
+                }
+                if (candidate.lastSeenEpochSec <= staleCutoffSec || buckets.size() > MAX_BUCKETS) {
+                    buckets.remove(oldestKey, candidate);
+                } else {
+                    order.addLast(oldestKey);
+                }
             }
         }
     }

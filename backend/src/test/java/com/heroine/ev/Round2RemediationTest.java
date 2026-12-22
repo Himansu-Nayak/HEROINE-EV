@@ -111,12 +111,30 @@ class Round2RemediationTest {
     }
 
     @Test
-    void rateLimiterStaysBoundedUnderDistributedTrafficAndStillEnforcesLimits() {
+    void rateLimiterStaysBoundedUnderConcurrentDistributedTrafficAndStillEnforcesLimits() throws Exception {
         RateLimiterService limiter = new RateLimiterService();
-        for (int i = 0; i < 10_500; i++) {
-            limiter.checkLimit("dist-ip:" + i, 5, 60);
+        int threads = 8;
+        int keysPerThread = 2_000;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        var futures = new java.util.ArrayList<Future<?>>();
+        for (int t = 0; t < threads; t++) {
+            final int tid = t;
+            futures.add(pool.submit(() -> {
+                start.await();
+                for (int i = 0; i < keysPerThread; i++) {
+                    limiter.checkLimit("dist-ip:" + tid + ":" + i, 5, 60);
+                }
+                return null;
+            }));
         }
-        // Bounded capacity prevents unbounded heap growth
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        // Bounded capacity prevents unbounded heap growth even under concurrent burst
         assertTrue(limiter.bucketCountForTest() <= 10_000,
                 "Expected bounded buckets <= 10000, got " + limiter.bucketCountForTest());
 
