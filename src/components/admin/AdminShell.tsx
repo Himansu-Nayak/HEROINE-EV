@@ -8,6 +8,12 @@ import { Icon } from '@/components/ui/Icon';
 import { AuthProvider, useAuth } from '@/components/auth/AuthContext';
 
 const ADMIN_LINKS = [
+  { label: 'Owner ERP Overview', href: '/admin/erp', icon: 'account_balance' },
+  { label: 'Accounting & Ledger', href: '/admin/erp/accounting', icon: 'receipt_long' },
+  { label: 'Startup Inception Costs', href: '/admin/erp/inception', icon: 'rocket_launch' },
+  { label: 'Warehouse Inventory', href: '/admin/erp/inventory', icon: 'warehouse' },
+  { label: 'Procurement & Invoices', href: '/admin/erp/procurement', icon: 'local_shipping' },
+  { label: 'Distributor Portal', href: '/distributor', icon: 'hub' },
   { label: 'Dashboard', href: '/admin/dashboard', icon: 'dashboard' },
   { label: 'CRM Leads', href: '/admin/crm/leads', icon: 'contacts' },
   { label: 'Dealers', href: '/admin/dealers', icon: 'storefront' },
@@ -24,8 +30,13 @@ const ADMIN_LINKS = [
 ];
 
 const STAFF_ROLES = new Set([
+  'OWNER',
   'SUPER_ADMIN',
   'ADMIN',
+  'FINANCE_ACCOUNTANT',
+  'INVENTORY_MANAGER',
+  'DISTRIBUTOR',
+  'STAFF',
   'OPERATIONS_MANAGER',
   'SALES_MANAGER',
   'DEALER_OWNER',
