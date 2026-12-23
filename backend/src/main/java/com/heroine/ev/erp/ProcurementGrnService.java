@@ -809,15 +809,18 @@ public class ProcurementGrnService {
                 "SELECT id, po_line_id, invoiced_qty FROM supplier_invoice_lines WHERE invoice_id = ? ORDER BY po_line_id ASC",
                 invoiceId
         );
+        List<Map<String, Object>> lockedPoLines = new ArrayList<>();
+        List<Map<String, Object>> lockedGrnAllocs = new ArrayList<>();
         for (Map<String, Object> line : lines) {
             UUID invLineId = UUID.fromString(String.valueOf(line.get("id")));
             UUID poLineId = UUID.fromString(String.valueOf(line.get("po_line_id")));
             int qty = ((Number) line.get("invoiced_qty")).intValue();
 
             Map<String, Object> poLine = jdbc.queryForMap(
-                    "SELECT accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
+                    "SELECT id, accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
                     poLineId
             );
+            lockedPoLines.add(Map.of("poLine", poLine, "qty", qty));
 
             List<Map<String, Object>> allocs = jdbc.queryForList(
                     "SELECT grn_line_id, allocated_qty FROM supplier_invoice_grn_allocations WHERE supplier_invoice_line_id = ? ORDER BY grn_line_id ASC",
@@ -830,21 +833,11 @@ public class ProcurementGrnService {
                 UUID grnLineId = UUID.fromString(String.valueOf(alloc.get("grn_line_id")));
                 int allocQty = ((Number) alloc.get("allocated_qty")).intValue();
                 Map<String, Object> grnLine = jdbc.queryForMap(
-                        "SELECT accepted_qty, invoiced_qty FROM grn_lines WHERE id = ? FOR UPDATE",
+                        "SELECT id, accepted_qty, invoiced_qty FROM grn_lines WHERE id = ? FOR UPDATE",
                         grnLineId
                 );
-                int grnRem = ((Number) grnLine.get("accepted_qty")).intValue() - ((Number) grnLine.get("invoiced_qty")).intValue();
-                if (allocQty > grnRem) {
-                    throw new ConflictException("GRN line eligible accepted quantity exceeded");
-                }
-                jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + ? WHERE id = ?", allocQty, grnLineId);
+                lockedGrnAllocs.add(Map.of("grnLine", grnLine, "allocQty", allocQty));
             }
-
-            int remaining = ((Number) poLine.get("accepted_qty")).intValue() - ((Number) poLine.get("invoiced_qty")).intValue();
-            if (qty > remaining) {
-                throw new ConflictException("Invoice quantity exceeds current eligible accepted quantity");
-            }
-            jdbc.update("UPDATE purchase_order_items SET invoiced_qty = invoiced_qty + ? WHERE id = ?", qty, poLineId);
         }
 
         Map<String, Object> inv = jdbc.queryForMap(
@@ -864,6 +857,27 @@ public class ProcurementGrnService {
         long discountPaise = ((Number) inv.get("discount_paise")).longValue();
         if (freightPaise != 0 || discountPaise != 0) {
             throw new BadRequestException("Nonzero freight/discount requires accountant-approved landed-cost/discount allocation policy before posting");
+        }
+
+        for (Map<String, Object> entry : lockedGrnAllocs) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> grnLine = (Map<String, Object>) entry.get("grnLine");
+            int allocQty = ((Number) entry.get("allocQty")).intValue();
+            int grnRem = ((Number) grnLine.get("accepted_qty")).intValue() - ((Number) grnLine.get("invoiced_qty")).intValue();
+            if (allocQty > grnRem) {
+                throw new ConflictException("GRN line eligible accepted quantity exceeded");
+            }
+            jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + ? WHERE id = ?", allocQty, grnLine.get("id"));
+        }
+        for (Map<String, Object> entry : lockedPoLines) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> poLine = (Map<String, Object>) entry.get("poLine");
+            int qty = ((Number) entry.get("qty")).intValue();
+            int remaining = ((Number) poLine.get("accepted_qty")).intValue() - ((Number) poLine.get("invoiced_qty")).intValue();
+            if (qty > remaining) {
+                throw new ConflictException("Invoice quantity exceeds current eligible accepted quantity");
+            }
+            jdbc.update("UPDATE purchase_order_items SET invoiced_qty = invoiced_qty + ? WHERE id = ?", qty, poLine.get("id"));
         }
 
         long subtotalPaise = ((Number) inv.get("subtotal_paise")).longValue();

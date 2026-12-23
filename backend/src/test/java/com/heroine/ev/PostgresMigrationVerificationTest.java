@@ -609,10 +609,9 @@ class PostgresMigrationVerificationTest {
         g3.countDown();
         postPool.shutdown();
         assertTrue(postPool.awaitTermination(15, TimeUnit.SECONDS));
-        // Both invIds[0] (2A+2B) and invOpp (2B+2A) can succeed together (4A+4B <= 5A+5B), OR if inv1 was posted first, both succeed cleanly with zero deadlock; verify exact reconciliation
-        assertTrue(postCounts[0] >= 1 && postCounts[0] + postCounts[1] == 2);
-
-        procurementGrnService.approveAndPostSupplierInvoice(inv1.id(), actorId);
+        // Both invIds[0] (2A+2B) and invOpp (2B+2A) succeed (4A+4B <= 5A+5B), leaving 1A+1B; inv1 (3A) must fail ConflictException!
+        assertEquals(2, postCounts[0]);
+        assertThrows(ConflictException.class, () -> procurementGrnService.approveAndPostSupplierInvoice(inv1.id(), actorId));
         var rec = procurementGrnService.getReconciliation();
         assertTrue(rec.balanced(), "PostgreSQL 17 lock-ordering & allocation invariants must reconcile: " + rec.discrepancies());
     }
