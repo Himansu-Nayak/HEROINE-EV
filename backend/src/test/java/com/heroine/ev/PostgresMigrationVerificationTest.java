@@ -654,15 +654,12 @@ class PostgresMigrationVerificationTest {
         assertTrue(procurementGrnService.getReconciliation().balanced());
 
         // 7. Legacy pre-V19 received_qty row preserves legacy_received_qty without fabricating accepted_qty
-        UUID legacyPoId = UUID.randomUUID();
-        UUID legacyPoLineId = UUID.randomUUID();
-        UUID supId = jdbc.queryForObject("SELECT id FROM suppliers WHERE code = 'PG-SUP-5722'", UUID.class);
-        UUID whId = jdbc.queryForObject("SELECT id FROM warehouses WHERE code = 'PG-5722-WH'", UUID.class);
-        UUID skuId = jdbc.queryForObject("SELECT sku_id FROM purchase_order_items WHERE id = ?", UUID.class, poLineId);
-        jdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, subtotal_paise, tax_paise, total_paise, created_by) VALUES (?, 'PO-LEGACY-PG5722', ?, ?, 'RECEIVED', 2000000, 100000, 2100000, ?)",
-                legacyPoId, supId, whId, actorId);
-        jdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, ordered_qty, received_qty, accepted_qty, rejected_qty, legacy_received_qty, unit_cost_paise, tax_rate_bps) VALUES (?, ?, ?, 1, 1, 0, 0, 1, 2000000, 500)",
-                legacyPoLineId, legacyPoId, skuId);
+        var legacyPo = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-5722", "PG-5722-WH",
+                        List.of(new ErpDtos.PurchaseOrderItemInput("PG-5722-BAT", 1, 2000000L, 500))),
+                actorId);
+        jdbc.update("UPDATE purchase_orders SET status = 'RECEIVED' WHERE id = ?", legacyPo.id());
+        jdbc.update("UPDATE purchase_order_items SET received_qty = 1, legacy_received_qty = 1 WHERE po_id = ?", legacyPo.id());
         var recWithLegacy = procurementGrnService.getReconciliation();
         assertTrue(recWithLegacy.totalLegacyReceivedQty() >= 1);
         assertTrue(recWithLegacy.balanced(), "Legacy received row must reconcile without fabricating accepted_qty: " + recWithLegacy.discrepancies());
