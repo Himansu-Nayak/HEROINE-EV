@@ -19,7 +19,8 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(`pageerror: ${err.message}`));
 
     // 1. Login as ephemeral INVENTORY_MANAGER
-    await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#login-email', { timeout: 20000 });
     await page.fill('#login-email', ADMIN_EMAIL);
     await page.fill('#login-password', ADMIN_PASSWORD);
     await page.click('button[type="submit"]');

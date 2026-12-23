@@ -457,6 +457,9 @@ jobs:
           ('99000000-0000-0000-0000-000000000011', 'SKU-E2E-PRIME', 'Heroine Prime E2E', 'VEHICLE', 10500000, 14999000, 500, 2, TRUE, TRUE, NOW());
           SQL
 
+          NEXT_PUBLIC_SITE_URL="http://127.0.0.1:3099" \
+          NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8080/api/v1" \
+          NEXT_PUBLIC_PROTOTYPE_MODE="false" \
           npx next start -H 127.0.0.1 -p 3099 > ci-reports/e2e-frontend.log 2>&1 &
           FE_PID=$!
           for i in $(seq 1 30); do
