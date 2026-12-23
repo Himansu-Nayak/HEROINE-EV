@@ -12,6 +12,7 @@ const ADMIN_LINKS = [
   { label: 'Accounting & Ledger', href: '/admin/erp/accounting', icon: 'receipt_long' },
   { label: 'Startup Inception Costs', href: '/admin/erp/inception', icon: 'rocket_launch' },
   { label: 'Warehouse Inventory', href: '/admin/erp/inventory', icon: 'warehouse' },
+  { label: 'Serialized Vehicles', href: '/admin/erp/inventory/vehicles', icon: 'qr_code_2' },
   { label: 'Procurement & Invoices', href: '/admin/erp/procurement', icon: 'local_shipping' },
   { label: 'Distributor Portal', href: '/distributor', icon: 'hub' },
   { label: 'Dashboard', href: '/admin/dashboard', icon: 'dashboard' },
