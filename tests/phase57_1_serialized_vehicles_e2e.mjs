@@ -17,7 +17,11 @@ async function run() {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on('pageerror', (err) => pageErrors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') console.error('[browser console.error]', msg.text());
+    });
 
+    try {
     // 1. Login as ephemeral INVENTORY_MANAGER
     await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#login-email', { timeout: 20000 });
@@ -91,6 +95,12 @@ async function run() {
 
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join(' | ')}`);
     console.log(JSON.stringify({ ok: true, results }));
+    } catch (innerErr) {
+      const url = page.url();
+      const bodySnippet = await page.locator('body').innerText().catch(() => '<unavailable>');
+      console.error('E2E_DIAGNOSTIC:', { url, bodySnippet: bodySnippet.slice(0, 500) });
+      throw innerErr;
+    }
   } finally {
     await browser.close();
   }
