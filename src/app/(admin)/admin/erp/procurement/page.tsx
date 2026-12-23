@@ -61,25 +61,49 @@ export default function ErpProcurementPage() {
   const [invUnitCost, setInvUnitCost] = useState('10500000');
   const [invTaxBps, setInvTaxBps] = useState('500');
 
+  const [grnLoadError, setGrnLoadError] = useState('');
+  const [invoiceLoadError, setInvoiceLoadError] = useState('');
+  const [reconcileLoadError, setReconcileLoadError] = useState('');
+
   const load = useCallback(async () => {
     setError('');
+    setGrnLoadError('');
+    setInvoiceLoadError('');
+    setReconcileLoadError('');
     try {
-      const [s, w, k, p, g, si, rec] = await Promise.all([
+      const [s, w, k, p] = await Promise.all([
         erpApi.listSuppliers(),
         erpApi.listWarehouses(),
         erpApi.listSkus(),
         erpApi.listPurchaseOrders(),
-        erpApi.listGrns().catch(() => [] as GrnView[]),
-        erpApi.listSupplierInvoices().catch(() => [] as SupplierInvoiceView[]),
-        erpApi.getProcurementReconciliation().catch(() => null),
+      ]);
+      const [grnRes, invRes, recRes] = await Promise.allSettled([
+        erpApi.listGrns(),
+        erpApi.listSupplierInvoices(),
+        erpApi.getProcurementReconciliation(),
       ]);
       setSuppliers(s);
       setWarehouses(w);
       setSkus(k);
       setPos(p);
-      setGrns(g);
-      setSupplierInvoices(si);
-      setReconcile(rec);
+      if (grnRes.status === 'fulfilled') {
+        setGrns(grnRes.value);
+      } else {
+        setGrns([]);
+        setGrnLoadError(grnRes.reason instanceof Error ? grnRes.reason.message : 'Unable to load GRNs');
+      }
+      if (invRes.status === 'fulfilled') {
+        setSupplierInvoices(invRes.value);
+      } else {
+        setSupplierInvoices([]);
+        setInvoiceLoadError(invRes.reason instanceof Error ? invRes.reason.message : 'Unable to load supplier invoices');
+      }
+      if (recRes.status === 'fulfilled') {
+        setReconcile(recRes.value);
+      } else {
+        setReconcile(null);
+        setReconcileLoadError(recRes.reason instanceof Error ? recRes.reason.message : 'Unable to load reconciliation');
+      }
       if (s.length > 0 && !poSupCode) setPoSupCode(s[0].code);
       if (w.length > 0 && !poWhCode) setPoWhCode(w[0].code);
       if (k.length > 0 && !poSkuCode) setPoSkuCode(k[0].skuCode);
@@ -275,7 +299,7 @@ export default function ErpProcurementPage() {
             Procurement, GRN &amp; GRNI Control
           </h1>
         </div>
-        {reconcile && (
+        {reconcile ? (
           <div className="px-4 py-2 rounded-full border border-surface-border bg-surface-dark text-xs font-mono">
             GRNI Net: <span className="text-primary">{formatPaiseToInr(reconcile.grniNetBalancePaise)}</span> ·{' '}
             AP: <span className="text-pure-white">{formatPaiseToInr(reconcile.apPostedCreditPaise)}</span> ·{' '}
@@ -283,18 +307,23 @@ export default function ErpProcurementPage() {
               {reconcile.balanced ? 'BALANCED' : 'DISCREPANCY'}
             </span>
           </div>
-        )}
+        ) : reconcileLoadError ? (
+          <div role="alert" className="px-4 py-2 rounded-full border border-error/40 bg-error/10 text-xs text-error">
+            Reconciliation unavailable: {reconcileLoadError}
+          </div>
+        ) : null}
       </div>
 
       {reconcile && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
           {[
             ['Ordered', reconcile.totalOrderedQty],
-            ['Received', reconcile.totalReceivedQty],
+            ['GRN Received', reconcile.totalReceivedQty],
+            ['Legacy Received', reconcile.totalLegacyReceivedQty],
             ['Accepted', reconcile.totalAcceptedQty],
             ['QC Hold', reconcile.totalQcHoldQty],
             ['Rejected', reconcile.totalRejectedQty],
-            ['Invoiced', reconcile.totalInvoicedQty],
+            ['Invoiced (Posted)', reconcile.totalInvoicedQty],
           ].map(([label, val]) => (
             <div key={String(label)} className="p-3 rounded-xl bg-surface-dark border border-surface-border">
               <div className="text-[10px] font-label-data uppercase text-telemetry-muted">{label}</div>
@@ -353,7 +382,20 @@ export default function ErpProcurementPage() {
               <div className="flex items-center gap-2">
                 <span className="font-mono text-pure-white">{formatPaiseToInr(po.totalPaise)}</span>
                 {po.status === 'DRAFT' && (
-                  <button type="button" onClick={async () => { await erpApi.approvePurchaseOrder(po.id); await load(); await openPo(po.id); }} className="px-3 py-1 rounded-full bg-primary text-deep-black text-[10px] font-badge-pill uppercase cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError('');
+                      try {
+                        await erpApi.approvePurchaseOrder(po.id);
+                        await load();
+                        await openPo(po.id);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to approve PO');
+                      }
+                    }}
+                    className="px-3 py-1 rounded-full bg-primary text-deep-black text-[10px] font-badge-pill uppercase cursor-pointer"
+                  >
                     Approve PO
                   </button>
                 )}
@@ -387,6 +429,7 @@ export default function ErpProcurementPage() {
                   <th className="px-3 py-2">SKU</th>
                   <th className="px-3 py-2">Ordered</th>
                   <th className="px-3 py-2">Received</th>
+                  <th className="px-3 py-2">Legacy</th>
                   <th className="px-3 py-2">Accepted</th>
                   <th className="px-3 py-2">QC Hold</th>
                   <th className="px-3 py-2">Rejected</th>
@@ -400,6 +443,7 @@ export default function ErpProcurementPage() {
                     <td className="px-3 py-2 font-mono text-pure-white">{l.skuCode}</td>
                     <td className="px-3 py-2 font-mono">{l.orderedQty}</td>
                     <td className="px-3 py-2 font-mono">{l.receivedQty}</td>
+                    <td className="px-3 py-2 font-mono text-telemetry-muted">{l.legacyReceivedQty}</td>
                     <td className="px-3 py-2 font-mono text-[#16A66A]">{l.acceptedQty}</td>
                     <td className="px-3 py-2 font-mono text-amber-300">{l.qcHoldQty}</td>
                     <td className="px-3 py-2 font-mono text-error">{l.rejectedQty}</td>
@@ -483,7 +527,12 @@ export default function ErpProcurementPage() {
 
           {['PARTIALLY_RECEIVED', 'RECEIVED', 'INVOICED'].includes(selectedPo.order.status) && (
             <form onSubmit={handleRegisterInvoice} className="p-4 rounded-xl bg-deep-black border border-surface-border space-y-3">
-              <h3 className="text-xs font-badge-pill uppercase text-pure-white">Register Supplier Invoice (3-Way Match)</h3>
+              <div>
+                <h3 className="text-xs font-badge-pill uppercase text-pure-white">Register Supplier Invoice (3-Way Match)</h3>
+                <p className="text-[11px] text-telemetry-muted mt-0.5">
+                  Registrations record proposed (unreserved) GRN allocations and are revalidated under row locks on posting.
+                </p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                 <select aria-label="Invoice GRN Line" value={invGrnLineId} onChange={(e) => setInvGrnLineId(e.target.value)} className="px-3 py-2 rounded-xl bg-surface-dark border border-surface-border text-xs text-pure-white">
                   <option value="">Select GRN Receipt Line *</option>
@@ -513,16 +562,27 @@ export default function ErpProcurementPage() {
                 <div key={si.id} className="p-3 rounded-xl bg-deep-black border border-surface-border flex flex-wrap justify-between items-center gap-2 text-xs">
                   <div>
                     <span className="font-mono text-primary">{si.invoiceNumber}</span> · {formatPaiseToInr(si.totalPaise)} ·{' '}
-                    <span className="font-mono text-pure-white">{si.matchStatus}</span>
+                    <span className="font-mono text-pure-white">
+                      {si.matchStatus === 'POSTED'
+                        ? 'POSTED (CONFIRMED)'
+                        : si.matchStatus === 'MATCHED'
+                          ? 'MATCHED · PROPOSED (UNRESERVED)'
+                          : si.matchStatus}
+                    </span>
                     {si.varianceNotes && <p className="text-error text-[11px] mt-0.5">{si.varianceNotes}</p>}
                   </div>
                   {si.matchStatus === 'MATCHED' && (
                     <button
                       type="button"
                       onClick={async () => {
-                        await erpApi.approveAndPostSupplierInvoice(si.id);
-                        setStatus(`Posted invoice ${si.invoiceNumber} & cleared GRNI`);
-                        await Promise.all([load(), openPo(selectedPo.order.id)]);
+                        setError('');
+                        try {
+                          await erpApi.approveAndPostSupplierInvoice(si.id);
+                          setStatus(`Posted invoice ${si.invoiceNumber} & cleared GRNI`);
+                          await Promise.all([load(), openPo(selectedPo.order.id)]);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to post supplier invoice');
+                        }
                       }}
                       className="px-3 py-1 rounded-full bg-[#16A66A] text-deep-black text-[10px] font-badge-pill uppercase cursor-pointer"
                     >
@@ -538,8 +598,10 @@ export default function ErpProcurementPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
         <div className="p-4 rounded-2xl bg-surface-dark border border-surface-border space-y-2">
-          <h3 className="font-headline-sm text-pure-white uppercase text-sm">Recent GRNs ({grns.length})</h3>
-          {grns.slice(0, 6).map((g) => (
+          <h3 className="font-headline-sm text-pure-white uppercase text-sm">Recent GRNs ({grnLoadError ? 'Unavailable' : grns.length})</h3>
+          {grnLoadError ? (
+            <div role="alert" className="text-error text-xs">{grnLoadError}</div>
+          ) : grns.slice(0, 6).map((g) => (
             <div key={g.id} className="flex justify-between border-b border-surface-border/40 pb-1">
               <span className="font-mono text-primary">{g.grnNumber}</span>
               <span className="text-telemetry-muted">{g.poNumber} · {g.status}</span>
@@ -547,11 +609,20 @@ export default function ErpProcurementPage() {
           ))}
         </div>
         <div className="p-4 rounded-2xl bg-surface-dark border border-surface-border space-y-2">
-          <h3 className="font-headline-sm text-pure-white uppercase text-sm">Supplier Invoices ({supplierInvoices.length})</h3>
-          {supplierInvoices.slice(0, 6).map((si) => (
+          <h3 className="font-headline-sm text-pure-white uppercase text-sm">Supplier Invoices ({invoiceLoadError ? 'Unavailable' : supplierInvoices.length})</h3>
+          {invoiceLoadError ? (
+            <div role="alert" className="text-error text-xs">{invoiceLoadError}</div>
+          ) : supplierInvoices.slice(0, 6).map((si) => (
             <div key={si.id} className="flex justify-between border-b border-surface-border/40 pb-1">
               <span className="font-mono text-primary">{si.invoiceNumber}</span>
-              <span className="text-telemetry-muted">{formatPaiseToInr(si.totalPaise)} · {si.matchStatus}</span>
+              <span className="text-telemetry-muted">
+                {formatPaiseToInr(si.totalPaise)} ·{' '}
+                {si.matchStatus === 'POSTED'
+                  ? 'POSTED (CONFIRMED)'
+                  : si.matchStatus === 'MATCHED'
+                    ? 'MATCHED · PROPOSED'
+                    : si.matchStatus}
+              </span>
             </div>
           ))}
         </div>

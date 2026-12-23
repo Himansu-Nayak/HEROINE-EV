@@ -612,7 +612,59 @@ class PostgresMigrationVerificationTest {
         // Both invIds[0] (2A+2B) and invOpp (2B+2A) succeed (4A+4B <= 5A+5B), leaving 1A+1B; inv1 (3A) must fail ConflictException!
         assertEquals(2, postCounts[0]);
         assertThrows(ConflictException.class, () -> procurementGrnService.approveAndPostSupplierInvoice(inv1.id(), actorId));
+
+        // 4. Retry after successful transaction returns existing invoice; same invoice number with different idempotency key throws ConflictException
+        var retrySame = procurementGrnService.registerSupplierInvoice(dupReq, actorId);
+        assertEquals(invIds.get(0), retrySame.id());
+        var diffKeySameInvNo = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-5722-SINV-IDEM", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-DIFFERENT",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineA, 1, 2000000L, 500)));
+        assertThrows(ConflictException.class, () -> procurementGrnService.registerSupplierInvoice(diffKeySameInvNo, actorId));
+
+        // 5. Concurrent invoice registration vs invoice posting on the same PO
+        var invRegConcurrent = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-5722-SINV-REM", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-rem",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineA, 1, 2000000L, 500))), actorId);
+        ExecutorService regVsPost = Executors.newFixedThreadPool(2);
+        CountDownLatch g4 = new CountDownLatch(1);
+        Future<ProcurementGrnDtos.SupplierInvoiceView> fPostRem = regVsPost.submit(() -> {
+            g4.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.approveAndPostSupplierInvoice(invRegConcurrent.id(), actorId);
+        });
+        Future<ProcurementGrnDtos.SupplierInvoiceView> fRegB = regVsPost.submit(() -> {
+            g4.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                    po.id(), "PG-5722-SINV-REGB", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-regb",
+                    List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineB, 1, 2000000L, 500))), actorId);
+        });
+        g4.countDown();
+        assertEquals("POSTED", fPostRem.get(15, TimeUnit.SECONDS).matchStatus());
+        assertEquals("MATCHED", fRegB.get(15, TimeUnit.SECONDS).matchStatus());
+        regVsPost.shutdown();
+
         var rec = procurementGrnService.getReconciliation();
         assertTrue(rec.balanced(), "PostgreSQL 17 lock-ordering & allocation invariants must reconcile: " + rec.discrepancies());
+
+        // 6. Deliberate inconsistent record triggers balanced=false with actionable discrepancy, then restore
+        jdbc.update("UPDATE grn_lines SET accepted_qty = accepted_qty + 2 WHERE id = ?", grnLineB);
+        var brokenRec = procurementGrnService.getReconciliation();
+        assertFalse(brokenRec.balanced(), "Deliberate GRN discrepancy must fail reconciliation");
+        assertTrue(brokenRec.discrepancies().stream().anyMatch(d -> d.contains("GRN line")), "Discrepancy must identify GRN line");
+        jdbc.update("UPDATE grn_lines SET accepted_qty = accepted_qty - 2 WHERE id = ?", grnLineB);
+        assertTrue(procurementGrnService.getReconciliation().balanced());
+
+        // 7. Legacy pre-V19 received_qty row preserves legacy_received_qty without fabricating accepted_qty
+        UUID legacyPoId = UUID.randomUUID();
+        UUID legacyPoLineId = UUID.randomUUID();
+        UUID supId = jdbc.queryForObject("SELECT id FROM suppliers WHERE code = 'PG-SUP-5722'", UUID.class);
+        UUID whId = jdbc.queryForObject("SELECT id FROM warehouses WHERE code = 'PG-5722-WH'", UUID.class);
+        UUID skuId = jdbc.queryForObject("SELECT id FROM skus WHERE sku_code = 'PG-5722-BAT'", UUID.class);
+        jdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, subtotal_paise, tax_paise, total_paise, created_by) VALUES (?, 'PO-LEGACY-PG5722', ?, ?, 'RECEIVED', 2000000, 100000, 2100000, ?)",
+                legacyPoId, supId, whId, actorId);
+        jdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, ordered_qty, received_qty, accepted_qty, rejected_qty, legacy_received_qty, unit_cost_paise, tax_rate_bps) VALUES (?, ?, ?, 1, 1, 0, 0, 1, 2000000, 500)",
+                legacyPoLineId, legacyPoId, skuId);
+        var recWithLegacy = procurementGrnService.getReconciliation();
+        assertTrue(recWithLegacy.totalLegacyReceivedQty() >= 1);
+        assertTrue(recWithLegacy.balanced(), "Legacy received row must reconcile without fabricating accepted_qty: " + recWithLegacy.discrepancies());
     }
 }
