@@ -24,15 +24,18 @@ public class SecurityConfig {
 
     private final SessionAuthFilter sessionAuthFilter;
     private final CsrfHeaderFilter csrfHeaderFilter;
+    private final DemoIsolationFilter demoIsolationFilter;
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(
             SessionAuthFilter sessionAuthFilter,
             CsrfHeaderFilter csrfHeaderFilter,
+            DemoIsolationFilter demoIsolationFilter,
             ObjectMapper objectMapper
     ) {
         this.sessionAuthFilter = sessionAuthFilter;
         this.csrfHeaderFilter = csrfHeaderFilter;
+        this.demoIsolationFilter = demoIsolationFilter;
         this.objectMapper = objectMapper;
     }
 
@@ -87,7 +90,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("OWNER", "SUPER_ADMIN", "ADMIN", "DEALER_ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(sessionAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(csrfHeaderFilter, SessionAuthFilter.class);
+                .addFilterAfter(csrfHeaderFilter, SessionAuthFilter.class)
+                .addFilterAfter(demoIsolationFilter, CsrfHeaderFilter.class);
 
         return http.build();
     }

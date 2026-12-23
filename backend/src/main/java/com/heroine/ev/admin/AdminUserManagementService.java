@@ -105,34 +105,12 @@ public class AdminUserManagementService {
 
     @Transactional(readOnly = true)
     public List<AuthDtos.AuthUserView> listUsers(String q, String role, String status, HeroinePrincipal actor) {
-        if (actor.demo()) {
-            return List.of(
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d001"),
-                            "Demo", "Admin", "demo.admin@heroineev.com", null, "ACTIVE", true,
-                            Set.of("ADMIN"), Set.of(), null, true),
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d002"),
-                            "Demo", "Finance", "demo.finance@heroineev.com", null, "ACTIVE", true,
-                            Set.of("FINANCE_ACCOUNTANT"), Set.of(), null, true),
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d003"),
-                            "Demo", "Inventory", "demo.inventory@heroineev.com", null, "ACTIVE", true,
-                            Set.of("INVENTORY_MANAGER"), Set.of(), null, true),
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d004"),
-                            "Demo", "Dealer", "demo.dealer@heroineev.com", null, "ACTIVE", true,
-                            Set.of("DEALER_ADMIN"), Set.of(), null, true),
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d005"),
-                            "Demo", "Distributor", "demo.distributor@heroineev.com", null, "ACTIVE", true,
-                            Set.of("DISTRIBUTOR"), Set.of(), null, true),
-                    new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d006"),
-                            "Demo", "Customer", "demo.customer@heroineev.com", null, "ACTIVE", true,
-                            Set.of("CUSTOMER"), Set.of(), null, true)
-            );
-        }
-
         String search = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         String roleFilter = role == null ? "" : role.trim().toUpperCase(Locale.ROOT);
         String statusFilter = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
 
         return userRepository.findAll().stream()
+                .filter(u -> !actor.demo() || u.isDemo())
                 .filter(u -> {
                     if (!search.isEmpty()) {
                         String fullName = (u.getFirstName() + " " + u.getLastName()).toLowerCase(Locale.ROOT);

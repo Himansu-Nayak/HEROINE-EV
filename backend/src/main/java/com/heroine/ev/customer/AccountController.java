@@ -2,6 +2,7 @@ package com.heroine.ev.customer;
 
 import com.heroine.ev.common.response.ApiResponse;
 import com.heroine.ev.common.security.HeroinePrincipal;
+import com.heroine.ev.erp.DemoWorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -19,15 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final DemoWorkspaceService demoWorkspaceService;
 
-    public AccountController(AccountService accountService) {
+    public AccountController(AccountService accountService, DemoWorkspaceService demoWorkspaceService) {
         this.accountService = accountService;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @GetMapping("/profile")
     @PreAuthorize("hasAuthority('CUSTOMER_PROFILE_READ')")
     @Operation(summary = "Get current customer profile")
     public ApiResponse<AccountDtos.ProfileView> getProfile(@AuthenticationPrincipal HeroinePrincipal principal) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.demoCustomerProfile(principal), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(accountService.getProfile(principal));
     }
 

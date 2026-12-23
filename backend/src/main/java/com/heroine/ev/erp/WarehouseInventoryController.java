@@ -37,7 +37,8 @@ public class WarehouseInventoryController {
     public ResponseEntity<ApiResponse<ErpDtos.WarehouseView>> createWarehouse(
             @Valid @RequestBody ErpDtos.CreateWarehouseRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateWarehouse(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createWarehouse(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inventoryService.createWarehouse(req, actorId)));
@@ -55,7 +56,8 @@ public class WarehouseInventoryController {
     public ResponseEntity<ApiResponse<ErpDtos.SkuView>> createSku(
             @Valid @RequestBody ErpDtos.CreateSkuRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateSku(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createSku(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inventoryService.createSku(req, actorId)));
@@ -73,7 +75,8 @@ public class WarehouseInventoryController {
     public ResponseEntity<ApiResponse<ErpDtos.StockBalanceView>> recordMovement(
             @Valid @RequestBody ErpDtos.StockMovementRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateMovement(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.recordMovement(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inventoryService.recordMovement(req, actorId)));
@@ -82,7 +85,11 @@ public class WarehouseInventoryController {
     @PostMapping("/transfers")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','INVENTORY_MANAGER') and hasAuthority('INVENTORY_WRITE')")
     public ApiResponse<Void> transferStock(@Valid @RequestBody ErpDtos.StockTransferRequest req, Authentication auth) {
-        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(null, DemoWorkspaceService.DEMO_BANNER);
+        if (demoWorkspaceService.isDemo(auth)) {
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            demoWorkspaceService.transferStock(req, actorId);
+            return ApiResponse.ok(null, DemoWorkspaceService.DEMO_BANNER);
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         inventoryService.transferStock(req, actorId);
         return ApiResponse.ok(null);

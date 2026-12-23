@@ -64,6 +64,9 @@ public class CrmService {
             HeroinePrincipal principal,
             String clientIp
     ) {
+        if (principal != null && principal.demo()) {
+            throw new AccessDeniedException("Demo identities cannot submit production CRM inquiries");
+        }
         rateLimiter.checkLimit("inquiry:" + clientIp, 10, 60);
 
         CrmLead lead = new CrmLead();
@@ -96,6 +99,9 @@ public class CrmService {
     private List<UUID> resolveScopedDealerIds(HeroinePrincipal principal) {
         if (principal == null) {
             throw new AccessDeniedException("Authentication required");
+        }
+        if (principal.demo()) {
+            throw new AccessDeniedException("Demo identities cannot access production CRM");
         }
         if (principal.roles() != null && principal.roles().contains("ADMIN")) {
             return null;

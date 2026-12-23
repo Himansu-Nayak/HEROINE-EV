@@ -179,6 +179,9 @@ public class AdminBusinessController {
             @RequestParam(required = false) String status,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoLeads(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(crmService.listLeads(status, principal));
     }
 
@@ -192,6 +195,9 @@ public class AdminBusinessController {
             @RequestParam(defaultValue = "20") int size,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.pageOf(demoWorkspaceService.listDemoLeads(), page, size), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(crmService.searchAdmin(status, q, page, size, principal));
     }
 
@@ -202,6 +208,9 @@ public class AdminBusinessController {
             @PathVariable UUID id,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.getDemoLeadDetail(id), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(crmService.getLeadDetail(id, principal));
     }
 
@@ -213,6 +222,9 @@ public class AdminBusinessController {
             @Valid @RequestBody CrmDtos.UpdateLeadStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.updateDemoLeadStatus(id, req.status(), principal.userId()), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(crmService.updateLeadStatus(id, req.status(), principal), "Lead status updated");
     }
 
@@ -224,6 +236,9 @@ public class AdminBusinessController {
             @RequestBody CrmDtos.AssignLeadRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.assignDemoLead(id, req.assigneeUserId(), principal.userId()), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(crmService.assignLead(id, req.assigneeUserId(), principal), "Lead assigned");
     }
 
@@ -235,6 +250,10 @@ public class AdminBusinessController {
             @Valid @RequestBody CrmDtos.CreateLeadNoteRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.ok(demoWorkspaceService.addDemoLeadNote(id, req, principal.userId()), DemoWorkspaceService.DEMO_BANNER));
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(crmService.addNote(id, req, principal), "Note added"));
     }
@@ -242,7 +261,10 @@ public class AdminBusinessController {
     @GetMapping("/test-rides")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "List all test ride bookings")
-    public ApiResponse<List<TestRideDtos.TestRideView>> listTestRides() {
+    public ApiResponse<List<TestRideDtos.TestRideView>> listTestRides(@AuthenticationPrincipal HeroinePrincipal principal) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoTestRides(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(testRideService.listAll());
     }
 
@@ -253,8 +275,12 @@ public class AdminBusinessController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.pageOf(demoWorkspaceService.listDemoTestRides(), page, size), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(testRideService.searchAdmin(status, q, page, size));
     }
 
@@ -266,13 +292,19 @@ public class AdminBusinessController {
             @Valid @RequestBody TestRideDtos.UpdateTestRideStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.updateDemoTestRideStatus(id, req.status(), principal.userId()), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(testRideService.updateStatus(id, req.status(), principal.userId()), "Test ride updated");
     }
 
     @GetMapping("/reservations")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "List all vehicle reservations")
-    public ApiResponse<List<ReservationDtos.ReservationView>> listReservations() {
+    public ApiResponse<List<ReservationDtos.ReservationView>> listReservations(@AuthenticationPrincipal HeroinePrincipal principal) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoReservations(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(reservationService.listAll());
     }
 
@@ -283,8 +315,12 @@ public class AdminBusinessController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.pageOf(demoWorkspaceService.listDemoReservations(), page, size), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(reservationService.searchAdmin(status, q, page, size));
     }
 
@@ -296,6 +332,9 @@ public class AdminBusinessController {
             @Valid @RequestBody ReservationDtos.UpdateReservationStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.updateDemoReservationStatus(id, req.status(), principal.userId()), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(reservationService.updateStatus(id, req.status(), principal.userId()), "Reservation updated");
     }
 
@@ -305,6 +344,9 @@ public class AdminBusinessController {
     public ApiResponse<Map<String, Integer>> expireOverdueReservations(
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(Map.of("expiredCount", 0), DemoWorkspaceService.DEMO_BANNER);
+        }
         int expired = reservationService.expireOverdueHolds(principal.userId());
         return ApiResponse.ok(Map.of("expiredCount", expired), "Overdue holds processed");
     }
@@ -315,15 +357,27 @@ public class AdminBusinessController {
     public ApiResponse<List<DealerDtos.DealerView>> listAdminDealers(
             @RequestParam(required = false) String city,
             @RequestParam(required = false) Boolean active,
-            @RequestParam(required = false) String q
+            @RequestParam(required = false) String q,
+            @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoDealers(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(dealerService.listAdminDealers(city, active, q));
     }
 
     @GetMapping("/dealers/{id}")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "Get dealer studio by ID")
-    public ApiResponse<DealerDtos.DealerView> getDealer(@PathVariable UUID id) {
+    public ApiResponse<DealerDtos.DealerView> getDealer(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal HeroinePrincipal principal
+    ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoDealers().stream()
+                    .filter(d -> d.id().equals(id)).findFirst()
+                    .orElse(demoWorkspaceService.listDemoDealers().getFirst()), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(dealerService.getById(id));
     }
 
@@ -334,6 +388,10 @@ public class AdminBusinessController {
             @Valid @RequestBody DealerDtos.CreateDealerRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.ok(demoWorkspaceService.createDemoDealer(req, principal.userId()), DemoWorkspaceService.DEMO_BANNER));
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(dealerService.createDealer(req, principal.userId()), "Dealer created"));
     }
@@ -346,6 +404,9 @@ public class AdminBusinessController {
             @Valid @RequestBody DealerDtos.UpdateDealerRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoDealers().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(dealerService.updateDealer(id, req, principal.userId()), "Dealer updated");
     }
 
@@ -357,6 +418,9 @@ public class AdminBusinessController {
             @RequestBody DealerDtos.UpdateDealerStatusRequest req,
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoDealers().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(dealerService.updateStatus(id, req.active(), principal.userId()), "Dealer status updated");
     }
 
@@ -415,8 +479,12 @@ public class AdminBusinessController {
     public ApiResponse<PageResponse<AuditLog>> listAuditLogsPaged(
             @RequestParam(required = false) String entityType,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "25") int size
+            @RequestParam(defaultValue = "25") int size,
+            @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.pageOf(List.<AuditLog>of(), page, size), DemoWorkspaceService.DEMO_BANNER);
+        }
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
         var p = (entityType == null || entityType.isBlank())
