@@ -413,10 +413,12 @@ jobs:
           PW_EMAIL="pw.inv.e2e@heroineev.com"
           trap 'rm -rf "$PG_DIR"' EXIT
 
+          printf '%s' "$PG_PW" > "$PG_DIR/pw"
+          chmod 600 "$PG_DIR/pw"
           sudo chown -R postgres:postgres "$PG_DIR"
-          sudo -u postgres /usr/lib/postgresql/17/bin/initdb -D "$PG_DIR/data" --auth=scram-sha-256 --username=postgres --pwfile=<(printf "%s" "$PG_PW") >/dev/null
+          sudo -u postgres /usr/lib/postgresql/17/bin/initdb -D "$PG_DIR/data" --auth=scram-sha-256 --username=postgres --pwfile="$PG_DIR/pw" >/dev/null
           sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D "$PG_DIR/data" -o "-p 55432 -k $PG_DIR" -l "$PG_DIR/pg.log" start
-          trap 'kill "${BE_PID:-}" "${FE_PID:-}" 2>/dev/null || true; sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D "$PG_DIR/data" stop >/dev/null 2>&1 || true; rm -rf "$PG_DIR"' EXIT
+          trap 'kill "${BE_PID:-}" "${FE_PID:-}" 2>/dev/null || true; sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D "$PG_DIR/data" stop >/dev/null 2>&1 || true; sudo rm -rf "$PG_DIR"' EXIT
 
           PGPASSWORD="$PG_PW" psql -h 127.0.0.1 -p 55432 -U postgres -c "CREATE DATABASE heroine_e2e;"
 
