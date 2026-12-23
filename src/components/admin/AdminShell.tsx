@@ -81,6 +81,11 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#16A66A]/15 border border-[#16A66A]/40 text-[#16A66A] font-badge-pill text-[10px] uppercase tracking-widest">
             CRM &amp; Operations
           </span>
+          {user?.demo && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-300 font-badge-pill text-[10px] uppercase tracking-widest">
+              DEMO SANDBOX ACTIVE — SYNTHETIC DATA
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

@@ -37,6 +37,12 @@ public class DevEmailService implements EmailService {
         log.info("Development email queued: type=LOGIN_OTP to={} (code redacted)", maskEmail(toEmail));
     }
 
+    @Override
+    public void sendInvitationEmail(String toEmail, String firstName, String rawToken, String roleName) {
+        outbox.add(new DevOutboxMessage(toEmail, "USER_INVITATION", rawToken, Instant.now()));
+        log.info("Development email queued: type=USER_INVITATION role={} to={} (token redacted)", roleName, maskEmail(toEmail));
+    }
+
     public List<DevOutboxMessage> getOutbox() {
         return List.copyOf(outbox);
     }

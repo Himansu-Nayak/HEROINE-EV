@@ -427,3 +427,60 @@ export function updateAdminInventoryStatus(id: string, status: string) {
     body: { status },
   });
 }
+
+export interface RoleView {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface InviteUserPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  roleCodes: string[];
+  dealerId?: string;
+  distributorId?: string;
+}
+
+export interface UpdateUserRolesPayload {
+  roleCodes: string[];
+  dealerId?: string;
+  distributorId?: string;
+}
+
+export function fetchAdminRoles() {
+  return apiRequest<RoleView[]>('/admin/roles');
+}
+
+export function inviteAdminUser(payload: InviteUserPayload) {
+  return apiRequest<import('./auth').AuthUserView>('/admin/users/invitations', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function updateAdminUserRoles(id: string, payload: UpdateUserRolesPayload) {
+  return apiRequest<import('./auth').AuthUserView>(`/admin/users/${encodeURIComponent(id)}/roles`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export function resendAdminInvitation(id: string) {
+  return apiRequest<null>(`/admin/users/${encodeURIComponent(id)}/resend-invitation`, {
+    method: 'POST',
+  });
+}
+
+export function revokeAdminUserSessions(id: string) {
+  return apiRequest<null>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, {
+    method: 'POST',
+  });
+}
+
+export function fetchAdminUserAudit(id: string) {
+  return apiRequest<AuditLogView[]>(`/admin/users/${encodeURIComponent(id)}/audit`);
+}

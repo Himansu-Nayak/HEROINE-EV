@@ -70,7 +70,8 @@ public class SessionResolverService {
                 session.getId(),
                 user.getEmail(),
                 roleCodes,
-                permCodes
+                permCodes,
+                user.isDemo()
         );
         return Optional.of(new UsernamePasswordAuthenticationToken(principal, null, authorities));
     }
