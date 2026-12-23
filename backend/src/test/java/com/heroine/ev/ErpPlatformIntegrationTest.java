@@ -144,9 +144,15 @@ class ErpPlatformIntegrationTest {
         UUID poLineId = grnService.getPurchaseOrderDetail(po.id()).lines().getFirst().id();
         ProcurementGrnDtos.GrnView grn = grnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
                 "CH-OD-01", null, "WH-OD-CENTRAL", "idem-erp-int-grn-1", "Goods receipt",
-                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 3, List.of()))), actorId);
-        grnService.inspectGrnItem(grn.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
-                grn.inspections().getFirst().id(), "PASS", null, "QC Passed", null), actorId);
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 3, List.of(
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-1", "MTR-ERP-INT-1", "BAT-ERP-INT-1", null, null, null, null, null),
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-2", "MTR-ERP-INT-2", "BAT-ERP-INT-2", null, null, null, null, null),
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-3", "MTR-ERP-INT-3", "BAT-ERP-INT-3", null, null, null, null, null)
+                )))), actorId);
+        for (var insp : grn.inspections()) {
+            grnService.inspectGrnItem(grn.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    insp.id(), "PASS", null, "QC Passed", null), actorId);
+        }
         ProcurementGrnDtos.SupplierInvoiceView sinv = grnService.registerSupplierInvoice(
                 new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
                         po.id(), "SINV-OD-01", LocalDate.now(), 0L, 0L, "idem-erp-int-sinv-1",
