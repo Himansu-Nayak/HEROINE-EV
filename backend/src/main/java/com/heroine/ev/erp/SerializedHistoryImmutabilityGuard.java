@@ -8,8 +8,9 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 
 /**
- * Installs PostgreSQL BEFORE UPDATE OR DELETE immutability triggers on serialized vehicle
- * history and component history tables when running against PostgreSQL (production & PG17 CI).
+ * Read-only startup verification that Flyway-installed PostgreSQL BEFORE UPDATE OR DELETE
+ * immutability triggers exist on serialized vehicle history and component history tables.
+ * Trigger DDL is owned exclusively by Flyway migration V17.1.
  */
 @Component
 public class SerializedHistoryImmutabilityGuard {
@@ -23,7 +24,7 @@ public class SerializedHistoryImmutabilityGuard {
     }
 
     @PostConstruct
-    public void installPostgresImmutabilityTriggers() {
+    public void verifyPostgresImmutabilityTriggers() {
         try (Connection conn = dataSource.getConnection()) {
             String dbName = conn.getMetaData().getDatabaseProductName();
             if (dbName == null || !dbName.toLowerCase().contains("postgresql")) {
@@ -33,32 +34,21 @@ public class SerializedHistoryImmutabilityGuard {
             return;
         }
 
-        jdbc.execute("""
-            CREATE OR REPLACE FUNCTION prevent_serialized_history_mutation()
-            RETURNS TRIGGER AS $$
-            BEGIN
-                IF TG_OP = 'DELETE' THEN
-                    RAISE EXCEPTION 'Immutable serialized vehicle/component history cannot be deleted (%)', TG_TABLE_NAME;
-                END IF;
-                IF TG_OP = 'UPDATE' THEN
-                    RAISE EXCEPTION 'Immutable serialized vehicle/component history cannot be modified (%)', TG_TABLE_NAME;
-                END IF;
-                RETURN NEW;
-            END;
-            $$ LANGUAGE plpgsql;
-            """);
-
         for (String[] target : new String[][]{
-                {"trg_svh_immutable", "serialized_vehicle_history"},
-                {"trg_svc_immutable", "serialized_vehicle_components"},
-                {"trg_demo_svh_immutable", "demo_workspace.demo_serialized_vehicle_history"},
-                {"trg_demo_svc_immutable", "demo_workspace.demo_serialized_vehicle_components"}
+                {"trg_svh_immutable", "public", "serialized_vehicle_history"},
+                {"trg_svc_immutable", "public", "serialized_vehicle_components"},
+                {"trg_demo_svh_immutable", "demo_workspace", "demo_serialized_vehicle_history"},
+                {"trg_demo_svc_immutable", "demo_workspace", "demo_serialized_vehicle_components"}
         }) {
-            jdbc.execute("DROP TRIGGER IF EXISTS " + target[0] + " ON " + target[1]);
-            jdbc.execute("DROP TRIGGER IF EXISTS trg_svc_no_delete ON " + target[1]);
-            jdbc.execute("DROP TRIGGER IF EXISTS trg_demo_svc_no_delete ON " + target[1]);
-            jdbc.execute("CREATE TRIGGER " + target[0] + " BEFORE UPDATE OR DELETE ON " + target[1]
-                    + " FOR EACH ROW EXECUTE FUNCTION prevent_serialized_history_mutation()");
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.triggers " +
+                    "WHERE trigger_name = ? AND event_object_schema = ? AND event_object_table = ?",
+                    Integer.class, target[0], target[1], target[2]
+            );
+            if (count == null || count < 2) {
+                throw new IllegalStateException(
+                        "Missing Flyway-installed immutability trigger " + target[0] + " on " + target[1] + "." + target[2]);
+            }
         }
     }
 }

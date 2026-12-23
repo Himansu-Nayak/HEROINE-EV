@@ -313,19 +313,54 @@ class SerializedVehicleAcceptanceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
 
-        // 18 & 19. Component history survives retirement & hard delete is blocked by FK RESTRICT
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/components/swap")
+        // 18 & 19. Repeated component swap A -> B -> C -> A, no-op rejection, cross-vehicle conflict, & FK RESTRICT
+        String unit0Id = unitIds.get(0);
+        String originalBat = serializedVehicleService.getDetail(UUID.fromString(unit0Id), false).unit().batterySerial();
+        // No-op swap with already-fitted serial rejected
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unit0Id + "/components/swap")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"componentType\":\"BATTERY\",\"newSerialNumber\":\"BAT-5711-SWAP\",\"reason\":\"Replacement\"}"))
+                        .content("{\"componentType\":\"BATTERY\",\"newSerialNumber\":\"" + originalBat + "\",\"reason\":\"No-op\"}"))
+                .andExpect(status().isBadRequest());
+        // A -> B -> C -> A
+        for (String nextBat : List.of("BAT-5714-B", "BAT-5714-C", originalBat)) {
+            mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unit0Id + "/components/swap")
+                            .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"componentType\":\"BATTERY\",\"newSerialNumber\":\"" + nextBat + "\",\"reason\":\"Cycle " + nextBat + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.batterySerial").value(nextBat));
+        }
+        var unit0Detail = serializedVehicleService.getDetail(UUID.fromString(unit0Id), false);
+        assertEquals(1L, unit0Detail.components().stream().filter(c -> c.active() && "BATTERY".equals(c.componentType())).count(),
+                "Exactly one current BATTERY assignment must exist after A->B->C->A");
+        assertTrue(unit0Detail.components().size() >= 7, "All append-only INSTALLED/REMOVED events must remain visible");
+
+        // RESERVED / ALLOCATED QC FAIL must be rejected cleanly without stock conflict
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"RESERVED\",\"notes\":\"Reserve for QC fail test\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/status")
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"FAIL\",\"reason\":\"Should fail on RESERVED\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"AVAILABLE\",\"notes\":\"Release reservation\"}"))
+                .andExpect(status().isOk());
+
+        // Retire unit #1 and verify DAMAGED/RETIRED units are not counted as qcHoldUnits
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unit0Id + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"targetStatus\":\"RETIRED\",\"notes\":\"Retired after fault\"}"))
                 .andExpect(status().isOk());
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM serialized_vehicles WHERE id = ?", UUID.fromString(unitIds.get(0))));
+                () -> jdbc.update("DELETE FROM serialized_vehicles WHERE id = ?", UUID.fromString(unit0Id)));
 
         // 20. Database pagination returns exact slice & total
         mockMvc.perform(get("/api/v1/erp/inventory/vehicles?page=0&size=2").cookie(invCookie))

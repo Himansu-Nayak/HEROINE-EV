@@ -56,8 +56,8 @@ class PostgresMigrationVerificationTest {
                 "SELECT version FROM flyway_schema_history WHERE success = TRUE AND version IS NOT NULL ORDER BY installed_rank",
                 String.class
         );
-        assertEquals(18, versions.size(), "Expected all V1-V17.1 migrations in the fresh test database");
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1"), versions);
+        assertEquals(19, versions.size(), "Expected all V1-V18 migrations in the fresh test database");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1", "18"), versions);
         assertTrue(jdbc.queryForObject("SELECT current_setting('server_encoding') = 'UTF8'", Boolean.class));
         String serverVersion = jdbc.queryForObject("SELECT current_setting('server_version')", String.class);
         assertTrue(serverVersion != null && serverVersion.startsWith("17"),
@@ -198,8 +198,10 @@ class PostgresMigrationVerificationTest {
         assertThrows(BadRequestException.class, () -> serializedVehicleService.transitionStatus(
                 unitId, new SerializedVehicleDtos.TransitionStatusRequest("DELIVERED", "Manual delivery", "DEL-FAKE-01", null, null, null, null), actorId, false));
 
-        // 3. RESERVED -> transfer RESERVED bucket -> AVAILABLE -> DEMO -> transfer DEMO bucket -> DAMAGED -> HOLD -> RELEASE
+        // 3. RESERVED QC FAIL rejection, transfer RESERVED bucket -> AVAILABLE -> DEMO -> transfer DEMO bucket -> DAMAGED -> HOLD -> RELEASE
         serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("RESERVED", "Reserve", null, null, null, null, null), actorId, false);
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.applyQualityAction(
+                unitId, new SerializedVehicleDtos.QualityActionRequest("FAIL", "Reserved fail rejected", null), actorId, false));
         serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG RESERVED Transfer"), actorId, false);
         serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("AVAILABLE", "Unreserve", null, null, null, null, null), actorId, false);
         serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("DEMO", "Demo", null, null, null, null, null), actorId, false);
@@ -207,15 +209,26 @@ class PostgresMigrationVerificationTest {
         serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("FAIL", "PG Fail", null), actorId, false);
         assertThrows(BadRequestException.class, () -> serializedVehicleService.applyQualityAction(
                 unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "Should fail", null), actorId, false));
+        assertEquals(0L, serializedVehicleService.reconcile(false).summary().qcHoldUnits(), "DAMAGED unit must not count as qcHoldUnits");
         serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG DAMAGED Transfer"), actorId, false);
         serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("HOLD", "Move damaged to QC hold", null), actorId, false);
         serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "Pass after repair", null), actorId, false);
 
-        // 4. Component swap (append-only) retains old & new serials cleanly
-        serializedVehicleService.swapComponent(unitId, new SerializedVehicleDtos.SwapComponentRequest("BATTERY", "PG-BAT-SWAP-1", "PG Swap"), actorId, false);
+        // 4. Repeated component swap A -> B -> C -> A (append-only events + single current assignment) & no-op rejection
+        String origPgBat = serializedVehicleService.getDetail(unitId, false).unit().batterySerial();
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.swapComponent(
+                unitId, new SerializedVehicleDtos.SwapComponentRequest("BATTERY", origPgBat, "No-op"), actorId, false));
+        for (String bat : List.of("PG-BAT-B", "PG-BAT-C", origPgBat)) {
+            serializedVehicleService.swapComponent(unitId, new SerializedVehicleDtos.SwapComponentRequest("BATTERY", bat, "PG Swap " + bat), actorId, false);
+        }
         var detail = serializedVehicleService.getDetail(unitId, false);
-        assertTrue(detail.components().stream().anyMatch(c -> "PG-BAT-SWAP-1".equals(c.serialNumber()) && c.active()));
-        assertTrue(detail.components().stream().anyMatch(c -> !c.active()));
+        assertEquals(origPgBat, detail.unit().batterySerial());
+        assertEquals(1L, detail.components().stream().filter(c -> c.active() && "BATTERY".equals(c.componentType())).count());
+        assertTrue(detail.components().size() >= 7);
+        Integer currentRowCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM serialized_vehicle_component_current WHERE vehicle_unit_id = ? AND component_type = 'BATTERY'",
+                Integer.class, unitId);
+        assertEquals(1, currentRowCount);
 
         // 5. Return from SOLD/DELIVERED -> QC_PENDING -> RELEASE, plus RETIRED transfer rejection
         jdbc.update("UPDATE serialized_vehicles SET inventory_status = 'SOLD' WHERE id = ?", unitId);

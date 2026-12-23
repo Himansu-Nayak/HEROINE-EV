@@ -40,6 +40,7 @@ public class SerializedVehicleService {
     private record SchemaTables(
             String vehicles,
             String components,
+            String componentsCurrent,
             String history,
             String warehouses,
             String skus,
@@ -50,6 +51,7 @@ public class SerializedVehicleService {
     private static final SchemaTables PROD_TABLES = new SchemaTables(
             "serialized_vehicles",
             "serialized_vehicle_components",
+            "serialized_vehicle_component_current",
             "serialized_vehicle_history",
             "warehouses",
             "sku_catalog",
@@ -60,6 +62,7 @@ public class SerializedVehicleService {
     private static final SchemaTables DEMO_TABLES = new SchemaTables(
             "demo_workspace.demo_serialized_vehicles",
             "demo_workspace.demo_serialized_vehicle_components",
+            "demo_workspace.demo_serialized_vehicle_component_current",
             "demo_workspace.demo_serialized_vehicle_history",
             "demo_workspace.demo_warehouses",
             "demo_workspace.demo_skus",
@@ -152,32 +155,43 @@ public class SerializedVehicleService {
                 this::mapUnit, id
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Vehicle unit not found"));
 
-        List<SerializedVehicleDtos.ComponentHistoryView> rawComponents = jdbc.query(
-                "SELECT * FROM " + t.components + " WHERE vehicle_unit_id = ? ORDER BY assigned_at DESC, removed_at DESC",
-                (rs, i) -> new SerializedVehicleDtos.ComponentHistoryView(
-                        UUID.fromString(rs.getString("id")),
-                        UUID.fromString(rs.getString("vehicle_unit_id")),
-                        rs.getString("component_type"),
-                        rs.getString("serial_number"),
-                        rs.getBoolean("active"),
-                        rs.getTimestamp("assigned_at").toInstant(),
-                        rs.getTimestamp("removed_at") == null ? null : rs.getTimestamp("removed_at").toInstant(),
-                        rs.getString("reason"),
-                        rs.getString("actor_user_id") == null ? null : UUID.fromString(rs.getString("actor_user_id"))
-                ),
+        Map<String, String> currentMap = new HashMap<>();
+        jdbc.query(
+                "SELECT component_type, serial_number, assigned_at FROM " + t.componentsCurrent + " WHERE vehicle_unit_id = ?",
+                (rs) -> {
+                    currentMap.put(
+                            rs.getString("component_type"),
+                            rs.getString("serial_number") + "::" + rs.getTimestamp("assigned_at").toInstant().toEpochMilli()
+                    );
+                },
                 id
         );
-        Map<String, SerializedVehicleDtos.ComponentHistoryView> collapsed = new LinkedHashMap<>();
-        for (SerializedVehicleDtos.ComponentHistoryView row : rawComponents) {
-            String key = row.componentType() + "::" + row.serialNumber();
-            SerializedVehicleDtos.ComponentHistoryView existing = collapsed.get(key);
-            if (existing == null) {
-                collapsed.put(key, row);
-            } else if (existing.active() && !row.active()) {
-                collapsed.put(key, row);
-            }
-        }
-        List<SerializedVehicleDtos.ComponentHistoryView> components = new ArrayList<>(collapsed.values());
+
+        List<SerializedVehicleDtos.ComponentHistoryView> components = jdbc.query(
+                "SELECT * FROM " + t.components + " WHERE vehicle_unit_id = ? ORDER BY assigned_at DESC, removed_at DESC",
+                (rs, i) -> {
+                    String compType = rs.getString("component_type");
+                    String serial = rs.getString("serial_number");
+                    Instant assignedAt = rs.getTimestamp("assigned_at").toInstant();
+                    Instant removedAt = rs.getTimestamp("removed_at") == null ? null : rs.getTimestamp("removed_at").toInstant();
+                    String eventType = rs.getString("event_type");
+                    boolean isCurrent = "INSTALLED".equals(eventType)
+                            && removedAt == null
+                            && (serial + "::" + assignedAt.toEpochMilli()).equals(currentMap.get(compType));
+                    return new SerializedVehicleDtos.ComponentHistoryView(
+                            UUID.fromString(rs.getString("id")),
+                            UUID.fromString(rs.getString("vehicle_unit_id")),
+                            compType,
+                            serial,
+                            isCurrent,
+                            assignedAt,
+                            removedAt,
+                            rs.getString("reason"),
+                            rs.getString("actor_user_id") == null ? null : UUID.fromString(rs.getString("actor_user_id"))
+                    );
+                },
+                id
+        );
 
         List<SerializedVehicleDtos.VehicleHistoryView> history = jdbc.query(
                 "SELECT * FROM " + t.history + " WHERE vehicle_unit_id = ? ORDER BY created_at DESC",
@@ -415,8 +429,9 @@ public class SerializedVehicleService {
             dDamaged = wasDamagedBucket ? -1 : 0;
             dDemo = "DEMO".equals(current.inventoryStatus()) ? -1 : 0;
         } else if ("FAIL".equals(action)) {
-            if (Set.of("SOLD", "DELIVERED", "RETIRED").contains(current.inventoryStatus())) {
-                throw new BadRequestException("Cannot fail QC on " + current.inventoryStatus() + " unit");
+            if (Set.of("SOLD", "DELIVERED", "RETIRED", "RESERVED", "ALLOCATED").contains(current.inventoryStatus())) {
+                throw new BadRequestException("Cannot fail QC on " + current.inventoryStatus() + " unit"
+                        + (Set.of("RESERVED", "ALLOCATED").contains(current.inventoryStatus()) ? "; release reservation to AVAILABLE first" : ""));
             }
             nextQuality = "FAILED";
             nextStatus = "DAMAGED";
@@ -537,9 +552,22 @@ public class SerializedVehicleService {
             if (wasDemo) dDemo = -1;
         }
 
-        String nextQuality = "RETURNED".equals(nextStatus) || ("QC_PENDING".equals(nextStatus) && wasDmg)
-                ? "PENDING"
-                : ("QC_HOLD".equals(nextStatus) ? "HOLD" : current.qualityStatus());
+        String nextQuality;
+        if ("RETURNED".equals(nextStatus) || ("QC_PENDING".equals(nextStatus) && wasDmg)) {
+            nextQuality = "PENDING";
+        } else if ("QC_HOLD".equals(nextStatus)) {
+            nextQuality = "HOLD";
+        } else if ("DAMAGED".equals(nextStatus)) {
+            nextQuality = "FAILED";
+        } else if ("SERVICE_HOLD".equals(nextStatus)) {
+            nextQuality = "FAILED".equals(current.qualityStatus()) ? "FAILED" : "HOLD";
+        } else if ("AVAILABLE".equals(nextStatus)) {
+            nextQuality = "PASSED";
+        } else if ("RETIRED".equals(nextStatus)) {
+            nextQuality = "PASSED".equals(current.qualityStatus()) ? "PASSED" : "FAILED";
+        } else {
+            nextQuality = current.qualityStatus();
+        }
 
         jdbc.update(
                 "UPDATE " + t.vehicles + " SET inventory_status = ?, quality_status = ?, " +
@@ -577,6 +605,15 @@ public class SerializedVehicleService {
             throw new BadRequestException("Unsupported componentType: " + type);
         }
 
+        String oldSerial = switch (type) {
+            case "MOTOR" -> current.motorSerial();
+            case "BATTERY" -> current.batterySerial();
+            default -> current.chargerSerial();
+        };
+        if (nextSerial.equals(oldSerial)) {
+            throw new BadRequestException(type + " is already fitted with serial " + nextSerial);
+        }
+
         String column = switch (type) {
             case "MOTOR" -> "motor_serial";
             case "BATTERY" -> "battery_serial";
@@ -590,21 +627,39 @@ public class SerializedVehicleService {
             throw new ConflictException(type + " serial already assigned to another unit: " + nextSerial);
         }
 
-        String oldSerial = switch (type) {
-            case "MOTOR" -> current.motorSerial();
-            case "BATTERY" -> current.batterySerial();
-            default -> current.chargerSerial();
-        };
-
         Timestamp now = Timestamp.from(Instant.now());
         if (oldSerial != null && !oldSerial.isBlank()) {
+            Timestamp prevAssignedAt = jdbc.query(
+                    "SELECT assigned_at FROM " + t.componentsCurrent + " WHERE vehicle_unit_id = ? AND component_type = ?",
+                    (rs, i) -> rs.getTimestamp("assigned_at"),
+                    id, type
+            ).stream().findFirst().orElse(Timestamp.from(current.createdAt()));
+
             jdbc.update(
-                    "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, assigned_at, removed_at, reason, actor_user_id) " +
-                    "VALUES (?, ?, ?, ?, FALSE, ?, ?, ?, ?)",
-                    UUID.randomUUID(), id, type, oldSerial, now, now, "REPLACED: " + req.reason().trim(), actorId
+                    "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, event_type, assigned_at, removed_at, reason, actor_user_id) " +
+                    "VALUES (?, ?, ?, ?, FALSE, 'REMOVED', ?, ?, ?, ?)",
+                    UUID.randomUUID(), id, type, oldSerial, prevAssignedAt, now, "REPLACED: " + req.reason().trim(), actorId
             );
         }
-        insertComponent(t, id, type, nextSerial, req.reason().trim(), actorId, now);
+
+        jdbc.update(
+                "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, event_type, assigned_at, removed_at, reason, actor_user_id) " +
+                "VALUES (?, ?, ?, ?, TRUE, 'INSTALLED', ?, NULL, ?, ?)",
+                UUID.randomUUID(), id, type, nextSerial, now, req.reason().trim(), actorId
+        );
+
+        int updatedCurrent = jdbc.update(
+                "UPDATE " + t.componentsCurrent + " SET serial_number = ?, assigned_at = ?, reason = ?, actor_user_id = ? " +
+                "WHERE vehicle_unit_id = ? AND component_type = ?",
+                nextSerial, now, req.reason().trim(), actorId, id, type
+        );
+        if (updatedCurrent == 0) {
+            jdbc.update(
+                    "INSERT INTO " + t.componentsCurrent + " (vehicle_unit_id, component_type, serial_number, assigned_at, reason, actor_user_id) " +
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    id, type, nextSerial, now, req.reason().trim(), actorId
+            );
+        }
 
         try {
             jdbc.update(
@@ -632,7 +687,7 @@ public class SerializedVehicleService {
 
         long total = countQuery("SELECT COUNT(*) FROM " + t.vehicles);
         long available = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'AVAILABLE' AND quality_status = 'PASSED'");
-        long qcHold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status IN ('RECEIVED', 'QC_PENDING', 'QC_HOLD', 'RETURNED') OR quality_status = 'HOLD'");
+        long qcHold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status IN ('RECEIVED', 'QC_PENDING', 'QC_HOLD', 'RETURNED')");
         long inTransit = 0L;
         long sold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status IN ('SOLD', 'DELIVERED')");
 
@@ -644,6 +699,14 @@ public class SerializedVehicleService {
             discrepancies.add(inactiveWh + " active vehicle(s) assigned to missing or inactive warehouse");
         }
 
+        long invalidSku = countQuery(
+                "SELECT COUNT(*) FROM " + t.vehicles + " v LEFT JOIN " + t.skus + " s ON s.id = v.sku_id " +
+                "WHERE v.inventory_status NOT IN ('SOLD', 'DELIVERED', 'RETIRED') AND (s.id IS NULL OR s.active = FALSE OR s.serial_tracked = FALSE OR s.category <> 'VEHICLE')"
+        );
+        if (invalidSku > 0) {
+            discrepancies.add(invalidSku + " active vehicle(s) linked to missing, inactive, or non-VEHICLE serial_tracked SKU");
+        }
+
         long dupVin = countQuery("SELECT COUNT(*) FROM (SELECT vin FROM " + t.vehicles + " GROUP BY vin HAVING COUNT(*) > 1) d");
         long dupMotor = countQuery("SELECT COUNT(*) FROM (SELECT motor_serial FROM " + t.vehicles + " GROUP BY motor_serial HAVING COUNT(*) > 1) d");
         long dupBat = countQuery("SELECT COUNT(*) FROM (SELECT battery_serial FROM " + t.vehicles + " GROUP BY battery_serial HAVING COUNT(*) > 1) d");
@@ -653,10 +716,23 @@ public class SerializedVehicleService {
         }
 
         long invalidState = countQuery(
-                "SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'AVAILABLE' AND quality_status <> 'PASSED'"
+                "SELECT COUNT(*) FROM " + t.vehicles + " WHERE (inventory_status = 'AVAILABLE' AND quality_status <> 'PASSED') " +
+                "OR (inventory_status = 'QC_HOLD' AND quality_status <> 'HOLD') " +
+                "OR (inventory_status = 'DAMAGED' AND quality_status = 'PASSED')"
         );
         if (invalidState > 0) {
-            discrepancies.add(invalidState + " vehicle(s) marked AVAILABLE without quality_status = PASSED");
+            discrepancies.add(invalidState + " vehicle(s) have inconsistent inventory_status vs quality_status");
+        }
+
+        long componentMismatch = countQuery(
+                "SELECT COUNT(*) FROM " + t.vehicles + " v " +
+                "LEFT JOIN " + t.componentsCurrent + " cm ON cm.vehicle_unit_id = v.id AND cm.component_type = 'MOTOR' " +
+                "LEFT JOIN " + t.componentsCurrent + " cb ON cb.vehicle_unit_id = v.id AND cb.component_type = 'BATTERY' " +
+                "WHERE cm.serial_number IS NULL OR cm.serial_number <> v.motor_serial " +
+                "OR cb.serial_number IS NULL OR cb.serial_number <> v.battery_serial"
+        );
+        if (componentMismatch > 0) {
+            discrepancies.add(componentMismatch + " vehicle(s) have missing or mismatched current motor/battery component assignment");
         }
 
         List<SerializedVehicleDtos.VehicleReconciliationRow> rows = jdbc.query(
@@ -707,10 +783,12 @@ public class SerializedVehicleService {
         List<ErpDtos.ReconciliationCheck> checks = List.of(
                 new ErpDtos.ReconciliationCheck("VIN & Component Serial Uniqueness", (dupVin + dupMotor + dupBat + dupChg) == 0,
                         "Duplicates: VIN=" + dupVin + ", Motor=" + dupMotor + ", Battery=" + dupBat + ", Charger=" + dupChg),
-                new ErpDtos.ReconciliationCheck("Active Warehouse Integrity", inactiveWh == 0,
-                        "Inactive/missing WH=" + inactiveWh),
+                new ErpDtos.ReconciliationCheck("Active Warehouse & SKU Integrity", (inactiveWh + invalidSku) == 0,
+                        "Inactive/missing WH=" + inactiveWh + ", Invalid SKU=" + invalidSku),
+                new ErpDtos.ReconciliationCheck("Authoritative Component Assignment Integrity", componentMismatch == 0,
+                        "Mismatched/missing current motor/battery=" + componentMismatch),
                 new ErpDtos.ReconciliationCheck("Quality/Inventory State Consistency", invalidState == 0,
-                        "Invalid AVAILABLE without PASSED=" + invalidState),
+                        "Invalid state combinations=" + invalidState),
                 new ErpDtos.ReconciliationCheck("Bidirectional Serialized vs Aggregate Stock Ledger", rowsBalanced,
                         rows.size() + " warehouse/SKU pair(s) checked, discrepancies=" + discrepancies.size())
         );
@@ -822,8 +900,13 @@ public class SerializedVehicleService {
 
     private void insertComponent(SchemaTables t, UUID unitId, String type, String serial, String reason, UUID actorId, Timestamp now) {
         jdbc.update(
-                "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, assigned_at, reason, actor_user_id) " +
-                "VALUES (?, ?, ?, ?, TRUE, ?, ?, ?)",
+                "INSERT INTO " + t.componentsCurrent + " (vehicle_unit_id, component_type, serial_number, assigned_at, reason, actor_user_id) " +
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                unitId, type, serial, now, reason, actorId
+        );
+        jdbc.update(
+                "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, event_type, assigned_at, reason, actor_user_id) " +
+                "VALUES (?, ?, ?, ?, TRUE, 'INSTALLED', ?, ?, ?)",
                 UUID.randomUUID(), unitId, type, serial, now, reason, actorId
         );
     }
