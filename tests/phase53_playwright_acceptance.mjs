@@ -40,7 +40,7 @@ async function run() {
     results.push('indiranagar-no-bengaluru-studio: PASS');
 
     // 3. Key consumer & admin routes render without crash
-    for (const route of ['/vehicles', '/charging/locator', '/dealers', '/test-ride/book', '/account/login', '/admin/users', '/admin/vehicles', '/admin/inventory', '/admin/test-rides']) {
+    for (const route of ['/vehicles', '/charging/locator', '/dealers', '/test-ride/book', '/account/login', '/admin/users', '/admin/vehicles', '/admin/inventory', '/admin/erp/inventory/vehicles', '/admin/test-rides']) {
       const res = await page.goto(`${BASE_URL}${route}`, { waitUntil: 'domcontentloaded' });
       assert.equal(res?.status(), 200, `${route} must return HTTP 200`);
       const text = await page.textContent('body');

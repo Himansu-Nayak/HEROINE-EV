@@ -9,9 +9,10 @@
 ## 1. Migration Introduced (`V17__phase57_1_serialized_vehicle_inventory.sql`)
 
 Preserves `V1`–`V16` untouched and adds:
-- `serialized_vehicles` (asset code, unique VIN, optional `sku_id`, model/variant/color, unique `motor_serial`/`battery_serial`/`charger_serial`, `warehouse_id`, `location_label`, `custodian_type/id/name`, `ownership_type/owner_party_name`, `quality_status`, `inventory_status`, `acquisition_ref`, `version`).
-- `serialized_vehicle_components` (non-destructive component assignment history for `MOTOR`, `BATTERY`, `CHARGER`).
-- `serialized_vehicle_history` (immutable movement, QC, status, and component swap audit trail).
+- `warehouse_stock_balances.qc_hold_qty` (`CHECK (qc_hold_qty >= 0)`) and `warehouse_stock_movements.delta_qc_hold` (and `demo_workspace` equivalents).
+- `serialized_vehicles` (asset code, unique VIN, optional `sku_id`, model/variant/color, unique `motor_serial`/`battery_serial`/`charger_serial`, active `warehouse_id`, `location_label`, `WAREHOUSE` custody, separate commercial `ownership_*`, `quality_status` starting `PENDING`, `inventory_status` starting `QC_PENDING`/`RECEIVED`, `acquisition_ref`, `version`).
+- `serialized_vehicle_components` (`ON DELETE RESTRICT`, non-destructive component assignment history for `MOTOR`, `BATTERY`, `CHARGER`).
+- `serialized_vehicle_history` (`ON DELETE RESTRICT`, immutable movement, QC, status, and component swap audit trail).
 - `demo_workspace.demo_serialized_vehicles`, `demo_workspace.demo_serialized_vehicle_components`, `demo_workspace.demo_serialized_vehicle_history` (seeded with `DEMO-AST-001` & `DEMO-AST-002`).
 
 ---

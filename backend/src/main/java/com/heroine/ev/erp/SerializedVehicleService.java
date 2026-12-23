@@ -5,6 +5,7 @@ import com.heroine.ev.common.exception.BadRequestException;
 import com.heroine.ev.common.exception.ConflictException;
 import com.heroine.ev.common.exception.ResourceNotFoundException;
 import com.heroine.ev.common.response.PageResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,29 +17,26 @@ import java.util.*;
 @Service
 public class SerializedVehicleService {
 
-    private static final Set<String> CUSTODIAN_TYPES = Set.of(
-            "WAREHOUSE", "DISTRIBUTOR", "DEALER", "CUSTOMER", "SERVICE_CENTER"
-    );
+    private static final Set<String> INITIAL_STATUSES = Set.of("RECEIVED", "QC_PENDING");
     private static final Set<String> OWNERSHIP_TYPES = Set.of(
             "COMPANY_OWNED", "DISTRIBUTOR_HELD", "DEALER_HELD", "CONSIGNMENT", "CUSTOMER_OWNED"
     );
-    private static final Set<String> QUALITY_STATUSES = Set.of("PENDING", "PASSED", "HOLD", "FAILED");
 
     private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.ofEntries(
-            Map.entry("RECEIVED", Set.of("QC_PENDING", "QC_HOLD", "AVAILABLE", "DAMAGED")),
-            Map.entry("QC_PENDING", Set.of("AVAILABLE", "QC_HOLD", "DAMAGED")),
-            Map.entry("QC_HOLD", Set.of("AVAILABLE", "QC_PENDING", "DAMAGED", "RETIRED")),
-            Map.entry("AVAILABLE", Set.of("RESERVED", "ALLOCATED", "IN_TRANSIT", "DEMO", "QC_HOLD", "DAMAGED", "SERVICE_HOLD", "RETIRED")),
+            Map.entry("RECEIVED", Set.of("QC_PENDING", "QC_HOLD", "DAMAGED", "RETIRED")),
+            Map.entry("QC_PENDING", Set.of("QC_HOLD", "DAMAGED", "RETIRED")),
+            Map.entry("QC_HOLD", Set.of("DAMAGED", "RETIRED")),
+            Map.entry("AVAILABLE", Set.of("RESERVED", "ALLOCATED", "DEMO", "QC_HOLD", "DAMAGED", "SERVICE_HOLD", "RETIRED")),
             Map.entry("RESERVED", Set.of("ALLOCATED", "AVAILABLE", "SOLD", "RETIRED")),
-            Map.entry("ALLOCATED", Set.of("IN_TRANSIT", "DEALER_RECEIVED", "SOLD", "DELIVERED", "AVAILABLE")),
+            Map.entry("ALLOCATED", Set.of("IN_TRANSIT", "DEALER_RECEIVED", "SOLD", "AVAILABLE")),
             Map.entry("IN_TRANSIT", Set.of("DEALER_RECEIVED", "AVAILABLE", "DAMAGED", "RETURNED")),
             Map.entry("DEALER_RECEIVED", Set.of("AVAILABLE", "DEMO", "RESERVED", "SOLD", "RETURNED", "SERVICE_HOLD")),
             Map.entry("DEMO", Set.of("AVAILABLE", "SOLD", "SERVICE_HOLD", "RETIRED")),
             Map.entry("SOLD", Set.of("DELIVERED", "RETURNED")),
             Map.entry("DELIVERED", Set.of("RETURNED", "SERVICE_HOLD")),
-            Map.entry("RETURNED", Set.of("QC_PENDING", "QC_HOLD", "AVAILABLE", "DAMAGED", "RETIRED")),
+            Map.entry("RETURNED", Set.of("QC_PENDING", "QC_HOLD", "DAMAGED", "RETIRED")),
             Map.entry("DAMAGED", Set.of("SERVICE_HOLD", "QC_PENDING", "RETIRED")),
-            Map.entry("SERVICE_HOLD", Set.of("AVAILABLE", "QC_PENDING", "DAMAGED", "RETIRED")),
+            Map.entry("SERVICE_HOLD", Set.of("QC_PENDING", "DAMAGED", "RETIRED")),
             Map.entry("RETIRED", Set.of())
     );
 
@@ -96,44 +94,54 @@ public class SerializedVehicleService {
             boolean demo
     ) {
         SchemaTables t = tables(demo);
-        StringBuilder sql = new StringBuilder(
-                "SELECT v.*, w.code AS warehouse_code, w.name AS warehouse_name, s.sku_code AS sku_code " +
-                "FROM " + t.vehicles + " v " +
-                "LEFT JOIN " + t.warehouses + " w ON w.id = v.warehouse_id " +
-                "LEFT JOIN " + t.skus + " s ON s.id = v.sku_id WHERE 1=1 "
-        );
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
 
         if (q != null && !q.isBlank()) {
             String like = "%" + q.trim().toUpperCase(Locale.ROOT) + "%";
-            sql.append("AND (UPPER(v.vin) LIKE ? OR UPPER(v.asset_code) LIKE ? OR UPPER(v.motor_serial) LIKE ? OR UPPER(v.battery_serial) LIKE ? OR UPPER(COALESCE(v.charger_serial, '')) LIKE ?) ");
+            where.append("AND (UPPER(v.vin) LIKE ? OR UPPER(v.asset_code) LIKE ? OR UPPER(v.motor_serial) LIKE ? OR UPPER(v.battery_serial) LIKE ? OR UPPER(COALESCE(v.charger_serial, '')) LIKE ?) ");
             params.addAll(List.of(like, like, like, like, like));
         }
         if (warehouseCode != null && !warehouseCode.isBlank()) {
-            sql.append("AND UPPER(w.code) = ? ");
+            where.append("AND UPPER(w.code) = ? ");
             params.add(warehouseCode.trim().toUpperCase(Locale.ROOT));
         }
         if (model != null && !model.isBlank()) {
-            sql.append("AND UPPER(v.vehicle_model) LIKE ? ");
+            where.append("AND UPPER(v.vehicle_model) LIKE ? ");
             params.add("%" + model.trim().toUpperCase(Locale.ROOT) + "%");
         }
         if (inventoryStatus != null && !inventoryStatus.isBlank()) {
-            sql.append("AND v.inventory_status = ? ");
+            where.append("AND v.inventory_status = ? ");
             params.add(inventoryStatus.trim().toUpperCase(Locale.ROOT));
         }
         if (qualityStatus != null && !qualityStatus.isBlank()) {
-            sql.append("AND v.quality_status = ? ");
+            where.append("AND v.quality_status = ? ");
             params.add(qualityStatus.trim().toUpperCase(Locale.ROOT));
         }
-        sql.append("ORDER BY v.created_at DESC");
 
-        List<SerializedVehicleDtos.VehicleUnitView> all = jdbc.query(sql.toString(), this::mapUnit, params.toArray());
+        String fromJoin = "FROM " + t.vehicles + " v " +
+                "LEFT JOIN " + t.warehouses + " w ON w.id = v.warehouse_id " +
+                "LEFT JOIN " + t.skus + " s ON s.id = v.sku_id ";
+
+        Long totalObj = jdbc.queryForObject("SELECT COUNT(*) " + fromJoin + where, Long.class, params.toArray());
+        long total = totalObj != null ? totalObj : 0L;
+
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 0);
-        int start = Math.min(safePage * safeSize, all.size());
-        int end = Math.min(start + safeSize, all.size());
-        int totalPages = Math.max(1, (int) Math.ceil((double) all.size() / safeSize));
-        return new PageResponse<>(all.subList(start, end), safePage, safeSize, all.size(), totalPages);
+        int offset = safePage * safeSize;
+
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(safeSize);
+        pageParams.add(offset);
+
+        List<SerializedVehicleDtos.VehicleUnitView> items = jdbc.query(
+                "SELECT v.*, w.code AS warehouse_code, w.name AS warehouse_name, s.sku_code AS sku_code " +
+                fromJoin + where + "ORDER BY v.created_at DESC LIMIT ? OFFSET ?",
+                this::mapUnit,
+                pageParams.toArray()
+        );
+        int totalPages = Math.max(1, (int) Math.ceil((double) total / safeSize));
+        return new PageResponse<>(items, safePage, safeSize, total, totalPages);
     }
 
     @Transactional(readOnly = true)
@@ -200,59 +208,71 @@ public class SerializedVehicleService {
         String charger = (req.chargerSerial() == null || req.chargerSerial().isBlank())
                 ? null : req.chargerSerial().trim().toUpperCase(Locale.ROOT);
 
-        assertUniqueSerials(t, vin, motor, battery, charger);
+        // Enforce Part F: only WAREHOUSE custody allowed on registration
+        if (req.custodianType() != null && !req.custodianType().isBlank()
+                && !"WAREHOUSE".equalsIgnoreCase(req.custodianType().trim())) {
+            throw new BadRequestException("Phase 57.1 supports WAREHOUSE custody only for initial vehicle registration");
+        }
+
+        // Enforce Part B: never trust browser-supplied PASSED/AVAILABLE/SOLD/DELIVERED/RETIRED/IN_TRANSIT
+        if (req.qualityStatus() != null && !req.qualityStatus().isBlank()
+                && !"PENDING".equalsIgnoreCase(req.qualityStatus().trim())) {
+            throw new BadRequestException("New vehicle registrations must start with qualityStatus PENDING");
+        }
+        String inventoryStatus = (req.inventoryStatus() == null || req.inventoryStatus().isBlank())
+                ? "QC_PENDING" : req.inventoryStatus().trim().toUpperCase(Locale.ROOT);
+        if (!INITIAL_STATUSES.contains(inventoryStatus)) {
+            throw new BadRequestException("New vehicle registration cannot bypass inspection; allowed initial statuses: RECEIVED, QC_PENDING");
+        }
+        String qualityStatus = "PENDING";
 
         String whCode = req.warehouseCode().trim().toUpperCase(Locale.ROOT);
         var whRow = jdbc.query(
-                "SELECT id, name FROM " + t.warehouses + " WHERE UPPER(code) = ?",
+                "SELECT id, name FROM " + t.warehouses + " WHERE UPPER(code) = ? AND active = TRUE",
                 (rs, i) -> new Object[]{UUID.fromString(rs.getString("id")), rs.getString("name")},
                 whCode
-        ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Warehouse not found: " + whCode));
+        ).stream().findFirst().orElseThrow(() -> new BadRequestException("Active warehouse not found: " + whCode));
         UUID whId = (UUID) whRow[0];
         String whName = (String) whRow[1];
 
         UUID skuId = null;
         if (req.skuCode() != null && !req.skuCode().isBlank()) {
-            skuId = jdbc.query(
-                    "SELECT id FROM " + t.skus + " WHERE UPPER(sku_code) = ?",
-                    (rs, i) -> UUID.fromString(rs.getString("id")),
+            var skuRow = jdbc.query(
+                    "SELECT id, serial_tracked FROM " + t.skus + " WHERE UPPER(sku_code) = ?",
+                    (rs, i) -> new Object[]{UUID.fromString(rs.getString("id")), rs.getBoolean("serial_tracked")},
                     req.skuCode().trim().toUpperCase(Locale.ROOT)
-            ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("SKU not found: " + req.skuCode()));
+            ).stream().findFirst().orElseThrow(() -> new BadRequestException("SKU not found: " + req.skuCode()));
+            if (!Boolean.TRUE.equals(skuRow[1])) {
+                throw new BadRequestException("SKU " + req.skuCode() + " is not configured as serial_tracked");
+            }
+            skuId = (UUID) skuRow[0];
         }
 
-        String custodianType = normalizeOrDefault(req.custodianType(), "WAREHOUSE", CUSTODIAN_TYPES, "custodianType");
         String ownershipType = normalizeOrDefault(req.ownershipType(), "COMPANY_OWNED", OWNERSHIP_TYPES, "ownershipType");
-        String qualityStatus = normalizeOrDefault(req.qualityStatus(), "PASSED", QUALITY_STATUSES, "qualityStatus");
-        String inventoryStatus = (req.inventoryStatus() == null || req.inventoryStatus().isBlank())
-                ? ("HOLD".equals(qualityStatus) ? "QC_HOLD" : "AVAILABLE")
-                : req.inventoryStatus().trim().toUpperCase(Locale.ROOT);
-        if (!ALLOWED_TRANSITIONS.containsKey(inventoryStatus)) {
-            throw new BadRequestException("Unsupported inventoryStatus: " + inventoryStatus);
-        }
-
         String assetCode = (req.assetCode() == null || req.assetCode().isBlank())
                 ? (demo ? "DEMO-AST-" : "HRN-AST-") + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT)
                 : req.assetCode().trim().toUpperCase(Locale.ROOT);
-        Integer assetExists = jdbc.queryForObject("SELECT COUNT(*) FROM " + t.vehicles + " WHERE asset_code = ?", Integer.class, assetCode);
-        if (assetExists != null && assetExists > 0) {
-            throw new ConflictException("Asset code already exists: " + assetCode);
-        }
+
+        assertUniqueSerials(t, assetCode, vin, motor, battery, charger);
 
         UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.now());
-        String custodianName = (req.custodianName() == null || req.custodianName().isBlank()) ? whName : req.custodianName().trim();
         String ownerParty = (req.ownerPartyName() == null || req.ownerPartyName().isBlank())
                 ? (demo ? "DEMO HEROINE-EV" : "HEROINE-EV") : req.ownerPartyName().trim();
 
-        jdbc.update(
-                "INSERT INTO " + t.vehicles + " (id, asset_code, vin, sku_id, vehicle_model, variant_name, colorway, " +
-                "motor_serial, battery_serial, charger_serial, warehouse_id, location_label, custodian_type, custodian_id, " +
-                "custodian_name, ownership_type, owner_party_name, quality_status, inventory_status, acquisition_ref, version, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
-                id, assetCode, vin, skuId, req.vehicleModel().trim(), req.variantName().trim(), req.colorway().trim(),
-                motor, battery, charger, whId, req.locationLabel(), custodianType, whId,
-                custodianName, ownershipType, ownerParty, qualityStatus, inventoryStatus, req.acquisitionRef(), now, now
-        );
+        try {
+            jdbc.update(
+                    "INSERT INTO " + t.vehicles + " (id, asset_code, vin, sku_id, vehicle_model, variant_name, colorway, " +
+                    "motor_serial, battery_serial, charger_serial, warehouse_id, location_label, custodian_type, custodian_id, " +
+                    "custodian_name, ownership_type, owner_party_name, quality_status, inventory_status, acquisition_ref, version, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'WAREHOUSE', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                    id, assetCode, vin, skuId, req.vehicleModel().trim(), req.variantName().trim(), req.colorway().trim(),
+                    motor, battery, charger, whId, req.locationLabel(), whId,
+                    whName, ownershipType, ownerParty, qualityStatus, inventoryStatus, req.acquisitionRef(), now, now
+            );
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Duplicate VIN, asset code, or component serial detected");
+        }
 
         insertComponent(t, id, "MOTOR", motor, "Initial factory motor fitment", actorId, now);
         insertComponent(t, id, "BATTERY", battery, "Initial factory battery fitment", actorId, now);
@@ -261,15 +281,16 @@ public class SerializedVehicleService {
         }
 
         insertHistory(t, id, "REGISTERED", null, whId, null, inventoryStatus, null, qualityStatus,
-                null, custodianName, req.acquisitionRef(), "Registered serialized vehicle unit " + vin, actorId, now);
+                null, whName, req.acquisitionRef(), "Registered serialized vehicle unit " + vin + " (QC pending)", actorId, now);
 
+        // Part C: registration adds on_hand +1 and qc_hold +1 so available remains 0 until QC PASSED
         if (skuId != null) {
-            adjustAggregateStock(t, whId, skuId, 1, "OPENING", "SERIALIZED_VEHICLE", assetCode,
-                    "Serialized vehicle received: " + vin, actorId, demo, now);
+            applyStockDeltas(t, whId, skuId, 1, 0, 0, 1, "OPENING", "SERIALIZED_VEHICLE", assetCode,
+                    "Serialized vehicle received (QC pending): " + vin, actorId, demo, now);
         }
 
         recordAudit(demo, actorId, "VEHICLE_UNIT_REGISTERED", "SERIALIZED_VEHICLE", id.toString(),
-                "Registered " + vin + " at " + whCode);
+                "Registered " + vin + " at " + whCode + " (" + inventoryStatus + ")");
         return getDetail(id, demo).unit();
     }
 
@@ -295,16 +316,23 @@ public class SerializedVehicleService {
         SchemaTables t = tables(demo);
         SerializedVehicleDtos.VehicleUnitView current = lockAndLoadUnit(t, id);
 
-        if (Set.of("SOLD", "DELIVERED", "RETIRED", "QC_HOLD", "DAMAGED", "SERVICE_HOLD").contains(current.inventoryStatus())) {
-            throw new BadRequestException("Cannot transfer vehicle in status " + current.inventoryStatus());
+        // Part F: only WAREHOUSE custody allowed for internal warehouse transfers
+        if (req.custodianType() != null && !req.custodianType().isBlank()
+                && !"WAREHOUSE".equalsIgnoreCase(req.custodianType().trim())) {
+            throw new BadRequestException("Phase 57.1 supports WAREHOUSE custody only for internal warehouse transfers");
+        }
+
+        if (!"AVAILABLE".equals(current.inventoryStatus()) || !"PASSED".equals(current.qualityStatus())) {
+            throw new BadRequestException("Only AVAILABLE units with PASSED quality status may be transferred between warehouses (current: "
+                    + current.inventoryStatus() + " / " + current.qualityStatus() + ")");
         }
 
         String targetCode = req.targetWarehouseCode().trim().toUpperCase(Locale.ROOT);
         var targetWh = jdbc.query(
-                "SELECT id, name FROM " + t.warehouses + " WHERE UPPER(code) = ?",
+                "SELECT id, name FROM " + t.warehouses + " WHERE UPPER(code) = ? AND active = TRUE",
                 (rs, i) -> new Object[]{UUID.fromString(rs.getString("id")), rs.getString("name")},
                 targetCode
-        ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Target warehouse not found: " + targetCode));
+        ).stream().findFirst().orElseThrow(() -> new BadRequestException("Active target warehouse not found: " + targetCode));
 
         UUID targetWhId = (UUID) targetWh[0];
         String targetWhName = (String) targetWh[1];
@@ -312,27 +340,25 @@ public class SerializedVehicleService {
             throw new BadRequestException("Target warehouse must differ from current warehouse");
         }
 
-        String nextCustodianType = normalizeOrDefault(req.custodianType(), "WAREHOUSE", CUSTODIAN_TYPES, "custodianType");
-        String nextCustodianName = (req.custodianName() == null || req.custodianName().isBlank())
-                ? targetWhName : req.custodianName().trim();
         Timestamp now = Timestamp.from(Instant.now());
-
         jdbc.update(
-                "UPDATE " + t.vehicles + " SET warehouse_id = ?, location_label = ?, custodian_type = ?, custodian_id = ?, " +
+                "UPDATE " + t.vehicles + " SET warehouse_id = ?, location_label = ?, custodian_type = 'WAREHOUSE', custodian_id = ?, " +
                 "custodian_name = ?, version = version + 1, updated_at = ? WHERE id = ?",
-                targetWhId, req.locationLabel(), nextCustodianType, targetWhId, nextCustodianName, now, id
+                targetWhId, req.locationLabel(), targetWhId, targetWhName, now, id
         );
 
         if (current.skuId() != null && current.warehouseId() != null) {
-            adjustAggregateStock(t, current.warehouseId(), current.skuId(), -1, "TRANSFER_OUT", "SERIALIZED_VEHICLE",
-                    current.assetCode(), "Transferred " + current.vin() + " to " + targetCode, actorId, demo, now);
-            adjustAggregateStock(t, targetWhId, current.skuId(), 1, "TRANSFER_IN", "SERIALIZED_VEHICLE",
-                    current.assetCode(), "Received " + current.vin() + " from " + current.warehouseCode(), actorId, demo, now);
+            applyStockDeltas(t, current.warehouseId(), current.skuId(), -1, 0, 0, 0,
+                    "TRANSFER_OUT", "SERIALIZED_VEHICLE", current.assetCode(),
+                    "Transferred " + current.vin() + " to " + targetCode, actorId, demo, now);
+            applyStockDeltas(t, targetWhId, current.skuId(), 1, 0, 0, 0,
+                    "TRANSFER_IN", "SERIALIZED_VEHICLE", current.assetCode(),
+                    "Received " + current.vin() + " from " + current.warehouseCode(), actorId, demo, now);
         }
 
         insertHistory(t, id, "TRANSFERRED", current.warehouseId(), targetWhId, current.inventoryStatus(),
                 current.inventoryStatus(), current.qualityStatus(), current.qualityStatus(),
-                current.custodianName(), nextCustodianName, req.referenceCode(), req.notes().trim(), actorId, now);
+                current.custodianName(), targetWhName, req.referenceCode(), req.notes().trim(), actorId, now);
 
         recordAudit(demo, actorId, "VEHICLE_UNIT_TRANSFERRED", "SERIALIZED_VEHICLE", id.toString(),
                 "Transferred " + current.vin() + " to " + targetCode);
@@ -354,32 +380,53 @@ public class SerializedVehicleService {
         String nextQuality;
         String nextStatus;
         String eventType;
+        int dQcHold = 0;
+        int dDamaged = 0;
+
+        boolean wasQcHoldBucket = Set.of("RECEIVED", "QC_PENDING", "QC_HOLD").contains(current.inventoryStatus());
+
         if ("HOLD".equals(action)) {
-            if (Set.of("SOLD", "DELIVERED", "RETIRED").contains(current.inventoryStatus())) {
+            if (Set.of("SOLD", "DELIVERED", "RETIRED", "RESERVED", "ALLOCATED", "IN_TRANSIT").contains(current.inventoryStatus())) {
                 throw new BadRequestException("Cannot place QC hold on " + current.inventoryStatus() + " unit");
             }
             nextQuality = "HOLD";
             nextStatus = "QC_HOLD";
             eventType = "QC_HOLD";
+            dQcHold = wasQcHoldBucket ? 0 : 1;
+        } else if ("FAIL".equals(action)) {
+            if (Set.of("SOLD", "DELIVERED", "RETIRED").contains(current.inventoryStatus())) {
+                throw new BadRequestException("Cannot fail QC on " + current.inventoryStatus() + " unit");
+            }
+            nextQuality = "FAILED";
+            nextStatus = "DAMAGED";
+            eventType = "QC_FAILED";
+            dQcHold = wasQcHoldBucket ? -1 : 0;
+            dDamaged = Set.of("DAMAGED", "SERVICE_HOLD").contains(current.inventoryStatus()) ? 0 : 1;
         } else if ("RELEASE".equals(action)) {
+            if ("FAILED".equals(current.qualityStatus())) {
+                throw new BadRequestException("FAILED quality unit cannot be released directly to AVAILABLE; re-inspect via QC_PENDING first");
+            }
             if (!"HOLD".equals(current.qualityStatus()) && !"PENDING".equals(current.qualityStatus())) {
                 throw new BadRequestException("Unit is not in HOLD or PENDING quality state");
             }
             nextQuality = "PASSED";
-            nextStatus = (req.targetInventoryStatus() == null || req.targetInventoryStatus().isBlank())
-                    ? "AVAILABLE" : req.targetInventoryStatus().trim().toUpperCase(Locale.ROOT);
-            if (!Set.of("AVAILABLE", "DEALER_RECEIVED", "DEMO").contains(nextStatus)) {
-                throw new BadRequestException("Invalid release target status: " + nextStatus);
-            }
+            nextStatus = "AVAILABLE";
             eventType = "QC_RELEASED";
+            dQcHold = wasQcHoldBucket ? -1 : 0;
         } else {
-            throw new BadRequestException("Quality action must be HOLD or RELEASE");
+            throw new BadRequestException("Quality action must be HOLD, RELEASE, or FAIL");
         }
 
         jdbc.update(
                 "UPDATE " + t.vehicles + " SET quality_status = ?, inventory_status = ?, version = version + 1, updated_at = ? WHERE id = ?",
                 nextQuality, nextStatus, now, id
         );
+
+        if (current.skuId() != null && (dQcHold != 0 || dDamaged != 0)) {
+            applyStockDeltas(t, current.warehouseId(), current.skuId(), 0, 0, dDamaged, dQcHold,
+                    "ADJUSTMENT", "SERIALIZED_VEHICLE", current.assetCode(),
+                    eventType + ": " + req.reason().trim(), actorId, demo, now);
+        }
 
         insertHistory(t, id, eventType, current.warehouseId(), current.warehouseId(), current.inventoryStatus(),
                 nextStatus, current.qualityStatus(), nextQuality, current.custodianName(), current.custodianName(),
@@ -405,26 +452,73 @@ public class SerializedVehicleService {
         if (!allowed.contains(nextStatus)) {
             throw new BadRequestException("Invalid lifecycle transition: " + current.inventoryStatus() + " -> " + nextStatus);
         }
-        if ("AVAILABLE".equals(nextStatus) && "HOLD".equals(current.qualityStatus())) {
-            throw new BadRequestException("Release QC hold before marking unit AVAILABLE");
+        if ("AVAILABLE".equals(nextStatus) && !"PASSED".equals(current.qualityStatus())) {
+            throw new BadRequestException("Quality status must be PASSED before unit can become AVAILABLE");
         }
 
-        String nextCustodianType = normalizeOrDefault(req.custodianType(), current.custodianType(), CUSTODIAN_TYPES, "custodianType");
-        String nextCustodianName = (req.custodianName() == null || req.custodianName().isBlank())
-                ? current.custodianName() : req.custodianName().trim();
         String nextOwnershipType = normalizeOrDefault(req.ownershipType(), current.ownershipType(), OWNERSHIP_TYPES, "ownershipType");
         String nextOwnerParty = (req.ownerPartyName() == null || req.ownerPartyName().isBlank())
                 ? current.ownerPartyName() : req.ownerPartyName().trim();
         Timestamp now = Timestamp.from(Instant.now());
 
+        // Compute atomic aggregate stock deltas per transition-to-stock-effect table
+        int dOnHand = 0, dReserved = 0, dDamaged = 0, dQcHold = 0;
+        String movementType = "ADJUSTMENT";
+
+        boolean wasQc = Set.of("RECEIVED", "QC_PENDING", "QC_HOLD").contains(current.inventoryStatus());
+        boolean wasRes = Set.of("RESERVED", "ALLOCATED").contains(current.inventoryStatus());
+        boolean wasDmg = Set.of("DAMAGED", "SERVICE_HOLD").contains(current.inventoryStatus());
+
+        if (Set.of("RESERVED", "ALLOCATED").contains(nextStatus) && !wasRes) {
+            dReserved = 1;
+            movementType = "RESERVED".equals(nextStatus) ? "RESERVATION" : "SALE_ALLOCATION";
+        } else if ("AVAILABLE".equals(nextStatus) && wasRes) {
+            dReserved = -1;
+        } else if ("SOLD".equals(nextStatus)) {
+            dOnHand = -1;
+            if (wasRes) dReserved = -1;
+            movementType = "SALE_ALLOCATION";
+        } else if ("RETURNED".equals(nextStatus)) {
+            dOnHand = 1;
+            dQcHold = 1;
+            movementType = "RETURN";
+        } else if (Set.of("DAMAGED", "SERVICE_HOLD").contains(nextStatus) && !wasDmg) {
+            if (wasQc) dQcHold = -1;
+            if (wasRes) dReserved = -1;
+            dDamaged = 1;
+            movementType = "DAMAGED";
+        } else if ("QC_PENDING".equals(nextStatus) && wasDmg) {
+            dDamaged = -1;
+            dQcHold = 1;
+        } else if ("QC_HOLD".equals(nextStatus) && !wasQc) {
+            if (wasRes) dReserved = -1;
+            if (wasDmg) dDamaged = -1;
+            dQcHold = 1;
+        } else if ("RETIRED".equals(nextStatus)) {
+            dOnHand = -1;
+            if (wasQc) dQcHold = -1;
+            if (wasRes) dReserved = -1;
+            if (wasDmg) dDamaged = -1;
+        }
+
+        String nextQuality = "RETURNED".equals(nextStatus) || ("QC_PENDING".equals(nextStatus) && wasDmg)
+                ? "PENDING"
+                : ("QC_HOLD".equals(nextStatus) ? "HOLD" : current.qualityStatus());
+
         jdbc.update(
-                "UPDATE " + t.vehicles + " SET inventory_status = ?, custodian_type = ?, custodian_name = ?, " +
+                "UPDATE " + t.vehicles + " SET inventory_status = ?, quality_status = ?, " +
                 "ownership_type = ?, owner_party_name = ?, version = version + 1, updated_at = ? WHERE id = ?",
-                nextStatus, nextCustodianType, nextCustodianName, nextOwnershipType, nextOwnerParty, now, id
+                nextStatus, nextQuality, nextOwnershipType, nextOwnerParty, now, id
         );
 
+        if (current.skuId() != null && (dOnHand != 0 || dReserved != 0 || dDamaged != 0 || dQcHold != 0)) {
+            applyStockDeltas(t, current.warehouseId(), current.skuId(), dOnHand, dReserved, dDamaged, dQcHold,
+                    movementType, "SERIALIZED_VEHICLE", current.assetCode(),
+                    current.inventoryStatus() + " -> " + nextStatus + ": " + req.notes().trim(), actorId, demo, now);
+        }
+
         insertHistory(t, id, "STATUS_CHANGED", current.warehouseId(), current.warehouseId(), current.inventoryStatus(),
-                nextStatus, current.qualityStatus(), current.qualityStatus(), current.custodianName(), nextCustodianName,
+                nextStatus, current.qualityStatus(), nextQuality, current.custodianName(), current.custodianName(),
                 null, req.notes().trim(), actorId, now);
 
         recordAudit(demo, actorId, "VEHICLE_UNIT_STATUS_CHANGED", "SERIALIZED_VEHICLE", id.toString(),
@@ -467,10 +561,14 @@ public class SerializedVehicleService {
         );
         insertComponent(t, id, type, nextSerial, req.reason().trim(), actorId, now);
 
-        jdbc.update(
-                "UPDATE " + t.vehicles + " SET " + column + " = ?, version = version + 1, updated_at = ? WHERE id = ?",
-                nextSerial, now, id
-        );
+        try {
+            jdbc.update(
+                    "UPDATE " + t.vehicles + " SET " + column + " = ?, version = version + 1, updated_at = ? WHERE id = ?",
+                    nextSerial, now, id
+            );
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(type + " serial already assigned to another unit: " + nextSerial);
+        }
 
         insertHistory(t, id, "COMPONENT_SWAPPED", current.warehouseId(), current.warehouseId(), current.inventoryStatus(),
                 current.inventoryStatus(), current.qualityStatus(), current.qualityStatus(),
@@ -485,49 +583,114 @@ public class SerializedVehicleService {
     @Transactional(readOnly = true)
     public SerializedVehicleDtos.VehicleReconciliationReport reconcile(boolean demo) {
         SchemaTables t = tables(demo);
+        List<String> discrepancies = new ArrayList<>();
+
         long total = countQuery("SELECT COUNT(*) FROM " + t.vehicles);
-        long available = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'AVAILABLE'");
-        long qcHold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'QC_HOLD' OR quality_status = 'HOLD'");
+        long available = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'AVAILABLE' AND quality_status = 'PASSED'");
+        long qcHold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status IN ('RECEIVED', 'QC_PENDING', 'QC_HOLD') OR quality_status = 'HOLD'");
         long inTransit = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'IN_TRANSIT'");
         long sold = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status IN ('SOLD', 'DELIVERED')");
 
+        // 1. Serialized vehicles without SKU linkage
+        long unlinkedSku = countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE sku_id IS NULL AND inventory_status <> 'RETIRED'");
+        if (unlinkedSku > 0) {
+            discrepancies.add(unlinkedSku + " serialized vehicle(s) have no SKU association");
+        }
+
+        // 2. Vehicles assigned to missing or inactive warehouses
+        long inactiveWh = countQuery(
+                "SELECT COUNT(*) FROM " + t.vehicles + " v LEFT JOIN " + t.warehouses + " w ON w.id = v.warehouse_id " +
+                "WHERE v.inventory_status NOT IN ('SOLD', 'DELIVERED', 'RETIRED') AND (w.id IS NULL OR w.active = FALSE)"
+        );
+        if (inactiveWh > 0) {
+            discrepancies.add(inactiveWh + " active vehicle(s) assigned to missing or inactive warehouse");
+        }
+
+        // 3-6. Duplicate VIN, motor, battery, non-null charger serials
+        long dupVin = countQuery("SELECT COUNT(*) FROM (SELECT vin FROM " + t.vehicles + " GROUP BY vin HAVING COUNT(*) > 1) d");
+        long dupMotor = countQuery("SELECT COUNT(*) FROM (SELECT motor_serial FROM " + t.vehicles + " GROUP BY motor_serial HAVING COUNT(*) > 1) d");
+        long dupBat = countQuery("SELECT COUNT(*) FROM (SELECT battery_serial FROM " + t.vehicles + " GROUP BY battery_serial HAVING COUNT(*) > 1) d");
+        long dupChg = countQuery("SELECT COUNT(*) FROM (SELECT charger_serial FROM " + t.vehicles + " WHERE charger_serial IS NOT NULL GROUP BY charger_serial HAVING COUNT(*) > 1) d");
+        if (dupVin + dupMotor + dupBat + dupChg > 0) {
+            discrepancies.add("Duplicate serial groups detected (VIN=" + dupVin + ", Motor=" + dupMotor + ", Battery=" + dupBat + ", Charger=" + dupChg + ")");
+        }
+
+        // 8-9. Quality / Inventory state consistency
+        long invalidState = countQuery(
+                "SELECT COUNT(*) FROM " + t.vehicles + " WHERE inventory_status = 'AVAILABLE' AND quality_status <> 'PASSED'"
+        );
+        if (invalidState > 0) {
+            discrepancies.add(invalidState + " vehicle(s) marked AVAILABLE without quality_status = PASSED");
+        }
+
+        // Bidirectional balance vs serialized unit comparison for ALL serial_tracked SKU/warehouse pairs
         List<SerializedVehicleDtos.VehicleReconciliationRow> rows = jdbc.query(
-                "SELECT w.code AS warehouse_code, s.sku_code, b.on_hand_qty, " +
-                "(SELECT COUNT(*) FROM " + t.vehicles + " v WHERE v.warehouse_id = b.warehouse_id AND v.sku_id = b.sku_id AND v.inventory_status NOT IN ('RETIRED', 'SOLD', 'DELIVERED')) AS unit_count " +
-                "FROM " + t.balances + " b " +
-                "JOIN " + t.warehouses + " w ON w.id = b.warehouse_id " +
-                "JOIN " + t.skus + " s ON s.id = b.sku_id " +
+                "SELECT w.code AS warehouse_code, s.sku_code, " +
+                "COALESCE(b.on_hand_qty, 0) AS bal_on_hand, COALESCE(b.qc_hold_qty, 0) AS bal_qc, " +
+                "COALESCE(b.reserved_qty, 0) AS bal_res, COALESCE(b.damaged_qty, 0) AS bal_dmg, " +
+                "(SELECT COUNT(*) FROM " + t.vehicles + " v WHERE v.warehouse_id = p.wh_id AND v.sku_id = p.sku_id AND v.inventory_status NOT IN ('IN_TRANSIT', 'SOLD', 'DELIVERED', 'RETIRED')) AS sv_on_hand, " +
+                "(SELECT COUNT(*) FROM " + t.vehicles + " v WHERE v.warehouse_id = p.wh_id AND v.sku_id = p.sku_id AND v.inventory_status IN ('RECEIVED', 'QC_PENDING', 'QC_HOLD')) AS sv_qc, " +
+                "(SELECT COUNT(*) FROM " + t.vehicles + " v WHERE v.warehouse_id = p.wh_id AND v.sku_id = p.sku_id AND v.inventory_status IN ('RESERVED', 'ALLOCATED')) AS sv_res, " +
+                "(SELECT COUNT(*) FROM " + t.vehicles + " v WHERE v.warehouse_id = p.wh_id AND v.sku_id = p.sku_id AND v.inventory_status IN ('DAMAGED', 'SERVICE_HOLD')) AS sv_dmg " +
+                "FROM (" +
+                "  SELECT warehouse_id AS wh_id, sku_id FROM " + t.balances + " " +
+                "  UNION " +
+                "  SELECT warehouse_id AS wh_id, sku_id FROM " + t.vehicles + " WHERE sku_id IS NOT NULL" +
+                ") p " +
+                "JOIN " + t.warehouses + " w ON w.id = p.wh_id " +
+                "JOIN " + t.skus + " s ON s.id = p.sku_id " +
+                "LEFT JOIN " + t.balances + " b ON b.warehouse_id = p.wh_id AND b.sku_id = p.sku_id " +
                 "WHERE s.serial_tracked = TRUE " +
-                "AND EXISTS (SELECT 1 FROM " + t.vehicles + " sv WHERE sv.sku_id = b.sku_id) " +
+                "AND (EXISTS (SELECT 1 FROM " + t.vehicles + " sv WHERE sv.sku_id = p.sku_id) " +
+                "     OR COALESCE(b.on_hand_qty, 0) > 0) " +
                 "ORDER BY w.code, s.sku_code",
                 (rs, i) -> {
-                    int bal = rs.getInt("on_hand_qty");
-                    long units = rs.getLong("unit_count");
+                    int bOn = rs.getInt("bal_on_hand");
+                    long sOn = rs.getLong("sv_on_hand");
+                    int bQc = rs.getInt("bal_qc");
+                    long sQc = rs.getLong("sv_qc");
+                    int bRes = rs.getInt("bal_res");
+                    long sRes = rs.getLong("sv_res");
+                    int bDmg = rs.getInt("bal_dmg");
+                    long sDmg = rs.getLong("sv_dmg");
+                    boolean ok = (bOn == sOn) && (bQc == sQc) && (bRes == sRes) && (bDmg == sDmg);
+                    if (!ok) {
+                        discrepancies.add(rs.getString("warehouse_code") + "/" + rs.getString("sku_code")
+                                + ": balance(onHand=" + bOn + ",qc=" + bQc + ",res=" + bRes + ",dmg=" + bDmg
+                                + ") != serialized(onHand=" + sOn + ",qc=" + sQc + ",res=" + sRes + ",dmg=" + sDmg + ")");
+                    }
                     return new SerializedVehicleDtos.VehicleReconciliationRow(
-                            rs.getString("warehouse_code"), rs.getString("sku_code"), bal, units, bal == units
+                            rs.getString("warehouse_code"), rs.getString("sku_code"),
+                            bOn, sOn, bQc, sQc, bRes, sRes, bDmg, sDmg, ok
                     );
                 }
         );
 
-        boolean rowsBalanced = rows.stream().allMatch(SerializedVehicleDtos.VehicleReconciliationRow::matched);
-        long dupVins = countQuery("SELECT COUNT(*) FROM (SELECT vin FROM " + t.vehicles + " GROUP BY vin HAVING COUNT(*) > 1) d");
-        boolean noDupVins = dupVins == 0;
-
+        boolean rowsBalanced = discrepancies.isEmpty() && rows.stream().allMatch(SerializedVehicleDtos.VehicleReconciliationRow::matched);
         List<ErpDtos.ReconciliationCheck> checks = List.of(
-                new ErpDtos.ReconciliationCheck("VIN Uniqueness Integrity", noDupVins, "Duplicate VIN groups: " + dupVins),
-                new ErpDtos.ReconciliationCheck("Serialized Units vs Serial-Tracked Warehouse Balances", rowsBalanced,
-                        rows.isEmpty() ? "No serial-tracked SKU balances yet" : rows.size() + " warehouse/SKU pairs verified")
+                new ErpDtos.ReconciliationCheck("VIN & Component Serial Uniqueness", (dupVin + dupMotor + dupBat + dupChg) == 0,
+                        "Duplicates: VIN=" + dupVin + ", Motor=" + dupMotor + ", Battery=" + dupBat + ", Charger=" + dupChg),
+                new ErpDtos.ReconciliationCheck("SKU Linkage & Active Warehouse Integrity", unlinkedSku == 0 && inactiveWh == 0,
+                        "Unlinked SKU=" + unlinkedSku + ", Inactive/missing WH=" + inactiveWh),
+                new ErpDtos.ReconciliationCheck("Quality/Inventory State Consistency", invalidState == 0,
+                        "Invalid AVAILABLE without PASSED=" + invalidState),
+                new ErpDtos.ReconciliationCheck("Bidirectional Serialized vs Aggregate Stock Ledger", rowsBalanced,
+                        rows.size() + " warehouse/SKU pair(s) checked, discrepancies=" + discrepancies.size())
         );
 
         return new SerializedVehicleDtos.VehicleReconciliationReport(
-                rowsBalanced && noDupVins,
+                discrepancies.isEmpty() && checks.stream().allMatch(ErpDtos.ReconciliationCheck::passed),
                 new SerializedVehicleDtos.VehicleOverviewSummary(total, available, qcHold, inTransit, sold),
                 rows,
-                checks
+                checks,
+                discrepancies
         );
     }
 
-    private void assertUniqueSerials(SchemaTables t, String vin, String motor, String battery, String charger) {
+    private void assertUniqueSerials(SchemaTables t, String assetCode, String vin, String motor, String battery, String charger) {
+        if (countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE asset_code = ?", assetCode) > 0) {
+            throw new ConflictException("Duplicate asset code: " + assetCode);
+        }
         if (countQuery("SELECT COUNT(*) FROM " + t.vehicles + " WHERE vin = ?", vin) > 0) {
             throw new ConflictException("Duplicate VIN: " + vin);
         }
@@ -548,56 +711,62 @@ public class SerializedVehicleService {
         return getDetail(id, t == DEMO_TABLES).unit();
     }
 
-    private void adjustAggregateStock(
-            SchemaTables t, UUID whId, UUID skuId, int deltaOnHand,
+    private void applyStockDeltas(
+            SchemaTables t, UUID whId, UUID skuId,
+            int dOnHand, int dReserved, int dDamaged, int dQcHold,
             String movementType, String refType, String refId, String reason,
             UUID actorId, boolean demo, Timestamp now
     ) {
-        int updated = jdbc.update(
-                "UPDATE " + t.balances + " SET on_hand_qty = on_hand_qty + ?, updated_at = ? " +
-                "WHERE warehouse_id = ? AND sku_id = ? AND on_hand_qty + ? >= 0",
-                deltaOnHand, now, whId, skuId, deltaOnHand
-        );
-        if (updated == 0) {
-            Integer exists = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM " + t.balances + " WHERE warehouse_id = ? AND sku_id = ?",
-                    Integer.class, whId, skuId
+        if (demo) {
+            jdbc.update(
+                    "INSERT INTO demo_workspace.demo_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty, updated_at) " +
+                    "SELECT ?, ?, ?, 0, 0, 0, 0, ? WHERE NOT EXISTS (SELECT 1 FROM demo_workspace.demo_stock_balances WHERE warehouse_id = ? AND sku_id = ?)",
+                    UUID.randomUUID(), whId, skuId, now, whId, skuId
             );
-            if (exists != null && exists > 0) {
-                throw new ConflictException("Insufficient aggregate warehouse stock for transfer/outbound");
-            }
-            if (deltaOnHand < 0) {
-                throw new ConflictException("Insufficient aggregate warehouse stock (no balance row)");
-            }
-            if (demo) {
-                jdbc.update(
-                        "INSERT INTO demo_workspace.demo_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, updated_at) " +
-                        "VALUES (?, ?, ?, ?, 0, 0, ?)",
-                        UUID.randomUUID(), whId, skuId, deltaOnHand, now
-                );
-            } else {
-                jdbc.update(
-                        "INSERT INTO warehouse_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, version, updated_at) " +
-                        "VALUES (?, ?, ?, ?, 0, 0, 0, ?)",
-                        UUID.randomUUID(), whId, skuId, deltaOnHand, now
-                );
-            }
+        } else {
+            jdbc.update(
+                    "INSERT INTO warehouse_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty, version, updated_at) " +
+                    "SELECT ?, ?, ?, 0, 0, 0, 0, 0, ? WHERE NOT EXISTS (SELECT 1 FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ?)",
+                    UUID.randomUUID(), whId, skuId, now, whId, skuId
+            );
         }
+
+        Map<String, Object> bal = jdbc.queryForMap(
+                "SELECT id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty FROM " + t.balances +
+                " WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE",
+                whId, skuId
+        );
+        int nextOn = ((Number) bal.get("on_hand_qty")).intValue() + dOnHand;
+        int nextRes = ((Number) bal.get("reserved_qty")).intValue() + dReserved;
+        int nextDmg = ((Number) bal.get("damaged_qty")).intValue() + dDamaged;
+        int nextQc = ((Number) bal.get("qc_hold_qty")).intValue() + dQcHold;
+
+        if (nextOn < 0 || nextRes < 0 || nextDmg < 0 || nextQc < 0) {
+            throw new ConflictException("Insufficient stock balance for operation");
+        }
+        if (nextRes + nextDmg + nextQc > nextOn) {
+            throw new ConflictException("Reserved + damaged + QC hold exceeds on-hand balance");
+        }
+
+        jdbc.update(
+                "UPDATE " + t.balances + " SET on_hand_qty = ?, reserved_qty = ?, damaged_qty = ?, qc_hold_qty = ?, updated_at = ? WHERE id = ?",
+                nextOn, nextRes, nextDmg, nextQc, now, bal.get("id")
+        );
 
         if (demo) {
             String whCode = jdbc.queryForObject("SELECT code FROM demo_workspace.demo_warehouses WHERE id = ?", String.class, whId);
             String skuCode = jdbc.queryForObject("SELECT sku_code FROM demo_workspace.demo_skus WHERE id = ?", String.class, skuId);
             jdbc.update(
-                    "INSERT INTO demo_workspace.demo_stock_movements (id, warehouse_code, sku_code, movement_type, delta_on_hand, delta_reserved, delta_damaged, reason, actor_id, created_at) " +
-                    "VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?)",
-                    UUID.randomUUID(), whCode, skuCode, movementType, deltaOnHand, reason, actorId, now
+                    "INSERT INTO demo_workspace.demo_stock_movements (id, warehouse_code, sku_code, movement_type, delta_on_hand, delta_reserved, delta_damaged, delta_qc_hold, reason, actor_id, created_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), whCode, skuCode, movementType, dOnHand, dReserved, dDamaged, dQcHold, reason, actorId, now
             );
         } else {
             String moveNo = "MOV-SV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
             jdbc.update(
-                    "INSERT INTO warehouse_stock_movements (id, movement_number, warehouse_id, sku_id, movement_type, delta_on_hand, delta_reserved, delta_damaged, unit_cost_paise, reference_type, reference_id, reason, approval_status, actor_user_id, created_at) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, 'APPROVED', ?, ?)",
-                    UUID.randomUUID(), moveNo, whId, skuId, movementType, deltaOnHand, refType, refId, reason, actorId, now
+                    "INSERT INTO warehouse_stock_movements (id, movement_number, warehouse_id, sku_id, movement_type, delta_on_hand, delta_reserved, delta_damaged, delta_qc_hold, unit_cost_paise, reference_type, reference_id, reason, approval_status, actor_user_id, created_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'APPROVED', ?, ?)",
+                    UUID.randomUUID(), moveNo, whId, skuId, movementType, dOnHand, dReserved, dDamaged, dQcHold, refType, refId, reason, actorId, now
             );
         }
     }

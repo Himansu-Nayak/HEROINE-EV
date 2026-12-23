@@ -145,7 +145,13 @@ public final class SerializedVehicleDtos {
             String warehouseCode,
             String skuCode,
             int balanceOnHandQty,
-            long serializedUnitCount,
+            long serializedOnHandCount,
+            int balanceQcHoldQty,
+            long serializedQcHoldCount,
+            int balanceReservedQty,
+            long serializedReservedCount,
+            int balanceDamagedQty,
+            long serializedDamagedCount,
             boolean matched
     ) {}
 
@@ -153,6 +159,7 @@ public final class SerializedVehicleDtos {
             boolean balanced,
             VehicleOverviewSummary summary,
             List<VehicleReconciliationRow> rows,
-            List<ErpDtos.ReconciliationCheck> checks
+            List<ErpDtos.ReconciliationCheck> checks,
+            List<String> discrepancies
     ) {}
 }

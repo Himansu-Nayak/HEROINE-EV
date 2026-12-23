@@ -3,6 +3,10 @@ package com.heroine.ev;
 import com.heroine.ev.common.exception.BadRequestException;
 import com.heroine.ev.common.exception.ConflictException;
 import com.heroine.ev.dealer.DealerRepository;
+import com.heroine.ev.erp.ErpDtos;
+import com.heroine.ev.erp.SerializedVehicleDtos;
+import com.heroine.ev.erp.SerializedVehicleService;
+import com.heroine.ev.erp.WarehouseInventoryService;
 import com.heroine.ev.inventory.InventoryDtos;
 import com.heroine.ev.inventory.InventoryService;
 import com.heroine.ev.vehicle.VehicleDtos;
@@ -43,6 +47,8 @@ class PostgresMigrationVerificationTest {
     @Autowired private VehicleService vehicleService;
     @Autowired private InventoryService inventoryService;
     @Autowired private DealerRepository dealerRepository;
+    @Autowired private WarehouseInventoryService warehouseInventoryService;
+    @Autowired private SerializedVehicleService serializedVehicleService;
 
     @Test
     void appliesAllThirteenMigrationsToTheVerifiedDisposableDatabase() {
@@ -133,5 +139,55 @@ class PostgresMigrationVerificationTest {
         );
         assertEquals(22, finalQty, "Concurrent PESSIMISTIC_WRITE adjustments must not lose updates");
         assertEquals(3, moveCount, "Expected 1 initial + 2 concurrent movement audit rows");
+    }
+
+    @Test
+    void serializedVehicleRegistryAndReconciliationWorkOnPostgres17() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-WH-SRC", "PG Odisha Src", "Bhubaneswar", "Odisha", "CENTRAL"), actorId);
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-WH-DST", "PG Cuttack Dst", "Cuttack", "Odisha", "REGIONAL"), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-SKU-EV", "PG Heroine Prime", "VEHICLE", 10000000L, 14999000L, 500, 2, true), actorId);
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        int[] counts = new int[2];
+        java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+        for (int t = 0; t < 2; t++) {
+            final int idx = t;
+            futures.add(pool.submit(() -> {
+                try {
+                    gate.await(5, TimeUnit.SECONDS);
+                    serializedVehicleService.registerVehicle(new SerializedVehicleDtos.RegisterVehicleUnitRequest(
+                            null, "PG-VIN-0001", "PG-SKU-EV", "Heroine Prime", "Odisha", "Onyx",
+                            "PG-MTR-" + idx, "PG-BAT-" + idx, null, "PG-WH-SRC",
+                            null, "WAREHOUSE", null, "COMPANY_OWNED", null, null, "QC_PENDING", null
+                    ), actorId, false);
+                    synchronized (counts) { counts[0]++; }
+                } catch (ConflictException ex) {
+                    synchronized (counts) { counts[1]++; }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        gate.countDown();
+        for (var f : futures) f.get(15, TimeUnit.SECONDS);
+        pool.shutdown();
+        assertEquals(1, counts[0], "Exactly one concurrent VIN registration should succeed on PostgreSQL 17");
+        assertEquals(1, counts[1], "Exactly one concurrent VIN registration should fail with ConflictException");
+
+        UUID unitId = serializedVehicleService.listVehicles("PG-VIN-0001", null, null, null, null, 0, 10, false)
+                .items().getFirst().id();
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "PG QC Passed", null), actorId, false);
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG Transfer"), actorId, false);
+
+        var rec = serializedVehicleService.reconcile(false);
+        assertTrue(rec.balanced(), "PostgreSQL 17 serialized reconciliation should be balanced: " + rec.discrepancies());
+
+        var demoPage = serializedVehicleService.listVehicles("PG-VIN-0001", null, null, null, null, 0, 10, true);
+        assertEquals(0, demoPage.totalItems(), "Demo workspace must not see production PG-VIN-0001");
     }
 }

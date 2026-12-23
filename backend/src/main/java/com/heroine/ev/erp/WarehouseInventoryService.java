@@ -98,7 +98,7 @@ public class WarehouseInventoryService {
     public List<ErpDtos.StockBalanceView> listBalances() {
         return jdbc.query(
                 "SELECT w.id AS wh_id, w.code AS wh_code, w.name AS wh_name, s.id AS sku_id, s.sku_code, s.name AS sku_name, s.category, " +
-                        "b.on_hand_qty, b.reserved_qty, b.damaged_qty, s.unit_cost_paise, s.reorder_threshold " +
+                        "b.on_hand_qty, b.reserved_qty, b.damaged_qty, b.qc_hold_qty, s.unit_cost_paise, s.reorder_threshold " +
                         "FROM warehouse_stock_balances b " +
                         "JOIN warehouses w ON w.id = b.warehouse_id " +
                         "JOIN sku_catalog s ON s.id = b.sku_id ORDER BY w.code, s.sku_code",
@@ -106,7 +106,8 @@ public class WarehouseInventoryService {
                     int onHand = rs.getInt("on_hand_qty");
                     int reserved = rs.getInt("reserved_qty");
                     int damaged = rs.getInt("damaged_qty");
-                    int available = onHand - reserved - damaged;
+                    int qcHold = rs.getInt("qc_hold_qty");
+                    int available = onHand - reserved - damaged - qcHold;
                     long unitCost = rs.getLong("unit_cost_paise");
                     int threshold = rs.getInt("reorder_threshold");
                     return new ErpDtos.StockBalanceView(
@@ -139,12 +140,13 @@ public class WarehouseInventoryService {
         );
 
         Map<String, Object> bal = jdbc.queryForMap(
-                "SELECT id, on_hand_qty, reserved_qty, damaged_qty FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE",
+                "SELECT id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE",
                 whId, sku.id()
         );
         int curOnHand = ((Number) bal.get("on_hand_qty")).intValue();
         int curRes = ((Number) bal.get("reserved_qty")).intValue();
         int curDmg = ((Number) bal.get("damaged_qty")).intValue();
+        int curQcHold = ((Number) bal.get("qc_hold_qty")).intValue();
 
         int nextOnHand = curOnHand + dOnHand;
         int nextRes = curRes + dRes;
@@ -152,8 +154,8 @@ public class WarehouseInventoryService {
         if (nextOnHand < 0 || nextRes < 0 || nextDmg < 0) {
             throw new ConflictException("Insufficient stock for SKU " + req.skuCode() + " at warehouse " + req.warehouseCode());
         }
-        if (nextRes + nextDmg > nextOnHand) {
-            throw new ConflictException("Reserved + damaged quantity cannot exceed on-hand stock for SKU " + req.skuCode());
+        if (nextRes + nextDmg + curQcHold > nextOnHand) {
+            throw new ConflictException("Reserved + damaged + QC hold quantity cannot exceed on-hand stock for SKU " + req.skuCode());
         }
 
         jdbc.update(

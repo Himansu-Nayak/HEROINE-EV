@@ -1,15 +1,18 @@
 package com.heroine.ev;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.heroine.ev.common.exception.ConflictException;
 import com.heroine.ev.common.security.TokenHashUtil;
 import com.heroine.ev.erp.DemoWorkspaceService;
 import com.heroine.ev.erp.SerializedVehicleDtos;
+import com.heroine.ev.erp.SerializedVehicleService;
 import com.heroine.ev.identity.*;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -36,6 +41,7 @@ class SerializedVehicleAcceptanceTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private SerializedVehicleService serializedVehicleService;
     @Autowired private UserRepository userRepository;
     @Autowired private RoleRepository roleRepository;
     @Autowired private AuthSessionRepository sessionRepository;
@@ -66,160 +72,215 @@ class SerializedVehicleAcceptanceTest {
     }
 
     @Test
-    void partJFullSerializedVehicleAcceptanceScenarioAndDemoIsolation() throws Exception {
-        Cookie invCookie = createSessionCookie("inv.mgr.571@heroineev.com", "INVENTORY_MANAGER", false);
-        Cookie custCookie = createSessionCookie("cust.571@heroineev.com", "CUSTOMER", false);
-        Cookie demoInvCookie = createSessionCookie("demo.inv.571@heroineev.com", "INVENTORY_MANAGER", true);
+    void partHFullTwentyScenarioSerializedVehicleAcceptance() throws Exception {
+        Cookie invCookie = createSessionCookie("inv.mgr.5711@heroineev.com", "INVENTORY_MANAGER", false);
+        Cookie custCookie = createSessionCookie("cust.5711@heroineev.com", "CUSTOMER", false);
+        Cookie demoInvCookie = createSessionCookie("demo.inv.5711@heroineev.com", "INVENTORY_MANAGER", true);
 
-        // Unauthenticated and CUSTOMER access must be rejected
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles"))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles").cookie(custCookie))
-                .andExpect(status().isForbidden());
+        // Unauthenticated & CUSTOMER access denied
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles").cookie(custCookie)).andExpect(status().isForbidden());
 
-        // 1. Create source and destination warehouses
+        // Setup warehouses & serial-tracked SKU
         mockMvc.perform(post("/api/v1/erp/inventory/warehouses")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"WH-571-SRC\",\"name\":\"Odisha Hub Src\",\"city\":\"Bhubaneswar\",\"state\":\"Odisha\",\"warehouseType\":\"CENTRAL\"}"))
+                        .content("{\"code\":\"WH-5711-SRC\",\"name\":\"Odisha Hub Src\",\"city\":\"Bhubaneswar\",\"state\":\"Odisha\",\"warehouseType\":\"CENTRAL\"}"))
                 .andExpect(status().isCreated());
-
         mockMvc.perform(post("/api/v1/erp/inventory/warehouses")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"WH-571-DST\",\"name\":\"Cuttack Hub Dst\",\"city\":\"Cuttack\",\"state\":\"Odisha\",\"warehouseType\":\"REGIONAL\"}"))
+                        .content("{\"code\":\"WH-5711-DST\",\"name\":\"Cuttack Hub Dst\",\"city\":\"Cuttack\",\"state\":\"Odisha\",\"warehouseType\":\"REGIONAL\"}"))
                 .andExpect(status().isCreated());
-
-        // 2. Create serial-tracked vehicle SKU
         mockMvc.perform(post("/api/v1/erp/inventory/skus")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"skuCode\":\"SKU-571-PRIME\",\"name\":\"Heroine Prime 571\",\"category\":\"VEHICLE\",\"unitCostPaise\":10500000,\"sellingPricePaise\":14999000,\"taxRateBps\":500,\"reorderThreshold\":2,\"serialTracked\":true}"))
+                        .content("{\"skuCode\":\"SKU-5711-PRIME\",\"name\":\"Heroine Prime 5711\",\"category\":\"VEHICLE\",\"unitCostPaise\":10500000,\"sellingPricePaise\":14999000,\"taxRateBps\":500,\"reorderThreshold\":2,\"serialTracked\":true}"))
                 .andExpect(status().isCreated());
 
-        // 3 & 4. Register 5 individual scooters with distinct VINs & component serials
+        // 2. Registration cannot force AVAILABLE or DEALER custody
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-BYPASS-01\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-BYP\",\"batterySerial\":\"BAT-BYP\",\"warehouseCode\":\"WH-5711-SRC\",\"inventoryStatus\":\"AVAILABLE\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-CUST-01\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-CUST\",\"batterySerial\":\"BAT-CUST\",\"warehouseCode\":\"WH-5711-SRC\",\"custodianType\":\"DEALER\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 1. Register 5 scooters -> all start in QC_PENDING / PENDING
         List<String> unitIds = new ArrayList<>();
         for (int i = 1; i <= 5; i++) {
             String payload = """
                 {
-                  "vin": "VIN-571-OD-000%d",
-                  "skuCode": "SKU-571-PRIME",
+                  "vin": "VIN-5711-OD-000%d",
+                  "skuCode": "SKU-5711-PRIME",
                   "vehicleModel": "Heroine Prime",
                   "variantName": "Odisha Edition",
                   "colorway": "Obsidian Onyx",
-                  "motorSerial": "MTR-571-000%d",
-                  "batterySerial": "BAT-571-000%d",
-                  "chargerSerial": "CHG-571-000%d",
-                  "warehouseCode": "WH-571-SRC",
+                  "motorSerial": "MTR-5711-000%d",
+                  "batterySerial": "BAT-5711-000%d",
+                  "chargerSerial": "CHG-5711-000%d",
+                  "warehouseCode": "WH-5711-SRC",
                   "ownershipType": "COMPANY_OWNED",
-                  "acquisitionRef": "PO-571-01"
+                  "acquisitionRef": "PO-5711-01"
                 }
                 """.formatted(i, i, i, i);
             MvcResult res = mockMvc.perform(post("/api/v1/erp/inventory/vehicles")
-                            .cookie(invCookie)
-                            .header("X-Requested-With", "HEROINE-EV")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(payload))
+                            .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON).content(payload))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.vin").value("VIN-571-OD-000" + i))
+                    .andExpect(jsonPath("$.data.inventoryStatus").value("QC_PENDING"))
+                    .andExpect(jsonPath("$.data.qualityStatus").value("PENDING"))
                     .andReturn();
             unitIds.add(objectMapper.readTree(res.getResponse().getContentAsString()).path("data").path("id").asText());
         }
 
-        // 5. Confirm 5 physical vehicle-unit records in WH-571-SRC
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?warehouseCode=WH-571-SRC").cookie(invCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(5));
+        // Verify aggregate stock: onHand=5, qcHold=5, available=0 before QC approval
+        Integer balQc = jdbc.queryForObject(
+                "SELECT b.qc_hold_qty FROM warehouse_stock_balances b JOIN warehouses w ON w.id = b.warehouse_id WHERE w.code = 'WH-5711-SRC'",
+                Integer.class);
+        assertEquals(5, balQc);
 
-        // 13. Duplicate VIN rejection
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"vin\":\"VIN-571-OD-0001\",\"skuCode\":\"SKU-571-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha Edition\",\"colorway\":\"Obsidian Onyx\",\"motorSerial\":\"MTR-DUP\",\"batterySerial\":\"BAT-DUP\",\"warehouseCode\":\"WH-571-SRC\"}"))
+        // 6-9. Duplicate VIN, motor, battery, charger rejected with 409
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles").cookie(invCookie).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-5711-OD-0001\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-NEW-1\",\"batterySerial\":\"BAT-NEW-1\",\"warehouseCode\":\"WH-5711-SRC\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles").cookie(invCookie).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-NEW-2\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-5711-0001\",\"batterySerial\":\"BAT-NEW-2\",\"warehouseCode\":\"WH-5711-SRC\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles").cookie(invCookie).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-NEW-3\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-NEW-3\",\"batterySerial\":\"BAT-5711-0001\",\"warehouseCode\":\"WH-5711-SRC\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles").cookie(invCookie).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"VIN-NEW-4\",\"skuCode\":\"SKU-5711-PRIME\",\"vehicleModel\":\"Heroine Prime\",\"variantName\":\"Odisha\",\"colorway\":\"Onyx\",\"motorSerial\":\"MTR-NEW-4\",\"batterySerial\":\"BAT-NEW-4\",\"chargerSerial\":\"CHG-5711-0001\",\"warehouseCode\":\"WH-5711-SRC\"}"))
                 .andExpect(status().isConflict());
 
-        // 6 & 7. Place unit #1 on QC hold -> 4 available, 1 QC_HOLD
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"action\":\"HOLD\",\"reason\":\"Minor paint inspection\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.inventoryStatus").value("QC_HOLD"))
-                .andExpect(jsonPath("$.data.qualityStatus").value("HOLD"));
-
-        // 12. Invalid transfer while on QC_HOLD must be rejected
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/transfer")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"targetWarehouseCode\":\"WH-571-DST\",\"notes\":\"Should fail on QC hold\"}"))
-                .andExpect(status().isBadRequest());
-
-        // 8. Release unit #1 from QC hold
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"action\":\"RELEASE\",\"reason\":\"Paint inspection passed\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
-
-        // Invalid lifecycle transition (AVAILABLE -> DELIVERED skipping SOLD/ALLOCATED) must fail
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/status")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"targetStatus\":\"DELIVERED\",\"notes\":\"Invalid jump\"}"))
-                .andExpect(status().isBadRequest());
-
-        // 9 & 10. Transfer 2 scooters to WH-571-DST
-        for (int idx = 0; idx < 2; idx++) {
-            mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(idx) + "/transfer")
-                            .cookie(invCookie)
-                            .header("X-Requested-With", "HEROINE-EV")
+        // 5. Release all 5 from QC -> available=5, qcHold=0; second release rejected
+        for (String uid : unitIds) {
+            mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + uid + "/quality")
+                            .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"targetWarehouseCode\":\"WH-571-DST\",\"notes\":\"Dispatch to Cuttack\"}"))
+                            .content("{\"action\":\"RELEASE\",\"reason\":\"PDI passed\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.warehouseCode").value("WH-571-DST"));
+                    .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
+        }
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RELEASE\",\"reason\":\"Duplicate release\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 4. QC Hold on unit #1 reduces available by 1 (qcHold=1)
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"HOLD\",\"reason\":\"Scratch check\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("QC_HOLD"));
+        assertEquals(1, jdbc.queryForObject("SELECT b.qc_hold_qty FROM warehouse_stock_balances b JOIN warehouses w ON w.id = b.warehouse_id WHERE w.code = 'WH-5711-SRC'", Integer.class));
+
+        // 3. FAIL quality on unit #1 -> DAMAGED; cannot release FAILED directly
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"FAIL\",\"reason\":\"Controller fault\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.qualityStatus").value("FAILED"))
+                .andExpect(jsonPath("$.data.inventoryStatus").value("DAMAGED"));
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RELEASE\",\"reason\":\"Invalid\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 12. Transfer units #2 & #3 to WH-5711-DST
+        for (int idx = 1; idx <= 2; idx++) {
+            mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(idx) + "/transfer")
+                            .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"targetWarehouseCode\":\"WH-5711-DST\",\"notes\":\"Transfer to Cuttack\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.warehouseCode").value("WH-5711-DST"));
         }
 
-        // Verify source=3, destination=2 in real SQL
-        Integer srcCnt = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM serialized_vehicles v JOIN warehouses w ON w.id = v.warehouse_id WHERE w.code = 'WH-571-SRC'",
-                Integer.class);
-        Integer dstCnt = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM serialized_vehicles v JOIN warehouses w ON w.id = v.warehouse_id WHERE w.code = 'WH-571-DST'",
-                Integer.class);
-        assertEquals(3, srcCnt);
-        assertEquals(2, dstCnt);
-
-        // Component swap preserves previous assignment history
-        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/components/swap")
-                        .cookie(invCookie)
-                        .header("X-Requested-With", "HEROINE-EV")
+        // 13-15. Lifecycle: unit #4 RESERVED -> ALLOCATED -> SOLD -> DELIVERED; invalid jump rejected
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"componentType\":\"BATTERY\",\"newSerialNumber\":\"BAT-571-SWAP-01\",\"reason\":\"Upgraded pack\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.batterySerial").value("BAT-571-SWAP-01"));
+                        .content("{\"targetStatus\":\"DELIVERED\",\"notes\":\"Invalid skip\"}"))
+                .andExpect(status().isBadRequest());
 
-        // 11. Inspect individual movement history
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles/" + unitIds.get(0)).cookie(invCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.components.length()").value(4))
-                .andExpect(jsonPath("$.data.history.length()").value(5));
+        for (String st : List.of("RESERVED", "ALLOCATED", "SOLD", "DELIVERED")) {
+            mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                            .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"targetStatus\":\"" + st + "\",\"notes\":\"Order flow " + st + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.inventoryStatus").value(st));
+        }
 
-        // 15. Reconciliation has zero discrepancies
+        // 18 & 19. Component history survives retirement & hard delete is blocked by FK RESTRICT
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/components/swap")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"componentType\":\"BATTERY\",\"newSerialNumber\":\"BAT-5711-SWAP\",\"reason\":\"Replacement\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"RETIRED\",\"notes\":\"Retired after fault\"}"))
+                .andExpect(status().isOk());
+        assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update("DELETE FROM serialized_vehicles WHERE id = ?", UUID.fromString(unitIds.get(0))));
+
+        // 20. Database pagination returns exact slice & total
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?page=0&size=2").cookie(invCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.totalItems").value(5));
+
+        // 16. Reconciliation passes when balanced
         mockMvc.perform(get("/api/v1/erp/inventory/vehicles/reconcile").cookie(invCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.balanced").value(true));
 
-        // Demo isolation: demo inventory manager sees ONLY demo_workspace units, never VIN-571-OD-0001
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?q=VIN-571-OD-0001").cookie(demoInvCookie))
+        // 10. Concurrent duplicate VIN registration: exactly 1 succeeds
+        UUID actorId = UUID.randomUUID();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch gate = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        List<Future<?>> futures = new ArrayList<>();
+        for (int t = 0; t < 2; t++) {
+            final int idx = t;
+            futures.add(pool.submit(() -> {
+                try {
+                    gate.await(5, TimeUnit.SECONDS);
+                    serializedVehicleService.registerVehicle(new SerializedVehicleDtos.RegisterVehicleUnitRequest(
+                            null, "VIN-CONCURRENT-5711", "SKU-5711-PRIME", "Heroine Prime", "Odisha", "Onyx",
+                            "MTR-CONC-" + idx, "BAT-CONC-" + idx, null, "WH-5711-SRC",
+                            null, "WAREHOUSE", null, "COMPANY_OWNED", null, null, "QC_PENDING", null
+                    ), actorId, false);
+                    successes.incrementAndGet();
+                } catch (ConflictException ex) {
+                    conflicts.incrementAndGet();
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        gate.countDown();
+        for (Future<?> f : futures) f.get(15, TimeUnit.SECONDS);
+        pool.shutdown();
+        assertEquals(1, successes.get());
+        assertEquals(1, conflicts.get());
+
+        // 17. Demo isolation: demo inventory sees only demo_workspace
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?q=VIN-5711-OD-0002").cookie(demoInvCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER))
                 .andExpect(jsonPath("$.data.totalItems").value(0));

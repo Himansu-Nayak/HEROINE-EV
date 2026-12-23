@@ -1,5 +1,15 @@
 -- V17: Phase 57.1 Serialized Vehicle Registry, Component History, Movement History & Demo Workspace
 
+-- 1. Extend aggregate warehouse stock balances & movements with qc_hold_qty (nonnegative)
+ALTER TABLE warehouse_stock_balances ADD COLUMN qc_hold_qty INT NOT NULL DEFAULT 0;
+ALTER TABLE warehouse_stock_balances ADD CONSTRAINT chk_wsb_qc_non_neg CHECK (qc_hold_qty >= 0);
+ALTER TABLE warehouse_stock_movements ADD COLUMN delta_qc_hold INT NOT NULL DEFAULT 0;
+
+ALTER TABLE demo_workspace.demo_stock_balances ADD COLUMN qc_hold_qty INT NOT NULL DEFAULT 0;
+ALTER TABLE demo_workspace.demo_stock_balances ADD CONSTRAINT chk_demo_wsb_qc_non_neg CHECK (qc_hold_qty >= 0);
+ALTER TABLE demo_workspace.demo_stock_movements ADD COLUMN delta_qc_hold INT NOT NULL DEFAULT 0;
+
+-- 2. Production serialized vehicle registry
 CREATE TABLE serialized_vehicles (
     id               UUID PRIMARY KEY,
     asset_code       VARCHAR(48)  NOT NULL,
@@ -11,15 +21,15 @@ CREATE TABLE serialized_vehicles (
     motor_serial     VARCHAR(80)  NOT NULL,
     battery_serial   VARCHAR(80)  NOT NULL,
     charger_serial   VARCHAR(80),
-    warehouse_id     UUID,
+    warehouse_id     UUID         NOT NULL,
     location_label   VARCHAR(160),
     custodian_type   VARCHAR(32)  NOT NULL DEFAULT 'WAREHOUSE',
-    custodian_id     UUID,
-    custodian_name   VARCHAR(160) NOT NULL DEFAULT 'HEROINE-EV Warehouse',
+    custodian_id     UUID         NOT NULL,
+    custodian_name   VARCHAR(160) NOT NULL,
     ownership_type   VARCHAR(32)  NOT NULL DEFAULT 'COMPANY_OWNED',
     owner_party_name VARCHAR(160) NOT NULL DEFAULT 'HEROINE-EV',
     quality_status   VARCHAR(24)  NOT NULL DEFAULT 'PENDING',
-    inventory_status VARCHAR(24)  NOT NULL DEFAULT 'RECEIVED',
+    inventory_status VARCHAR(24)  NOT NULL DEFAULT 'QC_PENDING',
     acquisition_ref  VARCHAR(120),
     version          BIGINT       NOT NULL DEFAULT 0,
     created_at       TIMESTAMP WITH TIME ZONE NOT NULL,
@@ -28,6 +38,7 @@ CREATE TABLE serialized_vehicles (
     CONSTRAINT uq_sv_vin UNIQUE (vin),
     CONSTRAINT uq_sv_motor_serial UNIQUE (motor_serial),
     CONSTRAINT uq_sv_battery_serial UNIQUE (battery_serial),
+    CONSTRAINT uq_sv_charger_serial UNIQUE (charger_serial),
     CONSTRAINT fk_sv_sku FOREIGN KEY (sku_id) REFERENCES sku_catalog (id),
     CONSTRAINT fk_sv_wh FOREIGN KEY (warehouse_id) REFERENCES warehouses (id),
     CONSTRAINT chk_sv_custodian_type CHECK (custodian_type IN (
@@ -47,7 +58,7 @@ CREATE TABLE serialized_vehicles (
 CREATE INDEX idx_sv_warehouse ON serialized_vehicles (warehouse_id);
 CREATE INDEX idx_sv_sku ON serialized_vehicles (sku_id);
 CREATE INDEX idx_sv_status ON serialized_vehicles (inventory_status, quality_status);
-CREATE INDEX idx_sv_charger ON serialized_vehicles (charger_serial);
+CREATE INDEX idx_sv_created ON serialized_vehicles (created_at DESC);
 
 CREATE TABLE serialized_vehicle_components (
     id              UUID PRIMARY KEY,
@@ -59,7 +70,7 @@ CREATE TABLE serialized_vehicle_components (
     removed_at      TIMESTAMP WITH TIME ZONE,
     reason          VARCHAR(240),
     actor_user_id   UUID,
-    CONSTRAINT fk_svc_unit FOREIGN KEY (vehicle_unit_id) REFERENCES serialized_vehicles (id) ON DELETE CASCADE,
+    CONSTRAINT fk_svc_unit FOREIGN KEY (vehicle_unit_id) REFERENCES serialized_vehicles (id) ON DELETE RESTRICT,
     CONSTRAINT chk_svc_type CHECK (component_type IN ('MOTOR', 'BATTERY', 'CHARGER'))
 );
 
@@ -82,12 +93,12 @@ CREATE TABLE serialized_vehicle_history (
     notes               VARCHAR(400) NOT NULL,
     actor_user_id       UUID         NOT NULL,
     created_at          TIMESTAMP WITH TIME ZONE NOT NULL,
-    CONSTRAINT fk_svh_unit FOREIGN KEY (vehicle_unit_id) REFERENCES serialized_vehicles (id) ON DELETE CASCADE
+    CONSTRAINT fk_svh_unit FOREIGN KEY (vehicle_unit_id) REFERENCES serialized_vehicles (id) ON DELETE RESTRICT
 );
 
 CREATE INDEX idx_svh_unit_created ON serialized_vehicle_history (vehicle_unit_id, created_at DESC);
 
--- Isolated demo_workspace serialized vehicle tables
+-- 3. Isolated demo_workspace serialized vehicle tables
 CREATE TABLE demo_workspace.demo_serialized_vehicles (
     id               UUID PRIMARY KEY,
     asset_code       VARCHAR(48)  NOT NULL UNIQUE,
@@ -98,16 +109,16 @@ CREATE TABLE demo_workspace.demo_serialized_vehicles (
     colorway         VARCHAR(80)  NOT NULL,
     motor_serial     VARCHAR(80)  NOT NULL UNIQUE,
     battery_serial   VARCHAR(80)  NOT NULL UNIQUE,
-    charger_serial   VARCHAR(80),
-    warehouse_id     UUID,
+    charger_serial   VARCHAR(80)  UNIQUE,
+    warehouse_id     UUID         NOT NULL,
     location_label   VARCHAR(160),
     custodian_type   VARCHAR(32)  NOT NULL DEFAULT 'WAREHOUSE',
-    custodian_id     UUID,
-    custodian_name   VARCHAR(160) NOT NULL DEFAULT 'DEMO Bhubaneswar Central Hub',
+    custodian_id     UUID         NOT NULL,
+    custodian_name   VARCHAR(160) NOT NULL,
     ownership_type   VARCHAR(32)  NOT NULL DEFAULT 'COMPANY_OWNED',
     owner_party_name VARCHAR(160) NOT NULL DEFAULT 'DEMO HEROINE-EV',
-    quality_status   VARCHAR(24)  NOT NULL DEFAULT 'PASSED',
-    inventory_status VARCHAR(24)  NOT NULL DEFAULT 'AVAILABLE',
+    quality_status   VARCHAR(24)  NOT NULL DEFAULT 'PENDING',
+    inventory_status VARCHAR(24)  NOT NULL DEFAULT 'QC_PENDING',
     acquisition_ref  VARCHAR(120),
     version          BIGINT       NOT NULL DEFAULT 0,
     created_at       TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
@@ -116,7 +127,7 @@ CREATE TABLE demo_workspace.demo_serialized_vehicles (
 
 CREATE TABLE demo_workspace.demo_serialized_vehicle_components (
     id              UUID PRIMARY KEY,
-    vehicle_unit_id UUID        NOT NULL REFERENCES demo_workspace.demo_serialized_vehicles (id) ON DELETE CASCADE,
+    vehicle_unit_id UUID        NOT NULL REFERENCES demo_workspace.demo_serialized_vehicles (id) ON DELETE RESTRICT,
     component_type  VARCHAR(24) NOT NULL,
     serial_number   VARCHAR(80) NOT NULL,
     active          BOOLEAN     NOT NULL DEFAULT TRUE,
@@ -128,7 +139,7 @@ CREATE TABLE demo_workspace.demo_serialized_vehicle_components (
 
 CREATE TABLE demo_workspace.demo_serialized_vehicle_history (
     id                  UUID PRIMARY KEY,
-    vehicle_unit_id     UUID         NOT NULL REFERENCES demo_workspace.demo_serialized_vehicles (id) ON DELETE CASCADE,
+    vehicle_unit_id     UUID         NOT NULL REFERENCES demo_workspace.demo_serialized_vehicles (id) ON DELETE RESTRICT,
     event_type          VARCHAR(32)  NOT NULL,
     from_warehouse_id   UUID,
     to_warehouse_id     UUID,
@@ -143,6 +154,12 @@ CREATE TABLE demo_workspace.demo_serialized_vehicle_history (
     actor_user_id       UUID         NOT NULL,
     created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
+
+-- Seed 2 demo serialized vehicles + matching qc_hold_qty on demo stock balance for DEMO-HRN-PRIME
+UPDATE demo_workspace.demo_stock_balances
+SET qc_hold_qty = 1
+WHERE warehouse_id = '00000000-0000-4000-8000-00000000d401'
+  AND sku_id = '00000000-0000-4000-8000-00000000d501';
 
 INSERT INTO demo_workspace.demo_serialized_vehicles (
     id, asset_code, vin, sku_id, vehicle_model, variant_name, colorway,

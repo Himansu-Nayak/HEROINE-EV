@@ -220,7 +220,7 @@ export default function SerializedVehicleRegistryPage() {
     }
   }
 
-  async function handleQuality(action: 'HOLD' | 'RELEASE') {
+  async function handleQuality(action: 'HOLD' | 'RELEASE' | 'FAIL') {
     if (!detail) return;
     const reason = qcReason.trim() || (action === 'HOLD' ? 'QC inspection hold' : 'QC inspection passed');
     setError('');
@@ -607,6 +607,13 @@ export default function SerializedVehicleRegistryPage() {
                   className="flex-1 py-2 rounded-full border border-[#16A66A]/60 text-[#16A66A] text-[10px] font-badge-pill uppercase cursor-pointer"
                 >
                   Release QC
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleQuality('FAIL')}
+                  className="flex-1 py-2 rounded-full border border-red-400/60 text-red-300 text-[10px] font-badge-pill uppercase cursor-pointer"
+                >
+                  Fail QC
                 </button>
               </div>
             </div>

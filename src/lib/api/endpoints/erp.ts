@@ -75,6 +75,7 @@ export interface ReconciliationReport {
   allPassed?: boolean;
   balanced?: boolean;
   checks: Array<{ checkName: string; passed: boolean; details: string }>;
+  discrepancies?: string[];
 }
 
 export interface JournalEntryView {
@@ -399,4 +400,5 @@ export interface SerializedVehicleReconciliationReport {
     matched: boolean;
   }>;
   checks: Array<{ checkName: string; passed: boolean; details: string }>;
+  discrepancies?: string[];
 }
