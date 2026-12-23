@@ -4,6 +4,9 @@ import com.heroine.ev.common.exception.BadRequestException;
 import com.heroine.ev.common.exception.ConflictException;
 import com.heroine.ev.dealer.DealerRepository;
 import com.heroine.ev.erp.ErpDtos;
+import com.heroine.ev.erp.ProcurementGrnDtos;
+import com.heroine.ev.erp.ProcurementGrnService;
+import com.heroine.ev.erp.ProcurementSalesService;
 import com.heroine.ev.erp.SerializedVehicleDtos;
 import com.heroine.ev.erp.SerializedVehicleService;
 import com.heroine.ev.erp.WarehouseInventoryService;
@@ -49,6 +52,8 @@ class PostgresMigrationVerificationTest {
     @Autowired private DealerRepository dealerRepository;
     @Autowired private WarehouseInventoryService warehouseInventoryService;
     @Autowired private SerializedVehicleService serializedVehicleService;
+    @Autowired private ProcurementSalesService procurementSalesService;
+    @Autowired private ProcurementGrnService procurementGrnService;
 
     @Test
     void appliesAllThirteenMigrationsToTheVerifiedDisposableDatabase() {
@@ -56,8 +61,8 @@ class PostgresMigrationVerificationTest {
                 "SELECT version FROM flyway_schema_history WHERE success = TRUE AND version IS NOT NULL ORDER BY installed_rank",
                 String.class
         );
-        assertEquals(19, versions.size(), "Expected all V1-V18 migrations in the fresh test database");
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1", "18"), versions);
+        assertEquals(20, versions.size(), "Expected all V1-V19 migrations in the fresh test database");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1", "18", "19"), versions);
         assertTrue(jdbc.queryForObject("SELECT current_setting('server_encoding') = 'UTF8'", Boolean.class));
         String serverVersion = jdbc.queryForObject("SELECT current_setting('server_version')", String.class);
         assertTrue(serverVersion != null && serverVersion.startsWith("17"),
@@ -266,5 +271,124 @@ class PostgresMigrationVerificationTest {
                 jdbc.update("DELETE FROM demo_workspace.demo_serialized_vehicle_components WHERE id = '00000000-0000-4000-8000-00000000de11'"));
         assertThrows(Exception.class, () ->
                 jdbc.update("UPDATE demo_workspace.demo_serialized_vehicle_components SET reason = 'tampered' WHERE id = '00000000-0000-4000-8000-00000000de11'"));
+    }
+
+    @Test
+    void phase572TwentyUnitProcurementGrnQcAndThreeWayMatchOnPostgres17() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-572-WH", "PG Odisha Hub", "Bhubaneswar", "Odisha", "CENTRAL"), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-572-SCOOT", "Heroine Prime 57.2", "VEHICLE", 10000000L, 14999000L, 500, 2, true), actorId);
+        procurementSalesService.createSupplier(
+                new ErpDtos.CreateSupplierRequest("PG-SUP-A", "Example Supplier A", "Rajesh", "rajesh@example.com", "+919000000000", "21AAAAA0000A1Z5", 30), actorId);
+
+        var po = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-A", "PG-572-WH",
+                        List.of(new ErpDtos.PurchaseOrderItemInput("PG-572-SCOOT", 20, 10000000L, 500))),
+                actorId);
+        procurementSalesService.approvePurchaseOrder(po.id(), actorId);
+        UUID poLineId = procurementGrnService.getPurchaseOrderDetail(po.id()).lines().getFirst().id();
+
+        // First delivery: 12 units (10 PASS, 1 HOLD, 1 FAIL) -> outstanding 8
+        java.util.List<ProcurementGrnDtos.SerializedUnitReceiptInput> batch1 = new java.util.ArrayList<>();
+        for (int i = 1; i <= 12; i++) {
+            batch1.add(new ProcurementGrnDtos.SerializedUnitReceiptInput(
+                    "PG572-VIN-" + i, "PG572-MTR-" + i, "PG572-BAT-" + i, null, null, null, null, "Bay-" + i));
+        }
+        var grn1 = procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-001", "SHIP-1", "PG-572-WH", "pg-idem-grn-1", "First delivery 12",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 12, batch1))), actorId);
+        for (int i = 0; i < 10; i++) {
+            procurementGrnService.inspectGrnItem(grn1.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    grn1.inspections().get(i).id(), "PASS", null, "Passed", null), actorId);
+        }
+        procurementGrnService.inspectGrnItem(grn1.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                grn1.inspections().get(10).id(), "HOLD", "MINOR_PAINT", "Hold for polish", null), actorId);
+        procurementGrnService.inspectGrnItem(grn1.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                grn1.inspections().get(11).id(), "FAIL", "CHASSIS_DENT", "Rejected", null), actorId);
+
+        var midLine = procurementGrnService.getPurchaseOrderDetail(po.id()).lines().getFirst();
+        assertEquals(20, midLine.orderedQty());
+        assertEquals(12, midLine.receivedQty());
+        assertEquals(10, midLine.acceptedQty());
+        assertEquals(1, midLine.qcHoldQty());
+        assertEquals(1, midLine.rejectedQty());
+        assertEquals(8, midLine.outstandingQty());
+
+        // Concurrency test: two simultaneous GRNs trying to receive 6 each when only 8 remain -> exactly 1 succeeds
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch gate = new CountDownLatch(1);
+        int[] rxCounts = new int[2];
+        java.util.List<Future<?>> rxFutures = new java.util.ArrayList<>();
+        for (int t = 0; t < 2; t++) {
+            final int idx = t;
+            rxFutures.add(pool.submit(() -> {
+                try {
+                    gate.await(5, TimeUnit.SECONDS);
+                    java.util.List<ProcurementGrnDtos.SerializedUnitReceiptInput> units = new java.util.ArrayList<>();
+                    for (int k = 1; k <= 6; k++) {
+                        int num = 100 + idx * 10 + k;
+                        units.add(new ProcurementGrnDtos.SerializedUnitReceiptInput(
+                                "PG572-CONC-VIN-" + num, "PG572-CONC-MTR-" + num, "PG572-CONC-BAT-" + num, null, null, null, null, null));
+                    }
+                    procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                            "PG-CH-CONC-" + idx, null, "PG-572-WH", "pg-idem-conc-" + idx, "Concurrent",
+                            List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 6, units))), actorId);
+                    synchronized (rxCounts) { rxCounts[0]++; }
+                } catch (BadRequestException ex) {
+                    synchronized (rxCounts) { rxCounts[1]++; }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        gate.countDown();
+        for (var f : rxFutures) f.get(15, TimeUnit.SECONDS);
+        pool.shutdown();
+        assertEquals(1, rxCounts[0], "Exactly one 6-unit GRN should succeed against 8 remaining");
+        assertEquals(1, rxCounts[1], "Second 6-unit GRN must fail with BadRequestException");
+
+        // Second delivery: remaining 2 units + release the 1 HOLD -> total received=20, accepted=19, rejected=1
+        java.util.List<ProcurementGrnDtos.SerializedUnitReceiptInput> batchLast = List.of(
+                new ProcurementGrnDtos.SerializedUnitReceiptInput("PG572-VIN-19", "PG572-MTR-19", "PG572-BAT-19", null, null, null, null, null),
+                new ProcurementGrnDtos.SerializedUnitReceiptInput("PG572-VIN-20", "PG572-MTR-20", "PG572-BAT-20", null, null, null, null, null)
+        );
+        var grnLast = procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-LAST", "SHIP-3", "PG-572-WH", "pg-idem-last", "Final 2",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 2, batchLast))), actorId);
+        for (var insp : grnLast.inspections()) {
+            procurementGrnService.inspectGrnItem(grnLast.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    insp.id(), "PASS", null, "Passed", null), actorId);
+        }
+        // Pass the 6 concurrent units + release the 1 held unit from GRN 1
+        var detailAll = procurementGrnService.getPurchaseOrderDetail(po.id());
+        for (var g : detailAll.grns()) {
+            for (var insp : g.inspections()) {
+                if ("PENDING".equals(insp.decision()) || "HOLD".equals(insp.decision())) {
+                    procurementGrnService.inspectGrnItem(g.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                            insp.id(), "PASS", null, "Final pass", null), actorId);
+                }
+            }
+        }
+
+        var finalLine = procurementGrnService.getPurchaseOrderDetail(po.id()).lines().getFirst();
+        assertEquals(20, finalLine.receivedQty());
+        assertEquals(19, finalLine.acceptedQty());
+        assertEquals(0, finalLine.qcHoldQty());
+        assertEquals(1, finalLine.rejectedQty());
+        assertEquals(0, finalLine.outstandingQty());
+
+        // Supplier invoice 3-way match for 19 accepted units -> MATCHED -> POSTED -> GRNI cleared
+        var inv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-001", java.time.LocalDate.now(), 0L, 0L, "pg-idem-sinv-1",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 19, 10000000L, 500))), actorId);
+        assertEquals("MATCHED", inv.matchStatus());
+        var postedInv = procurementGrnService.approveAndPostSupplierInvoice(inv.id(), actorId);
+        assertEquals("POSTED", postedInv.matchStatus());
+
+        var rec = procurementGrnService.getReconciliation();
+        assertTrue(rec.balanced(), "PostgreSQL 17 procurement/GRN/GRNI reconciliation must be balanced: " + rec.discrepancies());
+        assertEquals(0L, rec.grniNetBalancePaise(), "All accepted GRNI must be cleared after matched invoice posting");
     }
 }

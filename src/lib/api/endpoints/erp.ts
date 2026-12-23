@@ -78,6 +78,118 @@ export interface ReconciliationReport {
   discrepancies?: string[];
 }
 
+export interface PurchaseOrderLineView {
+  id: string;
+  poId: string;
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  serialTracked: boolean;
+  orderedQty: number;
+  receivedQty: number;
+  acceptedQty: number;
+  qcHoldQty: number;
+  rejectedQty: number;
+  invoicedQty: number;
+  outstandingQty: number;
+  replacementDueQty: number;
+  unitCostPaise: number;
+  taxRateBps: number;
+}
+
+export interface GrnLineView {
+  id: string;
+  grnId: string;
+  poLineId: string;
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  serialTracked: boolean;
+  receivedQty: number;
+  acceptedQty: number;
+  qcHoldQty: number;
+  rejectedQty: number;
+  unitCostPaise: number;
+  taxRateBps: number;
+}
+
+export interface GrnQcInspectionView {
+  id: string;
+  grnId: string;
+  grnLineId: string;
+  vehicleUnitId?: string | null;
+  vin?: string | null;
+  skuId: string;
+  skuCode: string;
+  decision: string;
+  defectCode?: string | null;
+  remarks?: string | null;
+  inspectedAt?: string | null;
+}
+
+export interface GrnView {
+  id: string;
+  grnNumber: string;
+  poId: string;
+  poNumber: string;
+  supplierId: string;
+  supplierName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  challanNumber: string;
+  shipmentRef?: string | null;
+  status: string;
+  notes?: string | null;
+  receivedAt: string;
+  lines: GrnLineView[];
+  inspections: GrnQcInspectionView[];
+}
+
+export interface SupplierInvoiceView {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  poId: string;
+  poNumber: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  subtotalPaise: number;
+  taxPaise: number;
+  freightPaise: number;
+  discountPaise: number;
+  totalPaise: number;
+  matchStatus: string;
+  varianceNotes?: string | null;
+  journalEntryId?: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseOrderDetailView {
+  order: PurchaseOrderView;
+  lines: PurchaseOrderLineView[];
+  grns: GrnView[];
+  invoices: SupplierInvoiceView[];
+}
+
+export interface ProcurementReconciliationView {
+  purchaseOrderCount: number;
+  grnCount: number;
+  pendingQcCount: number;
+  totalOrderedQty: number;
+  totalReceivedQty: number;
+  totalAcceptedQty: number;
+  totalQcHoldQty: number;
+  totalRejectedQty: number;
+  totalInvoicedQty: number;
+  inventoryAssetDebitPaise: number;
+  grniCreditPaise: number;
+  grniDebitPaise: number;
+  grniNetBalancePaise: number;
+  apPostedCreditPaise: number;
+  balanced: boolean;
+  discrepancies: string[];
+}
+
 export interface JournalEntryView {
   id: string;
   journalNumber: string;
@@ -262,6 +374,20 @@ export const erpApi = {
     apiRequest<PurchaseOrderView>(`/erp/operations/purchase-orders/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
   receivePurchaseOrder: (id: string) =>
     apiRequest<PurchaseOrderView>(`/erp/operations/purchase-orders/${encodeURIComponent(id)}/receive`, { method: 'POST' }),
+  getPurchaseOrderDetail: (poId: string) =>
+    apiRequest<PurchaseOrderDetailView>(`/erp/procurement/purchase-orders/${encodeURIComponent(poId)}`),
+  listGrns: () => apiRequest<GrnView[]>('/erp/procurement/grns'),
+  createGrn: (poId: string, body: Record<string, unknown>) =>
+    apiRequest<GrnView>(`/erp/procurement/purchase-orders/${encodeURIComponent(poId)}/grns`, { method: 'POST', body }),
+  inspectGrnItem: (grnId: string, body: { inspectionId: string; decision: 'PASS' | 'HOLD' | 'FAIL'; defectCode?: string | null; remarks: string; checklistJson?: string | null }) =>
+    apiRequest<GrnView>(`/erp/procurement/grns/${encodeURIComponent(grnId)}/qc`, { method: 'POST', body }),
+  listSupplierInvoices: () => apiRequest<SupplierInvoiceView[]>('/erp/procurement/supplier-invoices'),
+  registerSupplierInvoice: (body: Record<string, unknown>) =>
+    apiRequest<SupplierInvoiceView>('/erp/procurement/supplier-invoices', { method: 'POST', body }),
+  approveAndPostSupplierInvoice: (invoiceId: string) =>
+    apiRequest<SupplierInvoiceView>(`/erp/procurement/supplier-invoices/${encodeURIComponent(invoiceId)}/approve-post`, { method: 'POST' }),
+  getProcurementReconciliation: () =>
+    apiRequest<ProcurementReconciliationView>('/erp/procurement/reconciliation'),
 
   listInvoices: () => apiRequest<InvoiceView[]>('/erp/operations/invoices'),
   createInvoice: (body: Record<string, unknown>) =>
@@ -401,4 +527,116 @@ export interface SerializedVehicleReconciliationReport {
   }>;
   checks: Array<{ checkName: string; passed: boolean; details: string }>;
   discrepancies?: string[];
+}
+
+export interface PurchaseOrderLineView {
+  id: string;
+  poId: string;
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  serialTracked: boolean;
+  orderedQty: number;
+  receivedQty: number;
+  acceptedQty: number;
+  qcHoldQty: number;
+  rejectedQty: number;
+  invoicedQty: number;
+  outstandingQty: number;
+  replacementDueQty: number;
+  unitCostPaise: number;
+  taxRateBps: number;
+}
+
+export interface GrnLineView {
+  id: string;
+  grnId: string;
+  poLineId: string;
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  serialTracked: boolean;
+  receivedQty: number;
+  acceptedQty: number;
+  qcHoldQty: number;
+  rejectedQty: number;
+  unitCostPaise: number;
+  taxRateBps: number;
+}
+
+export interface GrnQcInspectionView {
+  id: string;
+  grnId: string;
+  grnLineId: string;
+  vehicleUnitId?: string | null;
+  vin?: string | null;
+  skuId: string;
+  skuCode: string;
+  decision: string;
+  defectCode?: string | null;
+  remarks?: string | null;
+  inspectedAt?: string | null;
+}
+
+export interface GrnView {
+  id: string;
+  grnNumber: string;
+  poId: string;
+  poNumber: string;
+  supplierId: string;
+  supplierName: string;
+  warehouseId: string;
+  warehouseCode: string;
+  challanNumber: string;
+  shipmentRef?: string | null;
+  status: string;
+  notes?: string | null;
+  receivedAt: string;
+  lines: GrnLineView[];
+  inspections: GrnQcInspectionView[];
+}
+
+export interface SupplierInvoiceView {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  poId: string;
+  poNumber: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  subtotalPaise: number;
+  taxPaise: number;
+  freightPaise: number;
+  discountPaise: number;
+  totalPaise: number;
+  matchStatus: string;
+  varianceNotes?: string | null;
+  journalEntryId?: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseOrderDetailView {
+  order: PurchaseOrderView;
+  lines: PurchaseOrderLineView[];
+  grns: GrnView[];
+  invoices: SupplierInvoiceView[];
+}
+
+export interface ProcurementReconciliationView {
+  purchaseOrderCount: number;
+  grnCount: number;
+  pendingQcCount: number;
+  totalOrderedQty: number;
+  totalReceivedQty: number;
+  totalAcceptedQty: number;
+  totalQcHoldQty: number;
+  totalRejectedQty: number;
+  totalInvoicedQty: number;
+  inventoryAssetDebitPaise: number;
+  grniCreditPaise: number;
+  grniDebitPaise: number;
+  grniNetBalancePaise: number;
+  apPostedCreditPaise: number;
+  balanced: boolean;
+  discrepancies: string[];
 }

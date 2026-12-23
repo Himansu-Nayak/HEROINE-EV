@@ -126,54 +126,10 @@ public class ProcurementSalesService {
 
     @Transactional
     public ErpDtos.PurchaseOrderView receivePurchaseOrder(UUID poId, UUID actorId) {
-        Map<String, Object> po = jdbc.queryForMap(
-                "SELECT p.id, p.po_number, p.status, p.total_paise, w.code AS wh_code, s.name AS sup_name " +
-                        "FROM purchase_orders p JOIN warehouses w ON w.id = p.warehouse_id JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?",
-                poId
+        throw new BadRequestException(
+                "Direct blind PO receipt is disabled in Phase 57.2; create a GRN with physical quantities and QC inspection via /api/v1/erp/procurement/purchase-orders/"
+                        + poId + "/grns"
         );
-        if (!"APPROVED".equals(po.get("status"))) {
-            throw new ConflictException("Only APPROVED purchase orders can be received");
-        }
-        String poNumber = (String) po.get("po_number");
-        String whCode = (String) po.get("wh_code");
-        long totalPaise = ((Number) po.get("total_paise")).longValue();
-
-        List<Map<String, Object>> items = jdbc.queryForList(
-                "SELECT i.id, s.sku_code, i.quantity FROM purchase_order_items i JOIN sku_catalog s ON s.id = i.sku_id WHERE i.po_id = ?",
-                poId
-        );
-        for (Map<String, Object> item : items) {
-            int qty = ((Number) item.get("quantity")).intValue();
-            String skuCode = (String) item.get("sku_code");
-            inventoryService.recordMovement(
-                    new ErpDtos.StockMovementRequest(whCode, skuCode, "PURCHASE_RECEIPT", qty, 0, 0,
-                            "Goods receipt for " + poNumber, "PURCHASE_ORDER", poId.toString()),
-                    actorId
-            );
-            jdbc.update("UPDATE purchase_order_items SET received_qty = ? WHERE id = ?", qty, item.get("id"));
-        }
-
-        ErpDtos.JournalEntryView je = accountingService.postJournal(
-                new ErpDtos.CreateJournalRequest(
-                        LocalDate.now(),
-                        "PURCHASE_RECEIPT",
-                        poId.toString(),
-                        poNumber,
-                        "Inventory received from " + po.get("sup_name") + " (" + poNumber + ")",
-                        List.of(
-                                new ErpDtos.JournalLineInput("1200", totalPaise, 0, "INVENTORY_OPS", "Inventory inward " + poNumber),
-                                new ErpDtos.JournalLineInput("2010", 0, totalPaise, "INVENTORY_OPS", "AP payable " + po.get("sup_name"))
-                        )
-                ),
-                actorId
-        );
-
-        jdbc.update(
-                "UPDATE purchase_orders SET status = 'RECEIVED', journal_entry_id = ?, updated_at = ? WHERE id = ?",
-                je.id(), Timestamp.from(Instant.now()), poId
-        );
-        auditService.log(actorId, "PO_RECEIVED", "PO", poNumber, "Received goods & posted JE " + je.journalNumber());
-        return listPurchaseOrders().stream().filter(p -> p.id().equals(poId)).findFirst().orElseThrow();
     }
 
     @Transactional(readOnly = true)

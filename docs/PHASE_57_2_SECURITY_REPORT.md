@@ -1,0 +1,11 @@
+# HEROINE-EV — Phase 57.2 Security Report
+
+**Branch:** `feat/phase57-2-procurement-grn-qc`
+
+- **RBAC Enforcement (`ProcurementGrnController`):**
+  - `POST /purchase-orders/{poId}/grns` & `POST /grns/{grnId}/qc`: `OWNER`, `ADMIN`, or `INVENTORY_MANAGER` with `INVENTORY_WRITE`.
+  - `POST /supplier-invoices`: `OWNER`, `ADMIN`, or `FINANCE_ACCOUNTANT` with `PURCHASE_APPROVE` or `ACCOUNTING_JOURNAL_CREATE`.
+  - `POST /supplier-invoices/{invoiceId}/approve-post`: `OWNER`, `ADMIN`, or `FINANCE_ACCOUNTANT` with `PURCHASE_APPROVE`.
+- **Concurrency & Idempotency:** `FOR UPDATE` row locking on `purchase_orders`, `purchase_order_items`, `goods_receipt_notes`, `grn_lines`, `grn_qc_inspections`, and `supplier_invoices`; unique `idempotency_key` constraints on GRNs and Supplier Invoices; unique `(supplier_id, challan_number)` and `(supplier_id, invoice_number)`.
+- **Audit Trail:** `GRN_CREATED`, `GRN_QC_PASS`, `GRN_QC_HOLD`, `GRN_QC_FAIL`, `SUPPLIER_INVOICE_REGISTERED`, `SUPPLIER_INVOICE_POSTED`.
+- **Demo Isolation:** Existing `DemoIsolationFilter` and `DemoWorkspaceService` remain intact; production endpoints are blocked for demo principals.
