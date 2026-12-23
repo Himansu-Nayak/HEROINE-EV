@@ -181,20 +181,82 @@ class UserManagementAndDemoIsolationTest {
     }
 
     @Test
-    void demoUsersAreStrictlyIsolatedFromRealProductionData() throws Exception {
+    void demoUsersAreStrictlyIsolatedFromRealProductionDataAndPersistInDemoSchema() throws Exception {
         User demoFinance = createTestUser("demo.finance.test@heroineev.com", "FINANCE_ACCOUNTANT", true);
         User demoAdmin = createTestUser("demo.admin.test@heroineev.com", "ADMIN", true);
+        User demoInventory = createTestUser("demo.inventory.test@heroineev.com", "INVENTORY_MANAGER", true);
+        User demoCustomer = createTestUser("demo.customer.test@heroineev.com", "CUSTOMER", true);
 
         Cookie finCookie = createSessionCookie(demoFinance);
         Cookie admCookie = createSessionCookie(demoAdmin);
+        Cookie invCookie = createSessionCookie(demoInventory);
+        Cookie custCookie = createSessionCookie(demoCustomer);
 
-        // Demo finance receives clearly labeled synthetic demo data
+        // 1. Demo Finance reads isolated synthetic data and persists new invoice into demo_workspace
         mockMvc.perform(get("/api/v1/erp/accounting/accounts").cookie(finCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER))
                 .andExpect(jsonPath("$.data[0].name", containsString("DEMO")));
 
-        // Demo admin cannot invite real users
+        String createInv = """
+            {
+              "invoiceType": "SALES",
+              "partyType": "DEALER",
+              "partyName": "Odisha Sandbox Dealer",
+              "subtotalPaise": 10000000,
+              "taxPaise": 500000,
+              "dueDate": "2026-12-31"
+            }
+            """;
+        mockMvc.perform(post("/api/v1/erp/operations/invoices")
+                        .cookie(finCookie)
+                        .header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createInv))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER));
+
+        mockMvc.perform(get("/api/v1/erp/operations/invoices").cookie(finCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].partyName", containsString("DEMO")));
+
+        // 2. Demo Inventory creates a SKU + movement and verifies persistence across requests
+        String createSku = """
+            {
+              "skuCode": "DEMO-PERSIST-SKU-1",
+              "name": "Persistent Demo Scooter",
+              "category": "VEHICLE",
+              "unitCostPaise": 9000000,
+              "sellingPricePaise": 13500000,
+              "taxRateBps": 500,
+              "reorderThreshold": 3,
+              "serialTracked": true
+            }
+            """;
+        mockMvc.perform(post("/api/v1/erp/inventory/skus")
+                        .cookie(invCookie)
+                        .header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createSku))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/erp/inventory/skus").cookie(invCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..skuCode").value(org.hamcrest.Matchers.hasItem("DEMO-PERSIST-SKU-1")));
+
+        // 3. Demo Admin is blocked by DemoIsolationFilter from production notifications, vehicles, inventory, and user invites
+        mockMvc.perform(get("/api/v1/admin/notifications").cookie(admCookie))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("DEMO_ISOLATION_VIOLATION"));
+
+        mockMvc.perform(post("/api/v1/admin/notifications/" + UUID.randomUUID() + "/retry")
+                        .cookie(admCookie)
+                        .header("X-Requested-With", "HEROINE-EV"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/vehicles").cookie(admCookie))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(post("/api/v1/admin/users/invitations")
                         .cookie(admCookie)
                         .header("X-Requested-With", "HEROINE-EV")
@@ -202,9 +264,25 @@ class UserManagementAndDemoIsolationTest {
                         .content("{\"firstName\":\"X\",\"lastName\":\"Y\",\"email\":\"x@y.com\",\"roleCodes\":[\"STAFF\"]}"))
                 .andExpect(status().isForbidden());
 
-        // Demo admin sees synthetic dashboard summary
+        // Demo Admin sees only demo_workspace dashboard, leads, reservations, test-rides, and dealers
         mockMvc.perform(get("/api/v1/admin/dashboard/summary").cookie(admCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER));
+
+        mockMvc.perform(get("/api/v1/admin/leads").cookie(admCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER));
+
+        // 4. Demo Customer sees synthetic demo profile/bookings, blocked from submitting production inquiries
+        mockMvc.perform(get("/api/v1/account/profile").cookie(custCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER));
+
+        mockMvc.perform(post("/api/v1/inquiries")
+                        .cookie(custCookie)
+                        .header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"topic\":\"General\",\"fullName\":\"Demo\",\"email\":\"demo@heroineev.com\",\"message\":\"Test\"}"))
+                .andExpect(status().isForbidden());
     }
 }

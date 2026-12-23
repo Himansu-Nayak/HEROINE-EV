@@ -2,6 +2,7 @@ package com.heroine.ev.reservation;
 
 import com.heroine.ev.common.response.ApiResponse;
 import com.heroine.ev.common.security.HeroinePrincipal;
+import com.heroine.ev.erp.DemoWorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,9 +23,11 @@ import java.util.List;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final DemoWorkspaceService demoWorkspaceService;
 
-    public ReservationController(ReservationService reservationService) {
+    public ReservationController(ReservationService reservationService, DemoWorkspaceService demoWorkspaceService) {
         this.reservationService = reservationService;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @PostMapping("/api/v1/reservations")
@@ -45,6 +48,9 @@ public class ReservationController {
     public ApiResponse<List<ReservationDtos.ReservationView>> listMine(
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoReservations(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(reservationService.listForUser(principal.userId()));
     }
 }

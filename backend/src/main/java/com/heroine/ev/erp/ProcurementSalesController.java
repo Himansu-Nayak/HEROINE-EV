@@ -44,7 +44,8 @@ public class ProcurementSalesController {
     public ResponseEntity<ApiResponse<ErpDtos.SupplierView>> createSupplier(
             @Valid @RequestBody ErpDtos.CreateSupplierRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateSupplier(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createSupplier(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(opsService.createSupplier(req, actorId)));
@@ -62,7 +63,8 @@ public class ProcurementSalesController {
     public ResponseEntity<ApiResponse<ErpDtos.PurchaseOrderView>> createPurchaseOrder(
             @Valid @RequestBody ErpDtos.CreatePurchaseOrderRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreatePurchaseOrder(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createPurchaseOrder(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(opsService.createPurchaseOrder(req, actorId)));
@@ -71,7 +73,10 @@ public class ProcurementSalesController {
     @PostMapping("/operations/purchase-orders/{id}/approve")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') and hasAuthority('PURCHASE_APPROVE')")
     public ApiResponse<ErpDtos.PurchaseOrderView> approvePurchaseOrder(@PathVariable UUID id, Authentication auth) {
-        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.purchaseOrders().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        if (demoWorkspaceService.isDemo(auth)) {
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ApiResponse.ok(demoWorkspaceService.updatePoStatus(id, "APPROVED", actorId), DemoWorkspaceService.DEMO_BANNER);
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ApiResponse.ok(opsService.approvePurchaseOrder(id, actorId));
     }
@@ -79,7 +84,10 @@ public class ProcurementSalesController {
     @PostMapping("/operations/purchase-orders/{id}/receive")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','INVENTORY_MANAGER') and hasAuthority('INVENTORY_WRITE')")
     public ApiResponse<ErpDtos.PurchaseOrderView> receivePurchaseOrder(@PathVariable UUID id, Authentication auth) {
-        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.purchaseOrders().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        if (demoWorkspaceService.isDemo(auth)) {
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ApiResponse.ok(demoWorkspaceService.updatePoStatus(id, "RECEIVED", actorId), DemoWorkspaceService.DEMO_BANNER);
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ApiResponse.ok(opsService.receivePurchaseOrder(id, actorId));
     }
@@ -96,7 +104,8 @@ public class ProcurementSalesController {
     public ResponseEntity<ApiResponse<ErpDtos.InvoiceView>> createInvoice(
             @Valid @RequestBody ErpDtos.CreateInvoiceRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateInvoice(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createInvoice(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(opsService.createInvoice(req, actorId)));
@@ -106,7 +115,10 @@ public class ProcurementSalesController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('ACCOUNTING_JOURNAL_POST')")
     public ApiResponse<ErpDtos.InvoiceView> recordPayment(
             @PathVariable UUID id, @Valid @RequestBody ErpDtos.InvoicePaymentRequest req, Authentication auth) {
-        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.invoices().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        if (demoWorkspaceService.isDemo(auth)) {
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ApiResponse.ok(demoWorkspaceService.recordInvoicePayment(id, req, actorId), DemoWorkspaceService.DEMO_BANNER);
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ApiResponse.ok(opsService.recordInvoicePayment(id, req, actorId));
     }
@@ -123,7 +135,8 @@ public class ProcurementSalesController {
     public ResponseEntity<ApiResponse<ErpDtos.DistributorView>> createDistributor(
             @Valid @RequestBody ErpDtos.CreateDistributorRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateDistributor(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createDistributor(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(opsService.createDistributor(req, actorId)));

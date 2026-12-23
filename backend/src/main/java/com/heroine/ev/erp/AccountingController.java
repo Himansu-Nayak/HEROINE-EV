@@ -39,7 +39,8 @@ public class AccountingController {
     public ResponseEntity<ApiResponse<ErpDtos.AccountView>> createAccount(
             @Valid @RequestBody ErpDtos.CreateAccountRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateAccount(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createAccount(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(accountingService.createAccount(req, actorId)));
@@ -57,7 +58,8 @@ public class AccountingController {
     public ResponseEntity<ApiResponse<ErpDtos.JournalEntryView>> postJournal(
             @Valid @RequestBody ErpDtos.CreateJournalRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulatePostJournal(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.postJournal(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(accountingService.postJournal(req, actorId)));

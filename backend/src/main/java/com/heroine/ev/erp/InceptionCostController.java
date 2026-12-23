@@ -44,7 +44,8 @@ public class InceptionCostController {
     public ResponseEntity<ApiResponse<ErpDtos.InceptionExpenseView>> recordExpenditure(
             @Valid @RequestBody ErpDtos.CreateInceptionExpenseRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateRecordExpense(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.recordExpenditure(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.recordExpenditure(req, actorId)));
@@ -71,7 +72,8 @@ public class InceptionCostController {
     public ResponseEntity<ApiResponse<ErpDtos.CapitalEntryView>> recordCapital(
             @Valid @RequestBody ErpDtos.CreateCapitalRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateRecordCapital(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.recordCapital(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.recordCapital(req, actorId)));
@@ -89,7 +91,8 @@ public class InceptionCostController {
     public ResponseEntity<ApiResponse<ErpDtos.BudgetRowView>> createBudget(
             @Valid @RequestBody ErpDtos.CreateBudgetRequest req, Authentication auth) {
         if (demoWorkspaceService.isDemo(auth)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateBudget(req), DemoWorkspaceService.DEMO_BANNER));
+            UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.createBudget(req, actorId), DemoWorkspaceService.DEMO_BANNER));
         }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.createBudget(req, actorId)));

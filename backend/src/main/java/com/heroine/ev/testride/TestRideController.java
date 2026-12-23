@@ -2,6 +2,7 @@ package com.heroine.ev.testride;
 
 import com.heroine.ev.common.response.ApiResponse;
 import com.heroine.ev.common.security.HeroinePrincipal;
+import com.heroine.ev.erp.DemoWorkspaceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,9 +24,11 @@ import java.util.List;
 public class TestRideController {
 
     private final TestRideService testRideService;
+    private final DemoWorkspaceService demoWorkspaceService;
 
-    public TestRideController(TestRideService testRideService) {
+    public TestRideController(TestRideService testRideService, DemoWorkspaceService demoWorkspaceService) {
         this.testRideService = testRideService;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @PostMapping("/api/v1/test-rides")
@@ -56,6 +59,9 @@ public class TestRideController {
     public ApiResponse<List<TestRideDtos.TestRideView>> listMine(
             @AuthenticationPrincipal HeroinePrincipal principal
     ) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.listDemoTestRides(), DemoWorkspaceService.DEMO_BANNER);
+        }
         return ApiResponse.ok(testRideService.listForUser(principal.userId()));
     }
 
