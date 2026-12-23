@@ -5,6 +5,7 @@ const BASE_URL = process.env.PW_BASE_URL || 'http://127.0.0.1:3099';
 const ADMIN_EMAIL = process.env.PW_ADMIN_EMAIL || '';
 const ADMIN_PASSWORD = process.env.PW_ADMIN_PASSWORD || '';
 const TARGET_WAREHOUSE = process.env.PW_TARGET_WAREHOUSE || 'WH-E2E-DST';
+const SOURCE_WAREHOUSE = process.env.PW_SOURCE_WAREHOUSE || 'WH-E2E-SRC';
 
 async function run() {
   assert.ok(ADMIN_EMAIL && ADMIN_PASSWORD, 'PW_ADMIN_EMAIL and PW_ADMIN_PASSWORD must be provided (never silently skip)');
@@ -42,6 +43,7 @@ async function run() {
     await page.fill('input[placeholder="VIN / Chassis Number *"]', testVin);
     await page.fill('input[placeholder="Motor Serial *"]', `PW-MTR-${ts}`);
     await page.fill('input[placeholder="Battery Serial *"]', `PW-BAT-${ts}`);
+    await page.selectOption('select[aria-label="Warehouse"]', SOURCE_WAREHOUSE);
     await page.click('button:has-text("Register Scooter Unit")');
 
     await page.waitForSelector(`text=${testVin}`, { timeout: 15000 });
