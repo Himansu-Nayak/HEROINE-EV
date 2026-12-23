@@ -76,8 +76,27 @@ export default function AdminUsersPage() {
   }, []);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([fetchAdminUsers(), fetchAdminRoles()])
+      .then(([userList, roleList]) => {
+        if (!active) return;
+        setUsers(userList);
+        setRoles(roleList);
+        setError('');
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof ApiClientError ? err.message : 'Unable to load user directory.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

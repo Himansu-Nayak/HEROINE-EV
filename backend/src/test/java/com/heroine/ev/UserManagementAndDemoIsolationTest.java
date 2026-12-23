@@ -122,7 +122,7 @@ class UserManagementAndDemoIsolationTest {
             """;
         mockMvc.perform(post("/api/v1/admin/users/invitations")
                         .cookie(adminCookie)
-                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(inviteOwner))
                 .andExpect(status().isForbidden());
@@ -138,7 +138,7 @@ class UserManagementAndDemoIsolationTest {
             """;
         MvcResult res = mockMvc.perform(post("/api/v1/admin/users/invitations")
                         .cookie(adminCookie)
-                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(inviteStaff))
                 .andExpect(status().isCreated())
@@ -174,7 +174,7 @@ class UserManagementAndDemoIsolationTest {
         // OWNER cannot disable own account
         mockMvc.perform(patch("/api/v1/admin/users/" + owner.getId() + "/status")
                         .cookie(ownerCookie)
-                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"DISABLED\"}"))
                 .andExpect(status().isBadRequest());
@@ -197,7 +197,7 @@ class UserManagementAndDemoIsolationTest {
         // Demo admin cannot invite real users
         mockMvc.perform(post("/api/v1/admin/users/invitations")
                         .cookie(admCookie)
-                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"X\",\"lastName\":\"Y\",\"email\":\"x@y.com\",\"roleCodes\":[\"STAFF\"]}"))
                 .andExpect(status().isForbidden());
