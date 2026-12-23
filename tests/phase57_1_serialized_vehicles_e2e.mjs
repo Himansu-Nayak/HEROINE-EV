@@ -77,6 +77,8 @@ async function run() {
     await page.fill('input[placeholder="Replacement reason *"]', 'Playwright battery swap');
     await page.click('button:has-text("Record Component Swap")');
     await page.waitForSelector(`text=BATTERY swapped on ${testVin}`, { timeout: 10000 });
+    await page.waitForSelector('text=REPLACED', { timeout: 10000 });
+    await page.waitForSelector('text=COMPONENT_SWAPPED', { timeout: 10000 });
     const detailText = await page.locator('body').innerText();
     assert.ok(detailText.includes('REPLACED') && detailText.includes('COMPONENT_SWAPPED'), 'Component & movement history must be visible');
     assert.ok(detailText.includes('BALANCED'), 'Reconciliation status must be BALANCED');
