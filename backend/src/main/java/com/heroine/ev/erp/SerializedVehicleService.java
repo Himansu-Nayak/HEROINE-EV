@@ -699,9 +699,10 @@ public class SerializedVehicleService {
             discrepancies.add(inactiveWh + " active vehicle(s) assigned to missing or inactive warehouse");
         }
 
+        String skuActivePredicate = demo ? "" : "s.active = FALSE OR ";
         long invalidSku = countQuery(
                 "SELECT COUNT(*) FROM " + t.vehicles + " v LEFT JOIN " + t.skus + " s ON s.id = v.sku_id " +
-                "WHERE v.inventory_status NOT IN ('SOLD', 'DELIVERED', 'RETIRED') AND (s.id IS NULL OR s.active = FALSE OR s.serial_tracked = FALSE OR s.category <> 'VEHICLE')"
+                "WHERE v.inventory_status NOT IN ('SOLD', 'DELIVERED', 'RETIRED') AND (s.id IS NULL OR " + skuActivePredicate + "s.serial_tracked = FALSE OR s.category <> 'VEHICLE')"
         );
         if (invalidSku > 0) {
             discrepancies.add(invalidSku + " active vehicle(s) linked to missing, inactive, or non-VEHICLE serial_tracked SKU");
