@@ -45,13 +45,14 @@ DB_HOST="127.0.0.1"
 DB_PORT="5432"
 DB_NAME="heroine_ev_db"
 DB_BACKUP_USER="heroine_backup"
+DB_BACKUP_ENV="$TMP_DIR/db-backup.env"
 EOF
 
 cat > "$TMP_DIR/db-backup.env" << EOF
 PGPASSWORD=test-only-unused
 EOF
 export HEROINE_CONFIG_FILE="$TMP_DIR/deploy.env"
-export HEROINE_DB_BACKUP_ENV="$TMP_DIR/db-backup.env"
+export DB_BACKUP_ENV="$TMP_DIR/db-backup.env"
 export PATH="$MOCK_BIN:$PATH"
 
 make_jar() {
