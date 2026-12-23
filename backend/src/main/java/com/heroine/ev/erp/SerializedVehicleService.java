@@ -27,9 +27,9 @@ public class SerializedVehicleService {
             Map.entry("QC_HOLD", Set.of("DAMAGED", "RETIRED")),
             Map.entry("AVAILABLE", Set.of("RESERVED", "ALLOCATED", "DEMO", "QC_HOLD", "DAMAGED", "SERVICE_HOLD", "RETIRED")),
             Map.entry("RESERVED", Set.of("ALLOCATED", "AVAILABLE", "RETIRED")),
-            Map.entry("ALLOCATED", Set.of("AVAILABLE", "SOLD")),
+            Map.entry("ALLOCATED", Set.of("AVAILABLE")),
             Map.entry("DEMO", Set.of("AVAILABLE", "SERVICE_HOLD", "RETIRED")),
-            Map.entry("SOLD", Set.of("DELIVERED", "RETURNED")),
+            Map.entry("SOLD", Set.of("RETURNED")),
             Map.entry("DELIVERED", Set.of("RETURNED", "SERVICE_HOLD")),
             Map.entry("RETURNED", Set.of("QC_PENDING", "QC_HOLD", "DAMAGED", "RETIRED")),
             Map.entry("DAMAGED", Set.of("SERVICE_HOLD", "QC_PENDING", "RETIRED")),
@@ -152,8 +152,8 @@ public class SerializedVehicleService {
                 this::mapUnit, id
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Vehicle unit not found"));
 
-        List<SerializedVehicleDtos.ComponentHistoryView> components = jdbc.query(
-                "SELECT * FROM " + t.components + " WHERE vehicle_unit_id = ? ORDER BY assigned_at DESC",
+        List<SerializedVehicleDtos.ComponentHistoryView> rawComponents = jdbc.query(
+                "SELECT * FROM " + t.components + " WHERE vehicle_unit_id = ? ORDER BY assigned_at DESC, removed_at DESC",
                 (rs, i) -> new SerializedVehicleDtos.ComponentHistoryView(
                         UUID.fromString(rs.getString("id")),
                         UUID.fromString(rs.getString("vehicle_unit_id")),
@@ -167,6 +167,17 @@ public class SerializedVehicleService {
                 ),
                 id
         );
+        Map<String, SerializedVehicleDtos.ComponentHistoryView> collapsed = new LinkedHashMap<>();
+        for (SerializedVehicleDtos.ComponentHistoryView row : rawComponents) {
+            String key = row.componentType() + "::" + row.serialNumber();
+            SerializedVehicleDtos.ComponentHistoryView existing = collapsed.get(key);
+            if (existing == null) {
+                collapsed.put(key, row);
+            } else if (existing.active() && !row.active()) {
+                collapsed.put(key, row);
+            }
+        }
+        List<SerializedVehicleDtos.ComponentHistoryView> components = new ArrayList<>(collapsed.values());
 
         List<SerializedVehicleDtos.VehicleHistoryView> history = jdbc.query(
                 "SELECT * FROM " + t.history + " WHERE vehicle_unit_id = ? ORDER BY created_at DESC",
@@ -328,10 +339,10 @@ public class SerializedVehicleService {
             throw new BadRequestException("Phase 57.1 supports WAREHOUSE custody only for internal warehouse transfers");
         }
 
-        if (!"AVAILABLE".equals(current.inventoryStatus()) || !"PASSED".equals(current.qualityStatus())) {
-            throw new BadRequestException("Only AVAILABLE units with PASSED quality status may be transferred between warehouses (current: "
-                    + current.inventoryStatus() + " / " + current.qualityStatus() + ")");
+        if ("AVAILABLE".equals(current.inventoryStatus()) && !"PASSED".equals(current.qualityStatus())) {
+            throw new BadRequestException("AVAILABLE unit must have PASSED quality status before warehouse transfer");
         }
+        int[] bucket = bucketDeltasForStatus(current.inventoryStatus());
 
         String targetCode = req.targetWarehouseCode().trim().toUpperCase(Locale.ROOT);
         var targetWh = jdbc.query(
@@ -353,12 +364,14 @@ public class SerializedVehicleService {
                 targetWhId, req.locationLabel(), targetWhId, targetWhName, now, id
         );
 
-        applyStockDeltas(t, current.warehouseId(), current.skuId(), -1, 0, 0, 0, 0,
+        applyStockDeltas(t, current.warehouseId(), current.skuId(),
+                -bucket[0], -bucket[1], -bucket[2], -bucket[3], -bucket[4],
                 "TRANSFER_OUT", "SERIALIZED_VEHICLE", current.assetCode(),
-                "Transferred " + current.vin() + " to " + targetCode, actorId, demo, now);
-        applyStockDeltas(t, targetWhId, current.skuId(), 1, 0, 0, 0, 0,
+                "Transferred " + current.vin() + " (" + current.inventoryStatus() + ") to " + targetCode, actorId, demo, now);
+        applyStockDeltas(t, targetWhId, current.skuId(),
+                bucket[0], bucket[1], bucket[2], bucket[3], bucket[4],
                 "TRANSFER_IN", "SERIALIZED_VEHICLE", current.assetCode(),
-                "Received " + current.vin() + " from " + current.warehouseCode(), actorId, demo, now);
+                "Received " + current.vin() + " (" + current.inventoryStatus() + ") from " + current.warehouseCode(), actorId, demo, now);
 
         insertHistory(t, id, "TRANSFERRED", current.warehouseId(), targetWhId, current.inventoryStatus(),
                 current.inventoryStatus(), current.qualityStatus(), current.qualityStatus(),
@@ -389,6 +402,7 @@ public class SerializedVehicleService {
         int dDemo = 0;
 
         boolean wasQcHoldBucket = QC_BUCKET_STATUSES.contains(current.inventoryStatus());
+        boolean wasDamagedBucket = Set.of("DAMAGED", "SERVICE_HOLD").contains(current.inventoryStatus());
 
         if ("HOLD".equals(action)) {
             if (Set.of("SOLD", "DELIVERED", "RETIRED", "RESERVED", "ALLOCATED").contains(current.inventoryStatus())) {
@@ -398,6 +412,7 @@ public class SerializedVehicleService {
             nextStatus = "QC_HOLD";
             eventType = "QC_HOLD";
             dQcHold = wasQcHoldBucket ? 0 : 1;
+            dDamaged = wasDamagedBucket ? -1 : 0;
             dDemo = "DEMO".equals(current.inventoryStatus()) ? -1 : 0;
         } else if ("FAIL".equals(action)) {
             if (Set.of("SOLD", "DELIVERED", "RETIRED").contains(current.inventoryStatus())) {
@@ -408,18 +423,18 @@ public class SerializedVehicleService {
             eventType = "QC_FAILED";
             dQcHold = wasQcHoldBucket ? -1 : 0;
             dDemo = "DEMO".equals(current.inventoryStatus()) ? -1 : 0;
-            dDamaged = Set.of("DAMAGED", "SERVICE_HOLD").contains(current.inventoryStatus()) ? 0 : 1;
+            dDamaged = wasDamagedBucket ? 0 : 1;
         } else if ("RELEASE".equals(action)) {
             if ("FAILED".equals(current.qualityStatus())) {
                 throw new BadRequestException("FAILED quality unit cannot be released directly to AVAILABLE; re-inspect via QC_PENDING first");
             }
-            if (!"HOLD".equals(current.qualityStatus()) && !"PENDING".equals(current.qualityStatus())) {
-                throw new BadRequestException("Unit is not in HOLD or PENDING quality state");
+            if (!wasQcHoldBucket || (!"HOLD".equals(current.qualityStatus()) && !"PENDING".equals(current.qualityStatus()))) {
+                throw new BadRequestException("Unit must be in a QC bucket (RECEIVED/QC_PENDING/QC_HOLD/RETURNED) with HOLD or PENDING quality state");
             }
             nextQuality = "PASSED";
             nextStatus = "AVAILABLE";
             eventType = "QC_RELEASED";
-            dQcHold = wasQcHoldBucket ? -1 : 0;
+            dQcHold = -1;
         } else {
             throw new BadRequestException("Quality action must be HOLD, RELEASE, or FAIL");
         }
@@ -455,6 +470,17 @@ public class SerializedVehicleService {
         SerializedVehicleDtos.VehicleUnitView current = lockAndLoadUnit(t, id);
         String nextStatus = req.targetStatus().trim().toUpperCase(Locale.ROOT);
 
+        if ((req.ownershipType() != null && !req.ownershipType().isBlank())
+                || (req.ownerPartyName() != null && !req.ownerPartyName().isBlank())
+                || (req.custodianType() != null && !req.custodianType().isBlank())
+                || (req.custodianName() != null && !req.custodianName().isBlank())) {
+            throw new BadRequestException("Ownership and custody cannot be modified via generic status transition");
+        }
+        if (Set.of("SOLD", "DELIVERED", "IN_TRANSIT", "DEALER_RECEIVED", "CUSTOMER_OWNED").contains(nextStatus)) {
+            throw new BadRequestException("Direct manual transition to " + nextStatus
+                    + " is disabled in Phase 57.1; use an authorized sales-order or delivery workflow");
+        }
+
         Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(current.inventoryStatus(), Set.of());
         if (!allowed.contains(nextStatus)) {
             throw new BadRequestException("Invalid or unsupported Phase 57.1 lifecycle transition: " + current.inventoryStatus() + " -> " + nextStatus);
@@ -462,14 +488,7 @@ public class SerializedVehicleService {
         if ("AVAILABLE".equals(nextStatus) && !"PASSED".equals(current.qualityStatus())) {
             throw new BadRequestException("Quality status must be PASSED before unit can become AVAILABLE");
         }
-        if (Set.of("SOLD", "DELIVERED").contains(nextStatus) && (req.referenceCode() == null || req.referenceCode().isBlank())) {
-            throw new BadRequestException("Transition to " + nextStatus + " requires a valid source transaction/handover referenceCode");
-        }
 
-        // Phase 57.1: prevent ownership escalation to CUSTOMER_OWNED/DEALER_HELD/DISTRIBUTOR_HELD
-        String nextOwnershipType = normalizeOrDefault(req.ownershipType(), current.ownershipType(), ALLOWED_PHASE_57_1_OWNERSHIP, "ownershipType");
-        String nextOwnerParty = (req.ownerPartyName() == null || req.ownerPartyName().isBlank())
-                ? current.ownerPartyName() : req.ownerPartyName().trim();
         Timestamp now = Timestamp.from(Instant.now());
 
         int dOnHand = 0, dReserved = 0, dDamaged = 0, dQcHold = 0, dDemo = 0;
@@ -524,8 +543,8 @@ public class SerializedVehicleService {
 
         jdbc.update(
                 "UPDATE " + t.vehicles + " SET inventory_status = ?, quality_status = ?, " +
-                "ownership_type = ?, owner_party_name = ?, version = version + 1, updated_at = ? WHERE id = ?",
-                nextStatus, nextQuality, nextOwnershipType, nextOwnerParty, now, id
+                "version = version + 1, updated_at = ? WHERE id = ?",
+                nextStatus, nextQuality, now, id
         );
 
         if (dOnHand != 0 || dReserved != 0 || dDamaged != 0 || dQcHold != 0 || dDemo != 0) {
@@ -571,11 +590,20 @@ public class SerializedVehicleService {
             throw new ConflictException(type + " serial already assigned to another unit: " + nextSerial);
         }
 
+        String oldSerial = switch (type) {
+            case "MOTOR" -> current.motorSerial();
+            case "BATTERY" -> current.batterySerial();
+            default -> current.chargerSerial();
+        };
+
         Timestamp now = Timestamp.from(Instant.now());
-        jdbc.update(
-                "UPDATE " + t.components + " SET active = FALSE, removed_at = ? WHERE vehicle_unit_id = ? AND component_type = ? AND active = TRUE",
-                now, id, type
-        );
+        if (oldSerial != null && !oldSerial.isBlank()) {
+            jdbc.update(
+                    "INSERT INTO " + t.components + " (id, vehicle_unit_id, component_type, serial_number, active, assigned_at, removed_at, reason, actor_user_id) " +
+                    "VALUES (?, ?, ?, ?, FALSE, ?, ?, ?, ?)",
+                    UUID.randomUUID(), id, type, oldSerial, now, now, "REPLACED: " + req.reason().trim(), actorId
+            );
+        }
         insertComponent(t, id, type, nextSerial, req.reason().trim(), actorId, now);
 
         try {
@@ -779,6 +807,17 @@ public class SerializedVehicleService {
                     UUID.randomUUID(), moveNo, whId, skuId, movementType, dOnHand, dReserved, dDamaged, dQcHold, dDemo, refType, refId, reason, actorId, now
             );
         }
+    }
+
+    private int[] bucketDeltasForStatus(String status) {
+        return switch (status) {
+            case "AVAILABLE" -> new int[]{1, 0, 0, 0, 0};
+            case "RESERVED", "ALLOCATED" -> new int[]{1, 1, 0, 0, 0};
+            case "RECEIVED", "QC_PENDING", "QC_HOLD", "RETURNED" -> new int[]{1, 0, 0, 1, 0};
+            case "DAMAGED", "SERVICE_HOLD" -> new int[]{1, 0, 1, 0, 0};
+            case "DEMO" -> new int[]{1, 0, 0, 0, 1};
+            default -> throw new BadRequestException("Warehouse transfer is not supported for unit in status: " + status);
+        };
     }
 
     private void insertComponent(SchemaTables t, UUID unitId, String type, String serial, String reason, UUID actorId, Timestamp now) {

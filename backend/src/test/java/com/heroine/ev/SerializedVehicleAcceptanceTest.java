@@ -220,6 +220,13 @@ class SerializedVehicleAcceptanceTest {
                         .content("{\"targetStatus\":\"DEMO\",\"notes\":\"Assign to demo\",\"ownershipType\":\"CUSTOMER_OWNED\"}"))
                 .andExpect(status().isBadRequest());
 
+        // Ownership mutation via generic status request must be rejected (even COMPANY_OWNED -> CONSIGNMENT or ownerPartyName change)
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"DEMO\",\"notes\":\"Ownership escalation\",\"ownershipType\":\"CONSIGNMENT\",\"ownerPartyName\":\"External Party\"}"))
+                .andExpect(status().isBadRequest());
+
         // RESERVED -> ALLOCATED -> AVAILABLE -> RESERVED -> ALLOCATED
         for (String st : List.of("RESERVED", "ALLOCATED", "AVAILABLE", "RESERVED", "ALLOCATED")) {
             mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
@@ -230,7 +237,7 @@ class SerializedVehicleAcceptanceTest {
                     .andExpect(jsonPath("$.data.inventoryStatus").value(st));
         }
 
-        // SOLD without referenceCode fails; with referenceCode succeeds
+        // Direct manual SOLD / DELIVERED transitions with arbitrary or missing referenceCode are rejected in Phase 57.1.3
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -240,18 +247,20 @@ class SerializedVehicleAcceptanceTest {
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"targetStatus\":\"SOLD\",\"referenceCode\":\"ORD-5712-01\",\"notes\":\"Sold\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.inventoryStatus").value("SOLD"));
+                        .content("{\"targetStatus\":\"SOLD\",\"referenceCode\":\"ORD-5712-01\",\"notes\":\"Arbitrary ref\"}"))
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"targetStatus\":\"DELIVERED\",\"referenceCode\":\"HANDOVER-5712-01\",\"notes\":\"Delivered\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.inventoryStatus").value("DELIVERED"));
+                        .content("{\"targetStatus\":\"DELIVERED\",\"referenceCode\":\"HANDOVER-5712-01\",\"notes\":\"Arbitrary ref\"}"))
+                .andExpect(status().isBadRequest());
 
-        // DELIVERED -> RETURNED -> QC_HOLD -> QC RELEASE
+        // Simulate an authorized sales-order delivery in test DB, then verify DELIVERED -> RETURNED -> QC RELEASE
+        jdbc.update("UPDATE serialized_vehicles SET inventory_status = 'DELIVERED' WHERE id = ?", UUID.fromString(unitIds.get(3)));
+        jdbc.update("UPDATE warehouse_stock_balances SET on_hand_qty = on_hand_qty - 1, reserved_qty = reserved_qty - 1 WHERE warehouse_id = (SELECT warehouse_id FROM serialized_vehicles WHERE id = ?) AND sku_id = (SELECT sku_id FROM serialized_vehicles WHERE id = ?)",
+                UUID.fromString(unitIds.get(3)), UUID.fromString(unitIds.get(3)));
+
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -267,13 +276,42 @@ class SerializedVehicleAcceptanceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
 
-        // Unit #5 DEMO status updates demo_qty cleanly
+        // Unit #5 DEMO status updates demo_qty cleanly, and DEMO -> HOLD -> RELEASE + bucket-aware transfers work
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"targetStatus\":\"DEMO\",\"notes\":\"Showroom demo unit\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.inventoryStatus").value("DEMO"));
+
+        // Bucket-aware transfer of DEMO unit to WH-5711-DST and back
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/transfer")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetWarehouseCode\":\"WH-5711-DST\",\"notes\":\"Demo bucket transfer\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("DEMO"))
+                .andExpect(jsonPath("$.data.warehouseCode").value("WH-5711-DST"));
+
+        // QC FAIL -> DAMAGED -> HOLD transfers damaged_qty to qc_hold_qty cleanly without double-counting
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"FAIL\",\"reason\":\"Scratch on panel\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("DAMAGED"));
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"HOLD\",\"reason\":\"Re-inspect damaged unit\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("QC_HOLD"));
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RELEASE\",\"reason\":\"Repaired and passed\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
 
         // 18 & 19. Component history survives retirement & hard delete is blocked by FK RESTRICT
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/components/swap")

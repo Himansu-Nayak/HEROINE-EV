@@ -19,8 +19,6 @@ const INVENTORY_STATUSES = [
   'AVAILABLE',
   'RESERVED',
   'ALLOCATED',
-  'IN_TRANSIT',
-  'DEALER_RECEIVED',
   'DEMO',
   'SOLD',
   'DELIVERED',
@@ -550,34 +548,42 @@ export default function SerializedVehicleRegistryPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <form onSubmit={handleTransfer} className="p-4 rounded-xl bg-[#0E0E0E] border border-surface-border space-y-3">
               <h3 className="text-xs font-badge-pill uppercase text-pure-white">Warehouse Transfer</h3>
-              <select
-                value={transferWh}
-                onChange={(e) => setTransferWh(e.target.value)}
-                className="w-full px-3 py-2 rounded-full bg-[#111111] border border-surface-border text-xs text-pure-white"
-              >
-                <option value="">Select target warehouse</option>
-                {warehouses
-                  .filter((w) => w.code !== detail.unit.warehouseCode)
-                  .map((w) => (
-                    <option key={w.id} value={w.code}>
-                      {w.code} — {w.name}
-                    </option>
-                  ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Transfer notes *"
-                value={transferNotes}
-                onChange={(e) => setTransferNotes(e.target.value)}
-                className="w-full px-3 py-2 rounded-full bg-[#111111] border border-surface-border text-xs text-pure-white"
-              />
-              <button
-                type="submit"
-                disabled={!transferWh || !transferNotes.trim()}
-                className="w-full py-2 rounded-full bg-primary text-deep-black text-[10px] font-badge-pill uppercase cursor-pointer disabled:opacity-40"
-              >
-                Transfer Unit
-              </button>
+              {['SOLD', 'DELIVERED', 'RETIRED'].includes(detail.unit.inventoryStatus) ? (
+                <p className="text-xs text-telemetry-muted">
+                  Warehouse transfer is disabled for {detail.unit.inventoryStatus} units.
+                </p>
+              ) : (
+                <>
+                  <select
+                    value={transferWh}
+                    onChange={(e) => setTransferWh(e.target.value)}
+                    className="w-full px-3 py-2 rounded-full bg-[#111111] border border-surface-border text-xs text-pure-white"
+                  >
+                    <option value="">Select target warehouse</option>
+                    {warehouses
+                      .filter((w) => w.code !== detail.unit.warehouseCode)
+                      .map((w) => (
+                        <option key={w.id} value={w.code}>
+                          {w.code} — {w.name}
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Transfer notes *"
+                    value={transferNotes}
+                    onChange={(e) => setTransferNotes(e.target.value)}
+                    className="w-full px-3 py-2 rounded-full bg-[#111111] border border-surface-border text-xs text-pure-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!transferWh || !transferNotes.trim()}
+                    className="w-full py-2 rounded-full bg-primary text-deep-black text-[10px] font-badge-pill uppercase cursor-pointer disabled:opacity-40"
+                  >
+                    Transfer Unit
+                  </button>
+                </>
+              )}
             </form>
 
             <div className="p-4 rounded-xl bg-[#0E0E0E] border border-surface-border space-y-3">

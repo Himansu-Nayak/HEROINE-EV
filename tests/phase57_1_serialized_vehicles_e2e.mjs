@@ -84,6 +84,20 @@ async function run() {
     assert.ok(detailText.includes('BALANCED'), 'Reconciliation status must be BALANCED');
     results.push('swap-history-reconcile: PASS');
 
+    // 7b. Fail QC -> verify Release QC rejection -> bucket-aware DAMAGED transfer back to source
+    await page.fill('input[placeholder="Inspection reason / notes"]', 'Playwright QC fail check');
+    await page.click('button:has-text("Fail QC")');
+    await page.waitForSelector('text=Quality action FAIL applied', { timeout: 10000 });
+    await page.click('button:has-text("Release QC")');
+    await page.waitForSelector('[role="alert"]:has-text("FAILED quality unit cannot be released directly to AVAILABLE")', { timeout: 10000 });
+    await page.selectOption('form:has-text("Warehouse Transfer") select', SOURCE_WAREHOUSE);
+    await page.fill('input[placeholder="Transfer notes *"]', 'Playwright damaged bucket transfer');
+    await page.click('button:has-text("Transfer Unit")');
+    await page.waitForSelector(`text=Transferred ${testVin} to ${SOURCE_WAREHOUSE}`, { timeout: 10000 });
+    const postDamagedText = await page.locator('body').innerText();
+    assert.ok(postDamagedText.includes('BALANCED'), 'Reconciliation status must remain BALANCED after DAMAGED transfer');
+    results.push('qc-fail-release-reject-and-damaged-transfer: PASS');
+
     // 8. Verify desktop, tablet, and mobile viewports with authenticated session
     for (const vp of [
       { name: 'desktop', width: 1440, height: 900 },

@@ -38,10 +38,10 @@ public class SerializedHistoryImmutabilityGuard {
             RETURNS TRIGGER AS $$
             BEGIN
                 IF TG_OP = 'DELETE' THEN
-                    RAISE EXCEPTION 'Immutable serialized vehicle audit/component history cannot be deleted (%)', TG_TABLE_NAME;
+                    RAISE EXCEPTION 'Immutable serialized vehicle/component history cannot be deleted (%)', TG_TABLE_NAME;
                 END IF;
-                IF TG_OP = 'UPDATE' AND TG_TABLE_NAME LIKE '%history' THEN
-                    RAISE EXCEPTION 'Immutable serialized vehicle history cannot be modified (%)', TG_TABLE_NAME;
+                IF TG_OP = 'UPDATE' THEN
+                    RAISE EXCEPTION 'Immutable serialized vehicle/component history cannot be modified (%)', TG_TABLE_NAME;
                 END IF;
                 RETURN NEW;
             END;
@@ -50,11 +50,13 @@ public class SerializedHistoryImmutabilityGuard {
 
         for (String[] target : new String[][]{
                 {"trg_svh_immutable", "serialized_vehicle_history"},
-                {"trg_svc_no_delete", "serialized_vehicle_components"},
+                {"trg_svc_immutable", "serialized_vehicle_components"},
                 {"trg_demo_svh_immutable", "demo_workspace.demo_serialized_vehicle_history"},
-                {"trg_demo_svc_no_delete", "demo_workspace.demo_serialized_vehicle_components"}
+                {"trg_demo_svc_immutable", "demo_workspace.demo_serialized_vehicle_components"}
         }) {
             jdbc.execute("DROP TRIGGER IF EXISTS " + target[0] + " ON " + target[1]);
+            jdbc.execute("DROP TRIGGER IF EXISTS trg_svc_no_delete ON " + target[1]);
+            jdbc.execute("DROP TRIGGER IF EXISTS trg_demo_svc_no_delete ON " + target[1]);
             jdbc.execute("CREATE TRIGGER " + target[0] + " BEFORE UPDATE OR DELETE ON " + target[1]
                     + " FOR EACH ROW EXECUTE FUNCTION prevent_serialized_history_mutation()");
         }

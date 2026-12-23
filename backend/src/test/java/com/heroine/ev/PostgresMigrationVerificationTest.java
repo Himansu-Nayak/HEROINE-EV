@@ -181,25 +181,77 @@ class PostgresMigrationVerificationTest {
 
         UUID unitId = serializedVehicleService.listVehicles("PG-VIN-0001", null, null, null, null, 0, 10, false)
                 .items().getFirst().id();
+
+        // 1. QC_PENDING -> HOLD -> transfer QC_HOLD bucket -> RELEASE -> transfer AVAILABLE
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("HOLD", "PG QC Hold", null), actorId, false);
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG QC_HOLD Transfer"), actorId, false);
+        assertTrue(serializedVehicleService.reconcile(false).balanced());
+
         serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "PG QC Passed", null), actorId, false);
-        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG Transfer"), actorId, false);
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-SRC", null, "WAREHOUSE", null, null, "PG AVAILABLE Transfer"), actorId, false);
+
+        // 2. Ownership mutation rejection & arbitrary SOLD/DELIVERED reference rejection
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.transitionStatus(
+                unitId, new SerializedVehicleDtos.TransitionStatusRequest("DEMO", "Escalate ownership", null, null, null, "CONSIGNMENT", "External"), actorId, false));
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.transitionStatus(
+                unitId, new SerializedVehicleDtos.TransitionStatusRequest("SOLD", "Manual sale", "ORD-FAKE-01", null, null, null, null), actorId, false));
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.transitionStatus(
+                unitId, new SerializedVehicleDtos.TransitionStatusRequest("DELIVERED", "Manual delivery", "DEL-FAKE-01", null, null, null, null), actorId, false));
+
+        // 3. RESERVED -> transfer RESERVED bucket -> AVAILABLE -> DEMO -> transfer DEMO bucket -> DAMAGED -> HOLD -> RELEASE
+        serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("RESERVED", "Reserve", null, null, null, null, null), actorId, false);
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG RESERVED Transfer"), actorId, false);
+        serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("AVAILABLE", "Unreserve", null, null, null, null, null), actorId, false);
+        serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("DEMO", "Demo", null, null, null, null, null), actorId, false);
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-SRC", null, "WAREHOUSE", null, null, "PG DEMO Transfer"), actorId, false);
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("FAIL", "PG Fail", null), actorId, false);
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.applyQualityAction(
+                unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "Should fail", null), actorId, false));
+        serializedVehicleService.transferVehicle(unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-DST", null, "WAREHOUSE", null, null, "PG DAMAGED Transfer"), actorId, false);
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("HOLD", "Move damaged to QC hold", null), actorId, false);
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "Pass after repair", null), actorId, false);
+
+        // 4. Component swap (append-only) retains old & new serials cleanly
+        serializedVehicleService.swapComponent(unitId, new SerializedVehicleDtos.SwapComponentRequest("BATTERY", "PG-BAT-SWAP-1", "PG Swap"), actorId, false);
+        var detail = serializedVehicleService.getDetail(unitId, false);
+        assertTrue(detail.components().stream().anyMatch(c -> "PG-BAT-SWAP-1".equals(c.serialNumber()) && c.active()));
+        assertTrue(detail.components().stream().anyMatch(c -> !c.active()));
+
+        // 5. Return from SOLD/DELIVERED -> QC_PENDING -> RELEASE, plus RETIRED transfer rejection
+        jdbc.update("UPDATE serialized_vehicles SET inventory_status = 'SOLD' WHERE id = ?", unitId);
+        jdbc.update("UPDATE warehouse_stock_balances SET on_hand_qty = on_hand_qty - 1 WHERE warehouse_id = (SELECT warehouse_id FROM serialized_vehicles WHERE id = ?) AND sku_id = (SELECT sku_id FROM serialized_vehicles WHERE id = ?)", unitId, unitId);
+        serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("RETURNED", "Returned from SOLD", "RET-PG-1", null, null, null, null), actorId, false);
+        serializedVehicleService.applyQualityAction(unitId, new SerializedVehicleDtos.QualityActionRequest("RELEASE", "Pass return", null), actorId, false);
+        serializedVehicleService.transitionStatus(unitId, new SerializedVehicleDtos.TransitionStatusRequest("RETIRED", "Retire unit", null, null, null, null, null), actorId, false);
+        assertThrows(BadRequestException.class, () -> serializedVehicleService.transferVehicle(
+                unitId, new SerializedVehicleDtos.TransferVehicleRequest("PG-WH-SRC", null, "WAREHOUSE", null, null, "Should fail retired"), actorId, false));
 
         var rec = serializedVehicleService.reconcile(false);
         assertTrue(rec.balanced(), "PostgreSQL 17 serialized reconciliation should be balanced: " + rec.discrepancies());
 
-        // Demo workspace seeded reconciliation & isolation check on real PostgreSQL 17
+        // 6. Demo workspace seeded reconciliation & isolation check on real PostgreSQL 17
         var demoRec = serializedVehicleService.reconcile(true);
         assertTrue(demoRec.balanced(), "Seeded demo workspace must reconcile cleanly: " + demoRec.discrepancies());
 
         var demoPage = serializedVehicleService.listVehicles("PG-VIN-0001", null, null, null, null, 0, 10, true);
         assertEquals(0, demoPage.totalItems(), "Demo workspace must not see production PG-VIN-0001");
 
-        // Negative test: PostgreSQL immutability trigger blocks DELETE & UPDATE on history tables
+        // 7. Negative tests: Flyway-installed PostgreSQL immutability triggers block BOTH UPDATE & DELETE on all 4 history/component tables
         assertThrows(Exception.class, () ->
                 jdbc.update("DELETE FROM serialized_vehicle_history WHERE vehicle_unit_id = ?", unitId));
         assertThrows(Exception.class, () ->
                 jdbc.update("UPDATE serialized_vehicle_history SET notes = 'tampered' WHERE vehicle_unit_id = ?", unitId));
         assertThrows(Exception.class, () ->
                 jdbc.update("DELETE FROM serialized_vehicle_components WHERE vehicle_unit_id = ?", unitId));
+        assertThrows(Exception.class, () ->
+                jdbc.update("UPDATE serialized_vehicle_components SET reason = 'tampered' WHERE vehicle_unit_id = ?", unitId));
+        assertThrows(Exception.class, () ->
+                jdbc.update("DELETE FROM demo_workspace.demo_serialized_vehicle_history WHERE id = '00000000-0000-4000-8000-00000000de21'"));
+        assertThrows(Exception.class, () ->
+                jdbc.update("UPDATE demo_workspace.demo_serialized_vehicle_history SET notes = 'tampered' WHERE id = '00000000-0000-4000-8000-00000000de21'"));
+        assertThrows(Exception.class, () ->
+                jdbc.update("DELETE FROM demo_workspace.demo_serialized_vehicle_components WHERE id = '00000000-0000-4000-8000-00000000de11'"));
+        assertThrows(Exception.class, () ->
+                jdbc.update("UPDATE demo_workspace.demo_serialized_vehicle_components SET reason = 'tampered' WHERE id = '00000000-0000-4000-8000-00000000de11'"));
     }
 }

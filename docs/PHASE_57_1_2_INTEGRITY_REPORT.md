@@ -9,10 +9,10 @@
 ## 1. Bugs Found & Root Causes
 
 1. **`RETURNED` Stock Classification Gap**: `RETURNED` incremented `qc_hold_qty +1` on transition, but `applyQualityAction` and `reconcile()` did not treat `RETURNED` as a QC-hold bucket. Fixed via `QC_BUCKET_STATUSES = Set.of("RECEIVED", "QC_PENDING", "QC_HOLD", "RETURNED")` across `applyQualityAction`, `transitionStatus`, and `reconcile()`.
-2. **Unsupported Phase 57.1 Transitions**: `ALLOWED_TRANSITIONS` previously allowed manual jumps to `IN_TRANSIT` and `DEALER_RECEIVED`, and unreferenced `SOLD`/`DELIVERED`. Removed `IN_TRANSIT`/`DEALER_RECEIVED` until partner logistics Phase 57.2, and required non-blank `referenceCode` for `SOLD`/`DELIVERED`.
+2. **Unsupported Phase 57.1 Transitions**: `ALLOWED_TRANSITIONS` previously allowed manual jumps to `IN_TRANSIT` and `DEALER_RECEIVED`, and unreferenced `SOLD`/`DELIVERED`. Removed `IN_TRANSIT`/`DEALER_RECEIVED` until partner logistics Phase 57.2 (and in Phase 57.1.3 disabled direct manual `SOLD`/`DELIVERED` transitions pending sales-order/delivery workflows).
 3. **Demo Stock Imbalance in `V17`**: Seeded `demo_stock_balances` had `on_hand_qty=14, reserved_qty=2` while only 2 demo scooters were seeded. Aligned `V17` demo stock (`on_hand=2, qc_hold=1, available=1`) + added `demo_qty` column (`available = on_hand - reserved - damaged - qc_hold - demo_qty`).
 4. **Optional SKU on Registration**: `sku_id` was nullable. Made `sku_id NOT NULL` in `V17` and enforced active `VEHICLE` `serial_tracked = TRUE` SKU validation.
-5. **History Mutability**: `ON DELETE RESTRICT` alone did not block individual `DELETE`/`UPDATE` on history rows. Added `SerializedHistoryImmutabilityGuard` installing PostgreSQL `BEFORE UPDATE OR DELETE` triggers on `serialized_vehicle_history`, `serialized_vehicle_components`, and `demo_workspace` equivalents.
+5. **History Mutability**: `ON DELETE RESTRICT` alone did not block individual `DELETE`/`UPDATE` on history rows. Added `SerializedHistoryImmutabilityGuard` (and Flyway `V17_1__SerializedHistoryImmutabilityTriggers` in Phase 57.1.3) installing PostgreSQL `BEFORE UPDATE OR DELETE` triggers on `serialized_vehicle_history`, `serialized_vehicle_components`, and `demo_workspace` equivalents.
 
 ---
 
