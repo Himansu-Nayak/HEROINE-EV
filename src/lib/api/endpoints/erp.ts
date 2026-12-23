@@ -267,6 +267,8 @@ export interface SkuView {
   unitCostPaise: number;
   sellingPricePaise: number;
   reorderThreshold: number;
+  taxRateBps?: number;
+  serialTracked?: boolean;
 }
 
 export interface SupplierView {

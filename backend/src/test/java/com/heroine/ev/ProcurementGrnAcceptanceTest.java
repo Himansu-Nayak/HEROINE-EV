@@ -2,20 +2,24 @@ package com.heroine.ev;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.heroine.ev.common.security.SessionService;
+import com.heroine.ev.common.security.TokenHashUtil;
+import com.heroine.ev.erp.ErpDtos;
 import com.heroine.ev.erp.ProcurementGrnService;
 import com.heroine.ev.erp.WarehouseInventoryService;
-import com.heroine.ev.erp.ErpDtos;
+import com.heroine.ev.identity.*;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,23 +34,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProcurementGrnAcceptanceTest {
 
     @Autowired private MockMvc mockMvc;
-    @Autowired private JdbcTemplate jdbc;
-    @Autowired private SessionService sessionService;
+    @Autowired private UserRepository userRepository;
+    @Autowired private RoleRepository roleRepository;
+    @Autowired private AuthSessionRepository sessionRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private WarehouseInventoryService warehouseInventoryService;
     @Autowired private ProcurementGrnService grnService;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private Cookie issueSessionCookie(String email, String roleCode) {
-        UUID userId = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO users (id, email, normalized_email, password_hash, first_name, last_name, phone, email_verified, status, failed_login_attempts, created_at, updated_at) " +
-                "VALUES (?, ?, ?, 'hash', 'Test', ?, '+919000000001', TRUE, 'ACTIVE', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                userId, email, email, roleCode
-        );
-        UUID roleId = jdbc.queryForObject("SELECT id FROM roles WHERE code = ?", UUID.class, roleCode);
-        jdbc.update("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, roleId);
-        String rawToken = sessionService.createSession(userId, "127.0.0.1", "JUnit");
-        return new Cookie("HEROINE_SESSION", rawToken);
+        User user = userRepository.findWithRolesByNormalizedEmail(email.toLowerCase()).orElseGet(() -> {
+            Role role = roleRepository.findByCode(roleCode).orElseThrow();
+            User u = new User();
+            u.setFirstName("Test");
+            u.setLastName(roleCode);
+            u.setEmail(email);
+            u.setNormalizedEmail(email.toLowerCase());
+            u.setPasswordHash(passwordEncoder.encode("StrongPass!2026"));
+            u.setStatus("ACTIVE");
+            u.setEmailVerified(true);
+            u.setDemo(false);
+            u.setRoles(Set.of(role));
+            return userRepository.save(u);
+        });
+        String raw = TokenHashUtil.generateSecureToken();
+        AuthSession session = new AuthSession();
+        session.setUser(user);
+        session.setTokenHash(TokenHashUtil.sha256Hex(raw));
+        session.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
+        sessionRepository.save(session);
+        return new Cookie("HEROINE_SESSION", raw);
     }
 
     @Test
