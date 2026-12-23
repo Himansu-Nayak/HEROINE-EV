@@ -80,9 +80,11 @@ public class SecurityConfig {
                                 "/api/v1/auth/resend-verification",
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/reset-password",
+                                "/api/v1/auth/accept-invitation",
+                                "/api/v1/auth/bootstrap-owner",
                                 "/api/v1/auth/logout"
                         ).permitAll()
-                        .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "DEALER_ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasAnyRole("OWNER", "SUPER_ADMIN", "ADMIN", "DEALER_ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(sessionAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(csrfHeaderFilter, SessionAuthFilter.class);

@@ -8,6 +8,7 @@ export interface AuthUserView {
   phone?: string | null;
   status: string;
   emailVerified: boolean;
+  demo?: boolean;
   roles: string[];
   permissions: string[];
   lastLoginAt?: string | null;
@@ -71,6 +72,13 @@ export function resetPassword(token: string, newPassword: string) {
   return apiRequest<null>('/auth/reset-password', {
     method: 'POST',
     body: { token, newPassword },
+  });
+}
+
+export function acceptInvitation(token: string, password: string) {
+  return apiRequest<AuthUserView>('/auth/accept-invitation', {
+    method: 'POST',
+    body: { token, password },
   });
 }
 

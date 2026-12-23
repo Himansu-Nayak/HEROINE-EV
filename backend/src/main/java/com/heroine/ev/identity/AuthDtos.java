@@ -47,6 +47,19 @@ public final class AuthDtos {
             @NotBlank @jakarta.validation.constraints.Pattern(regexp = "^\\d{6}$", message = "6-digit OTP is required") String otpCode
     ) {}
 
+    public record AcceptInvitationRequest(
+            @NotBlank String token,
+            @NotBlank @Size(min = 8, max = 72) String password
+    ) {}
+
+    public record BootstrapOwnerRequest(
+            @NotBlank @Size(min = 1, max = 80) String firstName,
+            @NotBlank @Size(min = 1, max = 80) String lastName,
+            @NotBlank @Email @Size(max = 255) String email,
+            @Size(max = 32) String phone,
+            @NotBlank @Size(min = 8, max = 72) String password
+    ) {}
+
     public record AuthUserView(
             UUID id,
             String firstName,
@@ -57,8 +70,16 @@ public final class AuthDtos {
             boolean emailVerified,
             Set<String> roles,
             Set<String> permissions,
-            Instant lastLoginAt
-    ) {}
+            Instant lastLoginAt,
+            boolean demo
+    ) {
+        public AuthUserView(
+                UUID id, String firstName, String lastName, String email, String phone,
+                String status, boolean emailVerified, Set<String> roles, Set<String> permissions, Instant lastLoginAt
+        ) {
+            this(id, firstName, lastName, email, phone, status, emailVerified, roles, permissions, lastLoginAt, false);
+        }
+    }
 
     public record SessionView(
             UUID id,

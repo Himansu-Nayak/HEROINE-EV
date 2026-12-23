@@ -50,6 +50,9 @@ public class User extends BaseEntity {
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 
+    @Column(name = "is_demo", nullable = false)
+    private boolean demo = false;
+
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts = 0;
 
@@ -88,6 +91,8 @@ public class User extends BaseEntity {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public boolean isEmailVerified() { return emailVerified; }
+    public boolean isDemo() { return demo; }
+    public void setDemo(boolean demo) { this.demo = demo; }
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
     public int getFailedLoginAttempts() { return failedLoginAttempts; }
     public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }

@@ -166,6 +166,30 @@ public class AuthController {
         return ApiResponse.ok(null, "Password updated successfully. Please sign in again.");
     }
 
+    @PostMapping("/accept-invitation")
+    @Operation(summary = "Accept a single-use staff/dealer/finance invitation and set initial password")
+    public ApiResponse<AuthDtos.AuthUserView> acceptInvitation(
+            @Valid @RequestBody AuthDtos.AcceptInvitationRequest request,
+            HttpServletRequest httpReq
+    ) {
+        return ApiResponse.ok(
+                authService.acceptInvitation(request, extractClientIp(httpReq)),
+                "Account activated. You may now sign in with your password."
+        );
+    }
+
+    @PostMapping("/bootstrap-owner")
+    @Operation(summary = "One-time initial OWNER bootstrap (fails once an OWNER exists)")
+    public ApiResponse<AuthDtos.AuthUserView> bootstrapOwner(
+            @Valid @RequestBody AuthDtos.BootstrapOwnerRequest request,
+            HttpServletRequest httpReq
+    ) {
+        return ApiResponse.ok(
+                authService.bootstrapFirstOwner(request, extractClientIp(httpReq)),
+                "Initial OWNER provisioned."
+        );
+    }
+
     @GetMapping("/me")
     @Operation(summary = "Get current authenticated user identity")
     public ApiResponse<AuthDtos.AuthUserView> me(@AuthenticationPrincipal HeroinePrincipal principal) {

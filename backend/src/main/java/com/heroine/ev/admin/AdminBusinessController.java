@@ -11,6 +11,7 @@ import com.heroine.ev.crm.CrmService;
 import com.heroine.ev.dealer.DealerDtos;
 import com.heroine.ev.dealer.DealerRepository;
 import com.heroine.ev.dealer.DealerService;
+import com.heroine.ev.erp.DemoWorkspaceService;
 import com.heroine.ev.identity.UserRepository;
 import com.heroine.ev.notification.NotificationDispatcher;
 import com.heroine.ev.notification.NotificationEvent;
@@ -86,6 +87,7 @@ public class AdminBusinessController {
     private final NotificationMetricsService notificationMetrics;
     private final AuditLogRepository auditLogRepository;
     private final UserRepository userRepository;
+    private final DemoWorkspaceService demoWorkspaceService;
 
     public AdminBusinessController(
             CrmService crmService,
@@ -101,7 +103,8 @@ public class AdminBusinessController {
             NotificationDispatcher notificationDispatcher,
             NotificationMetricsService notificationMetrics,
             AuditLogRepository auditLogRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            DemoWorkspaceService demoWorkspaceService
     ) {
         this.crmService = crmService;
         this.leadRepository = leadRepository;
@@ -117,12 +120,16 @@ public class AdminBusinessController {
         this.notificationMetrics = notificationMetrics;
         this.auditLogRepository = auditLogRepository;
         this.userRepository = userRepository;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @GetMapping("/dashboard/summary")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "Get real database-backed operational summary")
-    public ApiResponse<DashboardSummaryView> dashboardSummary() {
+    public ApiResponse<DashboardSummaryView> dashboardSummary(@AuthenticationPrincipal HeroinePrincipal principal) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(demoWorkspaceService.adminDashboardSummary(), DemoWorkspaceService.DEMO_BANNER);
+        }
         DashboardSummaryView summary = new DashboardSummaryView(
                 leadRepository.count(),
                 leadRepository.countByStatus("NEW"),
@@ -148,7 +155,14 @@ public class AdminBusinessController {
     @GetMapping("/staff")
     @PreAuthorize("hasAuthority('ADMIN_USER_READ')")
     @Operation(summary = "List active staff members for CRM lead assignment")
-    public ApiResponse<List<StaffMemberView>> listStaff() {
+    public ApiResponse<List<StaffMemberView>> listStaff(@AuthenticationPrincipal HeroinePrincipal principal) {
+        if (demoWorkspaceService.isDemo(principal)) {
+            return ApiResponse.ok(List.of(new StaffMemberView(
+                    UUID.fromString("00000000-0000-4000-8000-00000000d001"),
+                    "Demo Staff",
+                    "demo.staff@heroineev.com"
+            )), DemoWorkspaceService.DEMO_BANNER);
+        }
         List<StaffMemberView> staff = userRepository.findAllActiveStaff().stream()
                 .map(u -> {
                     String name = (u.getFirstName() + " " + u.getLastName()).trim();

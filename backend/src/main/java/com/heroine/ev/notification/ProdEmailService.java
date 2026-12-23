@@ -156,6 +156,33 @@ public class ProdEmailService implements EmailService {
         sendContentOrLogUnconfigured("LOGIN_OTP", toEmail, "Your HEROINE-EV sign-in code", textBody, htmlBody);
     }
 
+    @Override
+    public void sendInvitationEmail(String toEmail, String firstName, String rawToken, String roleName) {
+        String safeName = (firstName == null || firstName.isBlank()) ? "Team Member" : firstName.trim();
+        String safeRole = (roleName == null || roleName.isBlank()) ? "Member" : roleName.trim();
+        String acceptUrl = siteUrl + "/account/accept-invitation?token=" + rawToken;
+        String textBody = "Hello " + safeName + ",\n\n"
+                + "You have been invited to HEROINE-EV with the role: " + safeRole + ".\n\n"
+                + "Activate your account and set your password using this single-use link (expires in 48 hours):\n"
+                + acceptUrl + "\n\n"
+                + "If you did not expect this invitation, please ignore this email.\n\n"
+                + "HEROINE-EV | Odisha. Powered by Electric.";
+
+        String escapedName = HtmlUtils.htmlEscape(safeName);
+        String escapedRole = HtmlUtils.htmlEscape(safeRole);
+        String escapedUrl = HtmlUtils.htmlEscape(acceptUrl);
+        String htmlBody = "<!DOCTYPE html><html><body style=\"margin:0;padding:24px;background:#0e0e0e;color:#ffffff;font-family:Arial,sans-serif;\">"
+                + "<div style=\"max-width:520px;margin:0 auto;background:#111111;border:1px solid #262626;border-radius:16px;padding:28px;\">"
+                + "<div style=\"font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#16a66a;font-weight:700;\">HEROINE-EV // ACCOUNT INVITATION</div>"
+                + "<h1 style=\"font-size:20px;margin:12px 0 8px;color:#ffffff;\">Activate Your HEROINE-EV Account</h1>"
+                + "<p style=\"font-size:14px;line-height:1.6;color:#d4d4d8;\">Hello " + escapedName + ", an administrator invited you to HEROINE-EV as <strong>" + escapedRole + "</strong>.</p>"
+                + "<p style=\"margin:22px 0;\"><a href=\"" + escapedUrl + "\" style=\"display:inline-block;padding:12px 24px;background:#16a66a;color:#0e0e0e;text-decoration:none;border-radius:999px;font-weight:700;font-size:13px;\">Set Password &amp; Activate Account</a></p>"
+                + "<p style=\"font-size:12px;line-height:1.5;color:#71717a;\">This single-use invitation link expires in 48 hours. Never share this link with anyone.</p>"
+                + "</div></body></html>";
+
+        sendContentOrLogUnconfigured("USER_INVITATION", toEmail, "You are invited to HEROINE-EV", textBody, htmlBody);
+    }
+
     private void sendOrLogUnconfigured(String type, String toEmail, String subject, String actionUrl) {
         sendContentOrLogUnconfigured(type, toEmail, subject, "Please use the following link: " + actionUrl, null);
     }

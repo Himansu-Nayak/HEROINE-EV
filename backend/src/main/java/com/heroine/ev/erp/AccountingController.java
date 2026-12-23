@@ -19,15 +19,18 @@ public class AccountingController {
 
     private final AccountingService accountingService;
     private final ErpSecurityService erpSecurityService;
+    private final DemoWorkspaceService demoWorkspaceService;
 
-    public AccountingController(AccountingService accountingService, ErpSecurityService erpSecurityService) {
+    public AccountingController(AccountingService accountingService, ErpSecurityService erpSecurityService, DemoWorkspaceService demoWorkspaceService) {
         this.accountingService = accountingService;
         this.erpSecurityService = erpSecurityService;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @GetMapping("/accounts")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
-    public ApiResponse<List<ErpDtos.AccountView>> listAccounts() {
+    public ApiResponse<List<ErpDtos.AccountView>> listAccounts(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.accounts(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.listAccounts());
     }
 
@@ -35,13 +38,17 @@ public class AccountingController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('ACCOUNTING_JOURNAL_POST')")
     public ResponseEntity<ApiResponse<ErpDtos.AccountView>> createAccount(
             @Valid @RequestBody ErpDtos.CreateAccountRequest req, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateAccount(req), DemoWorkspaceService.DEMO_BANNER));
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(accountingService.createAccount(req, actorId)));
     }
 
     @GetMapping("/journals")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
-    public ApiResponse<List<ErpDtos.JournalEntryView>> listJournals(@RequestParam(defaultValue = "50") int limit) {
+    public ApiResponse<List<ErpDtos.JournalEntryView>> listJournals(@RequestParam(defaultValue = "50") int limit, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.journals(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.listJournals(limit));
     }
 
@@ -49,6 +56,9 @@ public class AccountingController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('ACCOUNTING_JOURNAL_POST')")
     public ResponseEntity<ApiResponse<ErpDtos.JournalEntryView>> postJournal(
             @Valid @RequestBody ErpDtos.CreateJournalRequest req, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulatePostJournal(req), DemoWorkspaceService.DEMO_BANNER));
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(accountingService.postJournal(req, actorId)));
     }
@@ -57,6 +67,9 @@ public class AccountingController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('ACCOUNTING_JOURNAL_POST')")
     public ApiResponse<ErpDtos.JournalEntryView> reverseJournal(
             @PathVariable UUID id, @RequestParam(required = false) String reason, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ApiResponse.ok(demoWorkspaceService.journals().getFirst(), DemoWorkspaceService.DEMO_BANNER);
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ApiResponse.ok(accountingService.reverseJournal(id, reason, actorId));
     }
@@ -64,6 +77,7 @@ public class AccountingController {
     @PostMapping("/periods/{periodCode}/close")
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('ACCOUNTING_JOURNAL_POST')")
     public ApiResponse<Void> closePeriod(@PathVariable String periodCode, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(null, DemoWorkspaceService.DEMO_BANNER);
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         accountingService.closePeriod(periodCode, actorId);
         return ApiResponse.ok(null);
@@ -72,6 +86,7 @@ public class AccountingController {
     @PostMapping("/periods/{periodCode}/reopen")
     @PreAuthorize("hasRole('OWNER')")
     public ApiResponse<Void> reopenPeriod(@PathVariable String periodCode, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(null, DemoWorkspaceService.DEMO_BANNER);
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         accountingService.reopenPeriod(periodCode, actorId);
         return ApiResponse.ok(null);
@@ -81,7 +96,9 @@ public class AccountingController {
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
     public ApiResponse<ErpDtos.TrialBalanceReport> trialBalance(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.trialBalance(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.getTrialBalance(fromDate, toDate));
     }
 
@@ -89,25 +106,30 @@ public class AccountingController {
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
     public ApiResponse<ErpDtos.ProfitLossReport> profitLoss(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.profitLoss(fromDate, toDate), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.getProfitAndLoss(fromDate, toDate));
     }
 
     @GetMapping("/balance-sheet")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
-    public ApiResponse<ErpDtos.BalanceSheetReport> balanceSheet() {
+    public ApiResponse<ErpDtos.BalanceSheetReport> balanceSheet(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.balanceSheet(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.getBalanceSheet());
     }
 
     @GetMapping("/cash-flow")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
-    public ApiResponse<ErpDtos.CashFlowReport> cashFlow() {
+    public ApiResponse<ErpDtos.CashFlowReport> cashFlow(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.cashFlow(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.getCashFlow());
     }
 
     @GetMapping("/reconcile")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('ACCOUNTING_READ')")
-    public ApiResponse<ErpDtos.AccountingReconciliationReport> reconcile() {
+    public ApiResponse<ErpDtos.AccountingReconciliationReport> reconcile(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.accountingReconcile(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(accountingService.reconcile());
     }
 }

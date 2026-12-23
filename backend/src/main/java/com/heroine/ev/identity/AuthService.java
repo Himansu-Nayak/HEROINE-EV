@@ -12,10 +12,13 @@ import com.heroine.ev.customer.Customer;
 import com.heroine.ev.customer.CustomerRepository;
 import com.heroine.ev.notification.EmailService;
 import com.heroine.ev.notification.NotificationEventService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -41,12 +44,14 @@ public class AuthService {
     private final AuthSessionRepository sessionRepository;
     private final VerificationTokenRepository verificationTokenRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final UserInvitationRepository invitationRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyValidator passwordPolicyValidator;
     private final RateLimiterService rateLimiter;
     private final EmailService emailService;
     private final NotificationEventService notificationEventService;
     private final AuditService auditService;
+    private final String bootstrapSecret;
 
     public AuthService(
             UserRepository userRepository,
@@ -55,12 +60,14 @@ public class AuthService {
             AuthSessionRepository sessionRepository,
             VerificationTokenRepository verificationTokenRepository,
             PasswordResetTokenRepository resetTokenRepository,
+            UserInvitationRepository invitationRepository,
             PasswordEncoder passwordEncoder,
             PasswordPolicyValidator passwordPolicyValidator,
             RateLimiterService rateLimiter,
             EmailService emailService,
             NotificationEventService notificationEventService,
-            AuditService auditService
+            AuditService auditService,
+            @Value("${app.auth.bootstrap-secret:}") String bootstrapSecret
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -68,12 +75,14 @@ public class AuthService {
         this.sessionRepository = sessionRepository;
         this.verificationTokenRepository = verificationTokenRepository;
         this.resetTokenRepository = resetTokenRepository;
+        this.invitationRepository = invitationRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyValidator = passwordPolicyValidator;
         this.rateLimiter = rateLimiter;
         this.emailService = emailService;
         this.notificationEventService = notificationEventService;
         this.auditService = auditService;
+        this.bootstrapSecret = bootstrapSecret == null ? "" : bootstrapSecret.trim();
     }
 
     public static String normalizeEmail(String email) {
@@ -231,7 +240,7 @@ public class AuthService {
         String normalized = normalizeEmail(email);
         rateLimiter.checkLimit("otp-req-email:" + normalized, 5, 600);
         userRepository.findWithRolesByNormalizedEmail(normalized).ifPresent(user -> {
-            if (!user.isEmailVerified() || !"ACTIVE".equals(user.getStatus())) {
+            if (user.isDemo() || !user.isEmailVerified() || !"ACTIVE".equals(user.getStatus())) {
                 return;
             }
             Instant now = Instant.now();
@@ -407,6 +416,78 @@ public class AuthService {
         emailService.sendVerificationEmail(user.getEmail(), user.getFirstName(), rawToken);
     }
 
+    @Transactional
+    public AuthDtos.AuthUserView acceptInvitation(AuthDtos.AcceptInvitationRequest req, String clientIp) {
+        rateLimiter.checkLimit("accept-invite:" + clientIp, 10, 60);
+        passwordPolicyValidator.validate(req.password());
+
+        String hash = TokenHashUtil.sha256Hex(req.token());
+        UserInvitation invitation = invitationRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new BadRequestException("Invitation link is invalid or expired"));
+
+        Instant now = Instant.now();
+        int updated = invitationRepository.markAcceptedIfValid(invitation.getId(), now);
+        if (updated == 0) {
+            throw new BadRequestException("Invitation link is invalid or expired");
+        }
+
+        User user = userRepository.findWithRolesById(invitation.getUser().getId())
+                .orElseThrow(() -> new BadRequestException("Invited user account not found"));
+
+        user.setPasswordHash(passwordEncoder.encode(req.password()));
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(true);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+
+        auditService.log(user.getId(), "USER_INVITATION_ACCEPTED", "USER", user.getId().toString(),
+                "Invited user completed initial password setup");
+        return toUserView(user);
+    }
+
+    @Transactional
+    public AuthDtos.AuthUserView bootstrapFirstOwner(AuthDtos.BootstrapOwnerRequest req, String clientIp) {
+        rateLimiter.checkLimit("bootstrap-owner:" + clientIp, 3, 3600);
+        if (userRepository.countNonDemoByRoleCode("OWNER") > 0) {
+            throw new ConflictException("Initial OWNER account has already been provisioned");
+        }
+        if (!bootstrapSecret.isEmpty()) {
+            String supplied = req.bootstrapKey() == null ? "" : req.bootstrapKey().trim();
+            if (!MessageDigest.isEqual(
+                    bootstrapSecret.getBytes(StandardCharsets.UTF_8),
+                    supplied.getBytes(StandardCharsets.UTF_8))) {
+                throw new UnauthorizedException("Invalid owner bootstrap key");
+            }
+        }
+        passwordPolicyValidator.validate(req.password());
+
+        String normalized = normalizeEmail(req.email());
+        if (userRepository.existsByNormalizedEmail(normalized)) {
+            throw new ConflictException("An account with this email already exists");
+        }
+
+        Role ownerRole = roleRepository.findByCode("OWNER")
+                .orElseThrow(() -> new IllegalStateException("OWNER role missing"));
+
+        User owner = new User();
+        owner.setFirstName(req.firstName().trim());
+        owner.setLastName(req.lastName().trim());
+        owner.setEmail(req.email().trim());
+        owner.setNormalizedEmail(normalized);
+        owner.setPhone(req.phone().trim());
+        owner.setPasswordHash(passwordEncoder.encode(req.password()));
+        owner.setStatus("ACTIVE");
+        owner.setEmailVerified(true);
+        owner.setDemo(false);
+        owner.getRoles().add(ownerRole);
+        userRepository.save(owner);
+
+        auditService.log(owner.getId(), "OWNER_BOOTSTRAPPED", "USER", owner.getId().toString(),
+                "Initial platform OWNER provisioned via one-time bootstrap");
+        return toUserView(owner);
+    }
+
     public static AuthDtos.AuthUserView toUserView(User user) {
         Set<String> roles = user.getRoles().stream().map(Role::getCode).collect(Collectors.toSet());
         Set<String> perms = user.getRoles().stream()
@@ -421,6 +502,7 @@ public class AuthService {
                 user.getPhone(),
                 user.getStatus(),
                 user.isEmailVerified(),
+                user.isDemo(),
                 roles,
                 perms,
                 user.getLastLoginAt()

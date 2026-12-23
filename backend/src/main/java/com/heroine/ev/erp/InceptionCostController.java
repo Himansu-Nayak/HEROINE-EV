@@ -17,21 +17,25 @@ public class InceptionCostController {
 
     private final InceptionCostService inceptionCostService;
     private final ErpSecurityService erpSecurityService;
+    private final DemoWorkspaceService demoWorkspaceService;
 
-    public InceptionCostController(InceptionCostService inceptionCostService, ErpSecurityService erpSecurityService) {
+    public InceptionCostController(InceptionCostService inceptionCostService, ErpSecurityService erpSecurityService, DemoWorkspaceService demoWorkspaceService) {
         this.inceptionCostService = inceptionCostService;
         this.erpSecurityService = erpSecurityService;
+        this.demoWorkspaceService = demoWorkspaceService;
     }
 
     @GetMapping("/cost-centres")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('INCEPTION_COST_READ')")
-    public ApiResponse<List<ErpDtos.CostCentreView>> listCostCentres() {
+    public ApiResponse<List<ErpDtos.CostCentreView>> listCostCentres(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.costCentres(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(inceptionCostService.listCostCentres());
     }
 
     @GetMapping("/expenditures")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('INCEPTION_COST_READ')")
-    public ApiResponse<List<ErpDtos.InceptionExpenseView>> listExpenditures() {
+    public ApiResponse<List<ErpDtos.InceptionExpenseView>> listExpenditures(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.inceptionExpenses(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(inceptionCostService.listExpenditures());
     }
 
@@ -39,6 +43,9 @@ public class InceptionCostController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('INCEPTION_COST_WRITE')")
     public ResponseEntity<ApiResponse<ErpDtos.InceptionExpenseView>> recordExpenditure(
             @Valid @RequestBody ErpDtos.CreateInceptionExpenseRequest req, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateRecordExpense(req), DemoWorkspaceService.DEMO_BANNER));
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.recordExpenditure(req, actorId)));
     }
@@ -46,6 +53,7 @@ public class InceptionCostController {
     @PatchMapping("/expenditures/{id}/verify")
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('INCEPTION_COST_WRITE')")
     public ApiResponse<Void> verifyExpenditure(@PathVariable UUID id, @RequestParam String status, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(null, DemoWorkspaceService.DEMO_BANNER);
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         inceptionCostService.updateVerificationStatus(id, status, actorId);
         return ApiResponse.ok(null);
@@ -53,7 +61,8 @@ public class InceptionCostController {
 
     @GetMapping("/capital")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('INCEPTION_COST_READ')")
-    public ApiResponse<List<ErpDtos.CapitalEntryView>> listCapital() {
+    public ApiResponse<List<ErpDtos.CapitalEntryView>> listCapital(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.capitalEntries(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(inceptionCostService.listCapital());
     }
 
@@ -61,13 +70,17 @@ public class InceptionCostController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('INCEPTION_COST_WRITE')")
     public ResponseEntity<ApiResponse<ErpDtos.CapitalEntryView>> recordCapital(
             @Valid @RequestBody ErpDtos.CreateCapitalRequest req, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateRecordCapital(req), DemoWorkspaceService.DEMO_BANNER));
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.recordCapital(req, actorId)));
     }
 
     @GetMapping("/budgets")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('INCEPTION_COST_READ')")
-    public ApiResponse<List<ErpDtos.BudgetRowView>> listBudgets() {
+    public ApiResponse<List<ErpDtos.BudgetRowView>> listBudgets(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.budgets(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(inceptionCostService.listBudgets());
     }
 
@@ -75,13 +88,17 @@ public class InceptionCostController {
     @PreAuthorize("hasAnyRole('OWNER','FINANCE_ACCOUNTANT') and hasAuthority('INCEPTION_COST_WRITE')")
     public ResponseEntity<ApiResponse<ErpDtos.BudgetRowView>> createBudget(
             @Valid @RequestBody ErpDtos.CreateBudgetRequest req, Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(demoWorkspaceService.simulateCreateBudget(req), DemoWorkspaceService.DEMO_BANNER));
+        }
         UUID actorId = erpSecurityService.requirePrincipal(auth).userId();
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(inceptionCostService.createBudget(req, actorId)));
     }
 
     @GetMapping("/summary")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','FINANCE_ACCOUNTANT') or hasAuthority('INCEPTION_COST_READ')")
-    public ApiResponse<ErpDtos.InceptionSummaryView> summary() {
+    public ApiResponse<ErpDtos.InceptionSummaryView> summary(Authentication auth) {
+        if (demoWorkspaceService.isDemo(auth)) return ApiResponse.ok(demoWorkspaceService.inceptionSummary(), DemoWorkspaceService.DEMO_BANNER);
         return ApiResponse.ok(inceptionCostService.getSummary());
     }
 }

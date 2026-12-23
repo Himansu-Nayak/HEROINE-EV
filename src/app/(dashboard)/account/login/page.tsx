@@ -3,10 +3,36 @@
 import React, { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { loginAccount } from '@/lib/api/endpoints/auth';
+import { loginAccount, type AuthUserView } from '@/lib/api/endpoints/auth';
 import { ApiClientError } from '@/lib/api/errors';
 import { useAuth } from '@/components/auth/AuthContext';
 import { UnifiedOtpPanel } from '@/components/auth/UnifiedOtpPanel';
+
+const DEMO_PORTAL_ACCOUNTS = [
+  { label: 'Demo Admin', email: 'demo.admin@heroineev.com', portal: '/admin/erp' },
+  { label: 'Demo Finance', email: 'demo.finance@heroineev.com', portal: '/admin/erp/accounting' },
+  { label: 'Demo Inventory', email: 'demo.inventory@heroineev.com', portal: '/admin/erp/inventory' },
+  { label: 'Demo Dealer', email: 'demo.dealer@heroineev.com', portal: '/dealer' },
+  { label: 'Demo Distributor', email: 'demo.distributor@heroineev.com', portal: '/distributor' },
+  { label: 'Demo Customer', email: 'demo.customer@heroineev.com', portal: '/account' },
+];
+
+function resolvePostLoginRoute(user: AuthUserView | null, nextParam: string | null): string {
+  if (
+    nextParam &&
+    (nextParam === '/account' ||
+      /^\/(account|admin|dealer|distributor)(\/[a-zA-Z0-9/_-]*)?$/.test(nextParam))
+  ) {
+    return nextParam;
+  }
+  const roles = new Set(user?.roles ?? []);
+  if (roles.has('OWNER') || roles.has('SUPER_ADMIN') || roles.has('ADMIN')) return '/admin/erp';
+  if (roles.has('FINANCE_ACCOUNTANT')) return '/admin/erp/accounting';
+  if (roles.has('INVENTORY_MANAGER')) return '/admin/erp/inventory';
+  if (roles.has('DEALER_ADMIN')) return '/dealer';
+  if (roles.has('DISTRIBUTOR')) return '/distributor';
+  return '/account';
+}
 
 function LoginForm() {
   const router = useRouter();
@@ -33,14 +59,9 @@ function LoginForm() {
 
     setSubmitting(true);
     try {
-      await loginAccount(email.trim(), password);
+      const loggedIn = await loginAccount(email.trim(), password);
       await refreshUser();
-      const next = searchParams.get('next');
-      const safeNext =
-        next && (next === '/account' || /^\/account\/[a-zA-Z0-9/_-]*$/.test(next))
-          ? next
-          : '/account';
-      router.replace(safeNext);
+      router.replace(resolvePostLoginRoute(loggedIn, searchParams.get('next')));
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : 'Unable to sign in right now. Try again.'
@@ -118,7 +139,7 @@ function LoginForm() {
         </Link>
       </div>
 
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md space-y-6">
         <UnifiedOtpPanel
           purpose="LOGIN"
           onVerified={async () => {
@@ -131,6 +152,32 @@ function LoginForm() {
             router.replace(safeNext);
           }}
         />
+
+        <div className="p-space-lg rounded-2xl bg-surface-dark border border-surface-border space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="font-badge-pill text-[10px] text-amber-300 uppercase tracking-widest">
+              Isolated Demo Portals
+            </span>
+            <span className="text-[10px] font-mono text-telemetry-muted">Synthetic Sandbox</span>
+          </div>
+          <p className="text-xs text-telemetry-muted">
+            Select a demo login ID to pre-fill the email field. Demo sessions are strictly isolated
+            from production data.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {DEMO_PORTAL_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.email}
+                type="button"
+                onClick={() => setEmail(acc.email)}
+                className="text-left px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-border hover:border-primary/60 transition cursor-pointer"
+              >
+                <div className="text-xs font-medium text-pure-white">{acc.label}</div>
+                <div className="text-[11px] font-mono text-telemetry-muted truncate">{acc.email}</div>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
