@@ -282,61 +282,48 @@ INSERT INTO demo_workspace.demo_accounts (id, code, name, account_type, sub_type
 ('00000000-0000-4000-8000-00000000d105', '3010', 'DEMO Seed Capital', 'EQUITY', 'EQUITY', 'CREDIT', TRUE),
 ('00000000-0000-4000-8000-00000000d106', '4010', 'DEMO Vehicle Sales Revenue', 'INCOME', 'OPERATING_REVENUE', 'CREDIT', TRUE),
 ('00000000-0000-4000-8000-00000000d107', '5010', 'DEMO Cost of Vehicles Sold', 'EXPENSE', 'COGS', 'DEBIT', TRUE),
-('00000000-0000-4000-8000-00000000d108', '5100', 'DEMO Operating Expenses', 'EXPENSE', 'OPEX', 'DEBIT', TRUE)
-ON CONFLICT (code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d108', '5100', 'DEMO Operating Expenses', 'EXPENSE', 'OPEX', 'DEBIT', TRUE);
 
 INSERT INTO demo_workspace.demo_cost_centres (id, code, name, description) VALUES
 ('00000000-0000-4000-8000-00000000d201', 'DEMO-OPS', 'DEMO Odisha Operations', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS'),
-('00000000-0000-4000-8000-00000000d202', 'DEMO-RD', 'DEMO R&D & Homologation', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS')
-ON CONFLICT (code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d202', 'DEMO-RD', 'DEMO R&D & Homologation', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS');
 
 INSERT INTO demo_workspace.demo_journals (id, journal_number, posting_date, period_code, source_type, reference, description, status) VALUES
 ('00000000-0000-4000-8000-00000000d301', 'DEMO-JV-0001', '2026-12-01', '2026-12', 'CAPITAL', 'DEMO-CAP-001', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS — Initial Sandbox Equity', 'POSTED'),
-('00000000-0000-4000-8000-00000000d302', 'DEMO-JV-0002', '2026-12-10', '2026-12', 'SALES_INVOICE', 'DEMO-INV-001', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS — Sample EV Sale', 'POSTED')
-ON CONFLICT (journal_number) DO NOTHING;
+('00000000-0000-4000-8000-00000000d302', 'DEMO-JV-0002', '2026-12-10', '2026-12', 'SALES_INVOICE', 'DEMO-INV-001', 'DEMO DATA — NOT ACTUAL COMPANY FINANCIALS — Sample EV Sale', 'POSTED');
 
 INSERT INTO demo_workspace.demo_journal_lines (id, journal_id, account_code, account_name, account_type, debit_paise, credit_paise, cost_centre_code, description) VALUES
 ('00000000-0000-4000-8000-00000000d311', '00000000-0000-4000-8000-00000000d301', '1010', 'DEMO Cash & Bank (Sandbox)', 'ASSET', 400000000, 0, 'DEMO-OPS', 'Demo seed capital inflow'),
 ('00000000-0000-4000-8000-00000000d312', '00000000-0000-4000-8000-00000000d301', '3010', 'DEMO Seed Capital', 'EQUITY', 0, 400000000, 'DEMO-OPS', 'Demo seed capital equity'),
 ('00000000-0000-4000-8000-00000000d313', '00000000-0000-4000-8000-00000000d302', '1010', 'DEMO Cash & Bank (Sandbox)', 'ASSET', 14999000, 0, 'DEMO-OPS', 'Demo vehicle receipt'),
-('00000000-0000-4000-8000-00000000d314', '00000000-0000-4000-8000-00000000d302', '4010', 'DEMO Vehicle Sales Revenue', 'INCOME', 0, 14999000, 'DEMO-OPS', 'Demo vehicle revenue')
-ON CONFLICT (id) DO NOTHING;
+('00000000-0000-4000-8000-00000000d314', '00000000-0000-4000-8000-00000000d302', '4010', 'DEMO Vehicle Sales Revenue', 'INCOME', 0, 14999000, 'DEMO-OPS', 'Demo vehicle revenue');
 
 INSERT INTO demo_workspace.demo_warehouses (id, code, name, city, state, warehouse_type) VALUES
 ('00000000-0000-4000-8000-00000000d401', 'DEMO-WH-BBSR', 'DEMO Bhubaneswar Central Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL'),
-('00000000-0000-4000-8000-00000000d402', 'DEMO-WH-CTC', 'DEMO Cuttack Distribution Point', 'Cuttack', 'Odisha', 'REGIONAL')
-ON CONFLICT (code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d402', 'DEMO-WH-CTC', 'DEMO Cuttack Distribution Point', 'Cuttack', 'Odisha', 'REGIONAL');
 
 INSERT INTO demo_workspace.demo_skus (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_threshold, serial_tracked) VALUES
 ('00000000-0000-4000-8000-00000000d501', 'DEMO-HRN-PRIME', 'DEMO Heroine Prime (Odisha Edition)', 'VEHICLE', 10500000, 14999000, 500, 5, TRUE),
-('00000000-0000-4000-8000-00000000d502', 'DEMO-BAT-4KWH', 'DEMO LFP 4.0 kWh Battery Pack', 'BATTERY', 3800000, 5200000, 1800, 8, TRUE)
-ON CONFLICT (sku_code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d502', 'DEMO-BAT-4KWH', 'DEMO LFP 4.0 kWh Battery Pack', 'BATTERY', 3800000, 5200000, 1800, 8, TRUE);
 
 INSERT INTO demo_workspace.demo_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty) VALUES
 ('00000000-0000-4000-8000-00000000d601', '00000000-0000-4000-8000-00000000d401', '00000000-0000-4000-8000-00000000d501', 14, 2, 0),
-('00000000-0000-4000-8000-00000000d602', '00000000-0000-4000-8000-00000000d402', '00000000-0000-4000-8000-00000000d502', 5, 1, 0)
-ON CONFLICT (warehouse_id, sku_id) DO NOTHING;
+('00000000-0000-4000-8000-00000000d602', '00000000-0000-4000-8000-00000000d402', '00000000-0000-4000-8000-00000000d502', 5, 1, 0);
 
 INSERT INTO demo_workspace.demo_suppliers (id, code, name, contact_name, email, phone, gstin, payment_terms_days) VALUES
-('00000000-0000-4000-8000-00000000d701', 'DEMO-SUP-01', 'DEMO Kalinga Powertrain Components', 'Demo Contact', 'demo.supplier@heroineev.com', '+91-9000000001', '21AAACD0000A1Z5', 30)
-ON CONFLICT (code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d701', 'DEMO-SUP-01', 'DEMO Kalinga Powertrain Components', 'Demo Contact', 'demo.supplier@heroineev.com', '+91-9000000001', '21AAACD0000A1Z5', 30);
 
 INSERT INTO demo_workspace.demo_distributors (id, code, name, territory_state, territory_districts, contact_email, phone, credit_limit_paise) VALUES
-('00000000-0000-4000-8000-00000000d801', 'DEMO-DIST-OD-01', 'DEMO Coastal Odisha Mobility Distributors', 'Odisha', 'Khordha, Cuttack, Puri', 'demo.distributor@heroineev.com', '+91-9000000002', 250000000)
-ON CONFLICT (code) DO NOTHING;
+('00000000-0000-4000-8000-00000000d801', 'DEMO-DIST-OD-01', 'DEMO Coastal Odisha Mobility Distributors', 'Odisha', 'Khordha, Cuttack, Puri', 'demo.distributor@heroineev.com', '+91-9000000002', 250000000);
 
 INSERT INTO demo_workspace.demo_dealers (id, slug, name, city, address, phone, operating_hours, flagship, active) VALUES
-('00000000-0000-4000-8000-00000000d901', 'demo-bhubaneswar-hub', 'DEMO Bhubaneswar Experience Studio', 'Bhubaneswar', 'DEMO Sandbox Address, Patia, Bhubaneswar, Odisha', '+91-9000000003', '09:30 - 19:30', TRUE, TRUE)
-ON CONFLICT (slug) DO NOTHING;
+('00000000-0000-4000-8000-00000000d901', 'demo-bhubaneswar-hub', 'DEMO Bhubaneswar Experience Studio', 'Bhubaneswar', 'DEMO Sandbox Address, Patia, Bhubaneswar, Odisha', '+91-9000000003', '09:30 - 19:30', TRUE, TRUE);
 
 INSERT INTO demo_workspace.demo_crm_leads (id, dealer_id, source, topic, full_name, email, phone, city, message, status, interested_vehicle_slug, notes_count) VALUES
-('00000000-0000-4000-8000-00000000da01', '00000000-0000-4000-8000-00000000d901', 'DEMO_WEB', 'DEMO Test Ride Inquiry', 'Demo Rider Khordha', 'demo.customer@heroineev.com', '+91-9000000004', 'Bhubaneswar', 'DEMO DATA — Sample Odisha EV inquiry', 'NEW', 'heroine-prime', 0)
-ON CONFLICT (id) DO NOTHING;
+('00000000-0000-4000-8000-00000000da01', '00000000-0000-4000-8000-00000000d901', 'DEMO_WEB', 'DEMO Test Ride Inquiry', 'Demo Rider Khordha', 'demo.customer@heroineev.com', '+91-9000000004', 'Bhubaneswar', 'DEMO DATA — Sample Odisha EV inquiry', 'NEW', 'heroine-prime', 0);
 
 INSERT INTO demo_workspace.demo_reservations (id, reservation_code, vehicle_slug, vehicle_name, colorway_slug, city, full_name, email, status, hold_expires_at) VALUES
-('00000000-0000-4000-8000-00000000db01', 'DEMO-RES-001', 'heroine-prime', 'Heroine Prime', 'obsidian-onyx', 'Bhubaneswar', 'Demo Customer', 'demo.customer@heroineev.com', 'HELD', NOW() + INTERVAL '7 days')
-ON CONFLICT (reservation_code) DO NOTHING;
+('00000000-0000-4000-8000-00000000db01', 'DEMO-RES-001', 'heroine-prime', 'Heroine Prime', 'obsidian-onyx', 'Bhubaneswar', 'Demo Customer', 'demo.customer@heroineev.com', 'HELD', TIMESTAMP '2026-12-30 00:00:00+00');
 
 INSERT INTO demo_workspace.demo_test_rides (id, pass_code, vehicle_slug, vehicle_name, city, slot_date, slot_time, full_name, email, status) VALUES
-('00000000-0000-4000-8000-00000000dc01', 'DEMO-TR-001', 'heroine-prime', 'Heroine Prime', 'Bhubaneswar', CURRENT_DATE + 2, '11:00 AM', 'Demo Customer', 'demo.customer@heroineev.com', 'SCHEDULED')
-ON CONFLICT (pass_code) DO NOTHING;
+('00000000-0000-4000-8000-00000000dc01', 'DEMO-TR-001', 'heroine-prime', 'Heroine Prime', 'Bhubaneswar', DATE '2026-12-25', '11:00 AM', 'Demo Customer', 'demo.customer@heroineev.com', 'SCHEDULED');

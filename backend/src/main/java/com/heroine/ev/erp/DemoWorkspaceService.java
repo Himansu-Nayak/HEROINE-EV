@@ -429,16 +429,21 @@ public class DemoWorkspaceService {
         int dRes = req.deltaReserved() != null ? req.deltaReserved() : 0;
         int dDam = req.deltaDamaged() != null ? req.deltaDamaged() : 0;
 
-        jdbc.update(
-                "INSERT INTO demo_workspace.demo_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, updated_at) " +
-                "VALUES (?, ?, ?, GREATEST(0, ?), GREATEST(0, ?), GREATEST(0, ?), NOW()) " +
-                "ON CONFLICT (warehouse_id, sku_id) DO UPDATE SET " +
-                "on_hand_qty = GREATEST(0, demo_workspace.demo_stock_balances.on_hand_qty + ?), " +
-                "reserved_qty = GREATEST(0, demo_workspace.demo_stock_balances.reserved_qty + ?), " +
-                "damaged_qty = GREATEST(0, demo_workspace.demo_stock_balances.damaged_qty + ?), " +
-                "updated_at = NOW()",
-                UUID.randomUUID(), whId, skuId, dOnHand, dRes, dDam, dOnHand, dRes, dDam
+        int updated = jdbc.update(
+                "UPDATE demo_workspace.demo_stock_balances SET " +
+                "on_hand_qty = CASE WHEN on_hand_qty + ? < 0 THEN 0 ELSE on_hand_qty + ? END, " +
+                "reserved_qty = CASE WHEN reserved_qty + ? < 0 THEN 0 ELSE reserved_qty + ? END, " +
+                "damaged_qty = CASE WHEN damaged_qty + ? < 0 THEN 0 ELSE damaged_qty + ? END, " +
+                "updated_at = NOW() WHERE warehouse_id = ? AND sku_id = ?",
+                dOnHand, dOnHand, dRes, dRes, dDam, dDam, whId, skuId
         );
+        if (updated == 0) {
+            jdbc.update(
+                    "INSERT INTO demo_workspace.demo_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, NOW())",
+                    UUID.randomUUID(), whId, skuId, Math.max(0, dOnHand), Math.max(0, dRes), Math.max(0, dDam)
+            );
+        }
 
         jdbc.update(
                 "INSERT INTO demo_workspace.demo_stock_movements (id, warehouse_code, sku_code, movement_type, delta_on_hand, delta_reserved, delta_damaged, reason, actor_id) " +
