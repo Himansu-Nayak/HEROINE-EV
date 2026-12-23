@@ -497,7 +497,9 @@ public class SerializedVehicleService {
                 "FROM " + t.balances + " b " +
                 "JOIN " + t.warehouses + " w ON w.id = b.warehouse_id " +
                 "JOIN " + t.skus + " s ON s.id = b.sku_id " +
-                "WHERE s.serial_tracked = TRUE ORDER BY w.code, s.sku_code",
+                "WHERE s.serial_tracked = TRUE " +
+                "AND EXISTS (SELECT 1 FROM " + t.vehicles + " sv WHERE sv.sku_id = b.sku_id) " +
+                "ORDER BY w.code, s.sku_code",
                 (rs, i) -> {
                     int bal = rs.getInt("on_hand_qty");
                     long units = rs.getLong("unit_count");
