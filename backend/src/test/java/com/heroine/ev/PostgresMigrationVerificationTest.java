@@ -646,11 +646,11 @@ class PostgresMigrationVerificationTest {
         assertTrue(rec.balanced(), "PostgreSQL 17 lock-ordering & allocation invariants must reconcile: " + rec.discrepancies());
 
         // 6. Deliberate inconsistent record triggers balanced=false with actionable discrepancy, then restore
-        jdbc.update("UPDATE grn_lines SET accepted_qty = accepted_qty + 2 WHERE id = ?", grnLineB);
+        jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty - 1 WHERE id = ?", grnLineB);
         var brokenRec = procurementGrnService.getReconciliation();
         assertFalse(brokenRec.balanced(), "Deliberate GRN discrepancy must fail reconciliation");
         assertTrue(brokenRec.discrepancies().stream().anyMatch(d -> d.contains("GRN line")), "Discrepancy must identify GRN line");
-        jdbc.update("UPDATE grn_lines SET accepted_qty = accepted_qty - 2 WHERE id = ?", grnLineB);
+        jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + 1 WHERE id = ?", grnLineB);
         assertTrue(procurementGrnService.getReconciliation().balanced());
 
         // 7. Legacy pre-V19 received_qty row preserves legacy_received_qty without fabricating accepted_qty

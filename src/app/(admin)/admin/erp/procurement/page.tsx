@@ -429,7 +429,6 @@ export default function ErpProcurementPage() {
                   <th className="px-3 py-2">SKU</th>
                   <th className="px-3 py-2">Ordered</th>
                   <th className="px-3 py-2">Received</th>
-                  <th className="px-3 py-2">Legacy</th>
                   <th className="px-3 py-2">Accepted</th>
                   <th className="px-3 py-2">QC Hold</th>
                   <th className="px-3 py-2">Rejected</th>
@@ -443,7 +442,6 @@ export default function ErpProcurementPage() {
                     <td className="px-3 py-2 font-mono text-pure-white">{l.skuCode}</td>
                     <td className="px-3 py-2 font-mono">{l.orderedQty}</td>
                     <td className="px-3 py-2 font-mono">{l.receivedQty}</td>
-                    <td className="px-3 py-2 font-mono text-telemetry-muted">{l.legacyReceivedQty}</td>
                     <td className="px-3 py-2 font-mono text-[#16A66A]">{l.acceptedQty}</td>
                     <td className="px-3 py-2 font-mono text-amber-300">{l.qcHoldQty}</td>
                     <td className="px-3 py-2 font-mono text-error">{l.rejectedQty}</td>
