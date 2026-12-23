@@ -21,7 +21,7 @@ test('PR #1 remediation enforces platform admin role, atomic session touch, and 
     'utf8'
   );
 
-  assert.match(adminCtrl, /hasAnyRole\('ADMIN','SUPER_ADMIN'\)/);
+  assert.match(adminCtrl, /hasAnyRole\('OWNER','ADMIN','SUPER_ADMIN'\)/);
   assert.match(sessionRepo, /touchLastUsedIfActive/);
   assert.match(sessionResolver, /touchLastUsedIfActive/);
   assert.match(appYml, /\$\{SPRING_PROFILES_ACTIVE:prod\}/);
