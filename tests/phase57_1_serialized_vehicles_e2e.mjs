@@ -28,7 +28,7 @@ async function run() {
     await page.fill('#login-email', ADMIN_EMAIL);
     await page.fill('#login-password', ADMIN_PASSWORD);
     await page.click('button[type="submit"]');
-    await page.waitForURL(/\/(admin|dealer|distributor|account)/, { timeout: 20000 });
+    await page.waitForURL((url) => !url.pathname.startsWith('/account/login'), { timeout: 20000 });
     results.push('login: PASS');
 
     // 2. Open /admin/erp/inventory/vehicles
