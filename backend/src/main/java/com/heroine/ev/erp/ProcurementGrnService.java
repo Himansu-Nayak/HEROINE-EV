@@ -293,7 +293,9 @@ public class ProcurementGrnService {
             return resolveExistingGrn(raced, fingerprint);
         }
 
-        for (ProcurementGrnDtos.GrnLineInput lineReq : req.lines()) {
+        for (ProcurementGrnDtos.GrnLineInput lineReq : req.lines().stream()
+                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
+                .toList()) {
             Map<String, Object> poLine = jdbc.queryForList(
                     "SELECT i.id, i.po_id, i.sku_id, i.quantity, i.received_qty, i.unit_cost_paise, i.tax_rate_bps, " +
                     "s.sku_code, s.name AS sku_name, s.serial_tracked " +
@@ -386,16 +388,38 @@ public class ProcurementGrnService {
 
     @Transactional
     public ProcurementGrnDtos.GrnView inspectGrnItem(UUID grnId, ProcurementGrnDtos.SubmitQcInspectionRequest req, UUID actorId) {
-        Map<String, Object> grn = jdbc.queryForList(
-                "SELECT g.id, g.grn_number, g.po_id, g.warehouse_id, g.supplier_id, s.name AS sup_name " +
-                "FROM goods_receipt_notes g JOIN suppliers s ON s.id = g.supplier_id WHERE g.id = ? FOR UPDATE",
+        Map<String, Object> grnMeta = jdbc.queryForList(
+                "SELECT g.po_id, g.grn_number, g.warehouse_id, g.supplier_id, s.name AS sup_name " +
+                "FROM goods_receipt_notes g JOIN suppliers s ON s.id = g.supplier_id WHERE g.id = ?",
                 grnId
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("GRN not found: " + grnId));
 
-        Map<String, Object> insp = jdbc.queryForList(
-                "SELECT * FROM grn_qc_inspections WHERE id = ? AND grn_id = ? FOR UPDATE",
+        UUID poId = UUID.fromString(String.valueOf(grnMeta.get("po_id")));
+        Map<String, Object> inspMeta = jdbc.queryForList(
+                "SELECT q.grn_line_id, gl.po_line_id FROM grn_qc_inspections q " +
+                "JOIN grn_lines gl ON gl.id = q.grn_line_id WHERE q.id = ? AND q.grn_id = ?",
                 req.inspectionId(), grnId
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("QC inspection not found: " + req.inspectionId()));
+
+        UUID grnLineId = UUID.fromString(String.valueOf(inspMeta.get("grn_line_id")));
+        UUID poLineId = UUID.fromString(String.valueOf(inspMeta.get("po_line_id")));
+
+        // Canonical lock order: PO -> PO Line -> GRN -> GRN Line -> QC Inspection
+        jdbc.queryForMap("SELECT id FROM purchase_orders WHERE id = ? FOR UPDATE", poId);
+        jdbc.queryForMap("SELECT id FROM purchase_order_items WHERE id = ? FOR UPDATE", poLineId);
+        Map<String, Object> grn = jdbc.queryForMap(
+                "SELECT g.id, g.grn_number, g.po_id, g.warehouse_id, g.supplier_id, s.name AS sup_name " +
+                "FROM goods_receipt_notes g JOIN suppliers s ON s.id = g.supplier_id WHERE g.id = ? FOR UPDATE",
+                grnId
+        );
+        Map<String, Object> grnLine = jdbc.queryForMap(
+                "SELECT l.*, s.serial_tracked, s.sku_code FROM grn_lines l JOIN sku_catalog s ON s.id = l.sku_id WHERE l.id = ? FOR UPDATE",
+                grnLineId
+        );
+        Map<String, Object> insp = jdbc.queryForMap(
+                "SELECT * FROM grn_qc_inspections WHERE id = ? AND grn_id = ? FOR UPDATE",
+                req.inspectionId(), grnId
+        );
 
         String currentDecision = String.valueOf(insp.get("decision"));
         String nextDecision = req.decision().trim().toUpperCase(Locale.ROOT);
@@ -408,15 +432,6 @@ public class ProcurementGrnService {
         if ("HOLD".equals(currentDecision) && "HOLD".equals(nextDecision)) {
             throw new BadRequestException("Inspection is already in HOLD state");
         }
-
-        UUID grnLineId = UUID.fromString(String.valueOf(insp.get("grn_line_id")));
-        Map<String, Object> grnLine = jdbc.queryForList(
-                "SELECT l.*, s.serial_tracked, s.sku_code FROM grn_lines l JOIN sku_catalog s ON s.id = l.sku_id WHERE l.id = ? FOR UPDATE",
-                grnLineId
-        ).stream().findFirst().orElseThrow();
-
-        UUID poLineId = UUID.fromString(String.valueOf(grnLine.get("po_line_id")));
-        jdbc.queryForMap("SELECT id FROM purchase_order_items WHERE id = ? FOR UPDATE", poLineId);
 
         boolean serialTracked = Boolean.TRUE.equals(grnLine.get("serial_tracked"));
         long unitCostPaise = ((Number) grnLine.get("unit_cost_paise")).longValue();
@@ -628,7 +643,10 @@ public class ProcurementGrnService {
 
         List<Object[]> lineRows = new ArrayList<>();
         List<Object[]> allocRows = new ArrayList<>();
-        for (ProcurementGrnDtos.SupplierInvoiceLineInput line : req.lines()) {
+        List<ProcurementGrnDtos.SupplierInvoiceLineInput> sortedLines = req.lines().stream()
+                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
+                .toList();
+        for (ProcurementGrnDtos.SupplierInvoiceLineInput line : sortedLines) {
             Map<String, Object> poLine = jdbc.queryForList(
                     "SELECT i.id, i.po_id, i.sku_id, i.accepted_qty, i.invoiced_qty, i.unit_cost_paise, i.tax_rate_bps, s.sku_code " +
                     "FROM purchase_order_items i JOIN sku_catalog s ON s.id = i.sku_id WHERE i.id = ? FOR UPDATE",
@@ -646,11 +664,14 @@ public class ProcurementGrnService {
             if (allocations == null || allocations.isEmpty()) {
                 throw new BadRequestException("Each supplier invoice line must reference one or more accepted GRN lines");
             }
+            List<ProcurementGrnDtos.GrnAllocationInput> sortedAllocs = allocations.stream()
+                    .sorted(Comparator.comparing(a -> a.grnLineId().toString()))
+                    .toList();
 
             int allocSum = 0;
             Set<UUID> seenGrnLines = new HashSet<>();
             UUID invLineId = UUID.randomUUID();
-            for (ProcurementGrnDtos.GrnAllocationInput alloc : allocations) {
+            for (ProcurementGrnDtos.GrnAllocationInput alloc : sortedAllocs) {
                 if (!seenGrnLines.add(alloc.grnLineId())) {
                     throw new BadRequestException("Duplicate GRN line allocation in the same invoice line: " + alloc.grnLineId());
                 }
@@ -774,30 +795,18 @@ public class ProcurementGrnService {
 
     @Transactional
     public ProcurementGrnDtos.SupplierInvoiceView approveAndPostSupplierInvoice(UUID invoiceId, UUID actorId) {
-        Map<String, Object> inv = jdbc.queryForList(
-                "SELECT i.*, s.name AS sup_name, p.po_number FROM supplier_invoices i " +
-                "JOIN suppliers s ON s.id = i.supplier_id JOIN purchase_orders p ON p.id = i.po_id WHERE i.id = ? FOR UPDATE",
+        Map<String, Object> invMeta = jdbc.queryForList(
+                "SELECT po_id FROM supplier_invoices WHERE id = ?",
                 invoiceId
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Supplier invoice not found: " + invoiceId));
 
-        String status = String.valueOf(inv.get("match_status"));
-        if (Set.of("POSTED", "PAID", "CANCELLED").contains(status)) {
-            throw new ConflictException("Supplier invoice already in status: " + status);
-        }
-        if (!"MATCHED".equals(status)) {
-            throw new BadRequestException("Cannot approve/post supplier invoice with unresolved match status: " + status
-                    + (inv.get("variance_notes") != null ? " (" + inv.get("variance_notes") + ")" : ""));
-        }
+        UUID poId = UUID.fromString(String.valueOf(invMeta.get("po_id")));
 
-        UUID poId = UUID.fromString(String.valueOf(inv.get("po_id")));
-        long freightPaise = ((Number) inv.get("freight_paise")).longValue();
-        long discountPaise = ((Number) inv.get("discount_paise")).longValue();
-        if (freightPaise != 0 || discountPaise != 0) {
-            throw new BadRequestException("Nonzero freight/discount requires accountant-approved landed-cost/discount allocation policy before posting");
-        }
+        // Canonical lock order: PO -> PO Lines (sorted) -> GRN Lines (sorted) -> Supplier Invoice
+        jdbc.queryForMap("SELECT id FROM purchase_orders WHERE id = ? FOR UPDATE", poId);
 
         List<Map<String, Object>> lines = jdbc.queryForList(
-                "SELECT id, po_line_id, invoiced_qty FROM supplier_invoice_lines WHERE invoice_id = ?",
+                "SELECT id, po_line_id, invoiced_qty FROM supplier_invoice_lines WHERE invoice_id = ? ORDER BY po_line_id ASC",
                 invoiceId
         );
         for (Map<String, Object> line : lines) {
@@ -805,8 +814,13 @@ public class ProcurementGrnService {
             UUID poLineId = UUID.fromString(String.valueOf(line.get("po_line_id")));
             int qty = ((Number) line.get("invoiced_qty")).intValue();
 
+            Map<String, Object> poLine = jdbc.queryForMap(
+                    "SELECT accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
+                    poLineId
+            );
+
             List<Map<String, Object>> allocs = jdbc.queryForList(
-                    "SELECT grn_line_id, allocated_qty FROM supplier_invoice_grn_allocations WHERE supplier_invoice_line_id = ?",
+                    "SELECT grn_line_id, allocated_qty FROM supplier_invoice_grn_allocations WHERE supplier_invoice_line_id = ? ORDER BY grn_line_id ASC",
                     invLineId
             );
             if (allocs.isEmpty()) {
@@ -826,15 +840,30 @@ public class ProcurementGrnService {
                 jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + ? WHERE id = ?", allocQty, grnLineId);
             }
 
-            Map<String, Object> poLine = jdbc.queryForMap(
-                    "SELECT accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
-                    poLineId
-            );
             int remaining = ((Number) poLine.get("accepted_qty")).intValue() - ((Number) poLine.get("invoiced_qty")).intValue();
             if (qty > remaining) {
                 throw new ConflictException("Invoice quantity exceeds current eligible accepted quantity");
             }
             jdbc.update("UPDATE purchase_order_items SET invoiced_qty = invoiced_qty + ? WHERE id = ?", qty, poLineId);
+        }
+
+        Map<String, Object> inv = jdbc.queryForMap(
+                "SELECT i.*, s.name AS sup_name, p.po_number FROM supplier_invoices i " +
+                "JOIN suppliers s ON s.id = i.supplier_id JOIN purchase_orders p ON p.id = i.po_id WHERE i.id = ? FOR UPDATE",
+                invoiceId
+        );
+        String status = String.valueOf(inv.get("match_status"));
+        if (Set.of("POSTED", "PAID", "CANCELLED").contains(status)) {
+            throw new ConflictException("Supplier invoice already in status: " + status);
+        }
+        if (!"MATCHED".equals(status)) {
+            throw new BadRequestException("Cannot approve/post supplier invoice with unresolved match status: " + status
+                    + (inv.get("variance_notes") != null ? " (" + inv.get("variance_notes") + ")" : ""));
+        }
+        long freightPaise = ((Number) inv.get("freight_paise")).longValue();
+        long discountPaise = ((Number) inv.get("discount_paise")).longValue();
+        if (freightPaise != 0 || discountPaise != 0) {
+            throw new BadRequestException("Nonzero freight/discount requires accountant-approved landed-cost/discount allocation policy before posting");
         }
 
         long subtotalPaise = ((Number) inv.get("subtotal_paise")).longValue();
@@ -957,6 +986,34 @@ public class ProcurementGrnService {
 
         if (acc + hold + rej + leg != rx) {
             discrepancies.add("PO line quantity invariant failed: accepted(" + acc + ")+hold(" + hold + ")+rejected(" + rej + ")+legacy(" + leg + ") != received(" + rx + ")");
+        }
+
+        long badGrnLines = count(
+                "SELECT COUNT(*) FROM grn_lines WHERE received_qty <> accepted_qty + qc_hold_qty + rejected_qty " +
+                "OR explicit_hold_qty < 0 OR explicit_hold_qty > qc_hold_qty OR invoiced_qty < 0 OR invoiced_qty > accepted_qty"
+        );
+        if (badGrnLines > 0) {
+            discrepancies.add(badGrnLines + " GRN line(s) violate received=accepted+qc_hold+rejected or hold/invoiced bounds");
+        }
+
+        long badGrnAllocSums = count(
+                "SELECT COUNT(*) FROM grn_lines gl WHERE gl.invoiced_qty <> COALESCE((" +
+                "SELECT SUM(a.allocated_qty) FROM supplier_invoice_grn_allocations a " +
+                "JOIN supplier_invoice_lines sil ON sil.id = a.supplier_invoice_line_id " +
+                "JOIN supplier_invoices si ON si.id = sil.invoice_id " +
+                "WHERE a.grn_line_id = gl.id AND si.match_status IN ('POSTED', 'PAID')), 0)"
+        );
+        if (badGrnAllocSums > 0) {
+            discrepancies.add(badGrnAllocSums + " GRN line(s) have invoiced_qty mismatch against posted invoice allocations");
+        }
+
+        long badInvAllocSums = count(
+                "SELECT COUNT(*) FROM supplier_invoice_lines sil JOIN supplier_invoices si ON si.id = sil.invoice_id " +
+                "WHERE si.match_status IN ('POSTED', 'PAID') AND sil.invoiced_qty <> COALESCE((" +
+                "SELECT SUM(a.allocated_qty) FROM supplier_invoice_grn_allocations a WHERE a.supplier_invoice_line_id = sil.id), 0)"
+        );
+        if (badInvAllocSums > 0) {
+            discrepancies.add(badInvAllocSums + " posted supplier invoice line(s) have allocation sum mismatch");
         }
 
         long invDebit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '1200' AND je.source_type = 'GRN_QC_PASS'");

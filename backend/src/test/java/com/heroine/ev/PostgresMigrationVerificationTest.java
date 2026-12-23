@@ -512,4 +512,108 @@ class PostgresMigrationVerificationTest {
 
         assertTrue(procurementGrnService.getReconciliation().balanced());
     }
+
+    @Test
+    void phase5722ConcurrencyLockOrderingAndInvoiceIdempotencyOnPostgres17() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-5722-WH", "PG 57.2.2 Hub", "Puri", "Odisha", "REGIONAL"), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-5722-BAT", "Heroine Pack 57.2.2", "BATTERY", 2000000L, 3000000L, 500, 5, false), actorId);
+        procurementSalesService.createSupplier(
+                new ErpDtos.CreateSupplierRequest("PG-SUP-5722", "Odisha Pack Co", "Mira", "mira@example.com", "+919000000088", "21CCCCC0000C1Z5", 30), actorId);
+
+        var po = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-5722", "PG-5722-WH",
+                        List.of(new ErpDtos.PurchaseOrderItemInput("PG-5722-BAT", 10, 2000000L, 500))),
+                actorId);
+        procurementSalesService.approvePurchaseOrder(po.id(), actorId);
+        UUID poLineId = procurementGrnService.getPurchaseOrderDetail(po.id()).lines().getFirst().id();
+
+        var grnA = procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-5722-A", null, "PG-5722-WH", "pg-5722-grn-a", "Batch A",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 5, List.of()))), actorId);
+        var grnB = procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-5722-B", null, "PG-5722-WH", "pg-5722-grn-b", "Batch B",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 5, List.of()))), actorId);
+
+        procurementGrnService.inspectGrnItem(grnA.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                grnA.inspections().getFirst().id(), "PASS", null, "Pass A", null, 5, 0, 0), actorId);
+
+        UUID grnLineA = grnA.lines().getFirst().id();
+        UUID grnLineB = grnB.lines().getFirst().id();
+
+        // 1. Concurrent QC release on GRN B vs Supplier Invoice registration on GRN A (zero deadlocks)
+        ExecutorService qcVsReg = Executors.newFixedThreadPool(2);
+        CountDownLatch g1 = new CountDownLatch(1);
+        Future<?> fQc = qcVsReg.submit(() -> {
+            g1.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.inspectGrnItem(grnB.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    grnB.inspections().getFirst().id(), "PASS", null, "Pass B", null, 5, 0, 0), actorId);
+        });
+        Future<ProcurementGrnDtos.SupplierInvoiceView> fReg = qcVsReg.submit(() -> {
+            g1.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                    po.id(), "PG-5722-SINV-1", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-sinv-1",
+                    List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineA, 3, 2000000L, 500))), actorId);
+        });
+        g1.countDown();
+        fQc.get(15, TimeUnit.SECONDS);
+        var inv1 = fReg.get(15, TimeUnit.SECONDS);
+        qcVsReg.shutdown();
+
+        // 2. Concurrent identical supplier invoice submissions with same idempotencyKey -> 1 invoice, same ID
+        var dupReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-5722-SINV-IDEM", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-same",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 4, 2000000L, 500,
+                        List.of(new ProcurementGrnDtos.GrnAllocationInput(grnLineA, 2), new ProcurementGrnDtos.GrnAllocationInput(grnLineB, 2)))));
+        ExecutorService idemPool = Executors.newFixedThreadPool(2);
+        CountDownLatch g2 = new CountDownLatch(1);
+        List<UUID> invIds = Collections.synchronizedList(new ArrayList<>());
+        for (int t = 0; t < 2; t++) {
+            idemPool.submit(() -> {
+                try {
+                    g2.await(5, TimeUnit.SECONDS);
+                    invIds.add(procurementGrnService.registerSupplierInvoice(dupReq, actorId).id());
+                } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            });
+        }
+        g2.countDown();
+        idemPool.shutdown();
+        assertTrue(idemPool.awaitTermination(15, TimeUnit.SECONDS));
+        assertEquals(2, invIds.size());
+        assertEquals(invIds.get(0), invIds.get(1), "Concurrent identical invoice submissions must return the same invoice ID");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM supplier_invoices WHERE idempotency_key = 'pg-5722-idem-same'", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM supplier_invoice_grn_allocations a JOIN supplier_invoice_lines l ON l.id = a.supplier_invoice_line_id WHERE l.invoice_id = ?", Integer.class, invIds.get(0)));
+
+        // 3. Opposite-order GRN allocations ([A, B] vs [B, A]) + concurrent approval vs registration -> zero deadlocks
+        var invOpp = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-5722-SINV-OPP", java.time.LocalDate.now(), 0L, 0L, "pg-5722-idem-opp",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 4, 2000000L, 500,
+                        List.of(new ProcurementGrnDtos.GrnAllocationInput(grnLineB, 2), new ProcurementGrnDtos.GrnAllocationInput(grnLineA, 2))))), actorId);
+
+        ExecutorService postPool = Executors.newFixedThreadPool(2);
+        CountDownLatch g3 = new CountDownLatch(1);
+        int[] postCounts = new int[2];
+        for (UUID id : List.of(invIds.get(0), invOpp.id())) {
+            postPool.submit(() -> {
+                try {
+                    g3.await(5, TimeUnit.SECONDS);
+                    procurementGrnService.approveAndPostSupplierInvoice(id, actorId);
+                    synchronized (postCounts) { postCounts[0]++; }
+                } catch (ConflictException ex) {
+                    synchronized (postCounts) { postCounts[1]++; }
+                } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            });
+        }
+        g3.countDown();
+        postPool.shutdown();
+        assertTrue(postPool.awaitTermination(15, TimeUnit.SECONDS));
+        // Both invIds[0] (2A+2B) and invOpp (2B+2A) can succeed together (4A+4B <= 5A+5B), OR if inv1 was posted first, both succeed cleanly with zero deadlock; verify exact reconciliation
+        assertTrue(postCounts[0] >= 1 && postCounts[0] + postCounts[1] == 2);
+
+        procurementGrnService.approveAndPostSupplierInvoice(inv1.id(), actorId);
+        var rec = procurementGrnService.getReconciliation();
+        assertTrue(rec.balanced(), "PostgreSQL 17 lock-ordering & allocation invariants must reconcile: " + rec.discrepancies());
+    }
 }

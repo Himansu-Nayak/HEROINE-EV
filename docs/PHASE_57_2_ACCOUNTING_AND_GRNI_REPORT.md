@@ -15,7 +15,9 @@
      - `DR 2015 Goods Received Not Invoiced (GRNI)` = `subtotal_paise`
      - `DR 2200 GST Tax Control Payable` = `tax_paise` (recoverable GST input tax, matching `ProcurementSalesService`)
      - `CR 2010 Accounts Payable` = `total_paise`
-5. **Supplier AP Settlement & Returns Scope:**
+- **Supplier Invoice Allocation Reservation Model (Unreserved Proposed Model):** `registerSupplierInvoice()` records proposed allocations in `supplier_invoice_grn_allocations` without locking out other draft invoices; `approveAndPostSupplierInvoice()` revalidates all allocations under canonical `FOR UPDATE` locks (`ConflictException` if another posted invoice consumed those units).
+- **Supplier Invoice Cancellation:** Not supported in Phase 57.2 (`POSTED` invoices/journals are immutable; cancellation/credit-note reversal is deferred to finance reversal phase).
+- **Supplier AP Settlement & Returns Scope:**
    - `supplier_invoices` is separate from legacy `erp_invoices` and is not marked `PAID` by `erp_invoices` payment methods; dedicated supplier AP settlement, supplier returns, debit/credit notes, and `replacement_due_qty` execution are deferred to the next finance/returns phase.
 6. **Reconciliation (`GET /api/v1/erp/procurement/reconciliation`):** Verifies `accepted + hold + rejected + legacy_received == received`, `1200 GRN_QC_PASS debit == 2015 GRNI credit`, `2015 GRNI net >= 0`, `2015 GRNI debit + 2200 GST input == 2010 AP credit`, and `SerializedVehicleService.reconcile(false).balanced()`.
 
