@@ -80,13 +80,21 @@ export default function ErpWarehouseInventoryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <span className="font-badge-pill text-badge-pill uppercase text-primary tracking-widest">
-          Inventory / Warehouse Portal // Immutable Stock Ledger
-        </span>
-        <h1 className="font-headline-lg text-pure-white uppercase mt-1">
-          Multi-Warehouse Stock &amp; Valuation
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="font-badge-pill text-badge-pill uppercase text-primary tracking-widest">
+            Inventory / Warehouse Portal // Immutable Stock Ledger
+          </span>
+          <h1 className="font-headline-lg text-pure-white uppercase mt-1">
+            Multi-Warehouse Stock &amp; Valuation
+          </h1>
+        </div>
+        <a
+          href="/admin/erp/inventory/vehicles"
+          className="px-4 py-2 rounded-full bg-primary text-deep-black font-badge-pill text-[10px] uppercase"
+        >
+          Serialized Vehicle Registry (VIN) →
+        </a>
       </div>
 
       {error && <div role="alert" className="p-3 rounded-xl bg-error/10 border border-error/40 text-xs text-error">{error}</div>}

@@ -272,4 +272,131 @@ export const erpApi = {
     }),
   listDistributors: () => apiRequest<DistributorView[]>('/erp/operations/distributors'),
   getMyDistributor: () => apiRequest<DistributorView>('/erp/distributor/me'),
+
+  listSerializedVehicles: (params: {
+    q?: string;
+    warehouseCode?: string;
+    model?: string;
+    inventoryStatus?: string;
+    qualityStatus?: string;
+    page?: number;
+    size?: number;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ items: SerializedVehicleView[]; page: number; size: number; totalItems: number; totalPages: number }>(
+      `/erp/inventory/vehicles${suffix}`
+    );
+  },
+  getSerializedVehicleDetail: (id: string) =>
+    apiRequest<SerializedVehicleDetailView>(`/erp/inventory/vehicles/${encodeURIComponent(id)}`),
+  registerSerializedVehicle: (body: Record<string, unknown>) =>
+    apiRequest<SerializedVehicleView>('/erp/inventory/vehicles', { method: 'POST', body }),
+  transferSerializedVehicle: (id: string, body: Record<string, unknown>) =>
+    apiRequest<SerializedVehicleView>(`/erp/inventory/vehicles/${encodeURIComponent(id)}/transfer`, {
+      method: 'POST',
+      body,
+    }),
+  qualityActionSerializedVehicle: (id: string, body: Record<string, unknown>) =>
+    apiRequest<SerializedVehicleView>(`/erp/inventory/vehicles/${encodeURIComponent(id)}/quality`, {
+      method: 'POST',
+      body,
+    }),
+  transitionSerializedVehicleStatus: (id: string, body: Record<string, unknown>) =>
+    apiRequest<SerializedVehicleView>(`/erp/inventory/vehicles/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      body,
+    }),
+  swapSerializedVehicleComponent: (id: string, body: Record<string, unknown>) =>
+    apiRequest<SerializedVehicleView>(`/erp/inventory/vehicles/${encodeURIComponent(id)}/components/swap`, {
+      method: 'POST',
+      body,
+    }),
+  reconcileSerializedVehicles: () =>
+    apiRequest<SerializedVehicleReconciliationReport>('/erp/inventory/vehicles/reconcile'),
 };
+
+export interface SerializedVehicleView {
+  id: string;
+  assetCode: string;
+  vin: string;
+  skuId?: string | null;
+  skuCode?: string | null;
+  vehicleModel: string;
+  variantName: string;
+  colorway: string;
+  motorSerial: string;
+  batterySerial: string;
+  chargerSerial?: string | null;
+  warehouseId?: string | null;
+  warehouseCode?: string | null;
+  warehouseName?: string | null;
+  locationLabel?: string | null;
+  custodianType: string;
+  custodianId?: string | null;
+  custodianName: string;
+  ownershipType: string;
+  ownerPartyName: string;
+  qualityStatus: string;
+  inventoryStatus: string;
+  acquisitionRef?: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SerializedComponentHistoryView {
+  id: string;
+  vehicleUnitId: string;
+  componentType: string;
+  serialNumber: string;
+  active: boolean;
+  assignedAt: string;
+  removedAt?: string | null;
+  reason?: string | null;
+}
+
+export interface SerializedVehicleHistoryView {
+  id: string;
+  vehicleUnitId: string;
+  eventType: string;
+  fromWarehouseId?: string | null;
+  toWarehouseId?: string | null;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  fromQualityStatus?: string | null;
+  toQualityStatus?: string | null;
+  fromCustodian?: string | null;
+  toCustodian?: string | null;
+  referenceCode?: string | null;
+  notes: string;
+  createdAt: string;
+}
+
+export interface SerializedVehicleDetailView {
+  unit: SerializedVehicleView;
+  components: SerializedComponentHistoryView[];
+  history: SerializedVehicleHistoryView[];
+}
+
+export interface SerializedVehicleReconciliationReport {
+  balanced: boolean;
+  summary: {
+    totalUnits: number;
+    availableUnits: number;
+    qcHoldUnits: number;
+    inTransitUnits: number;
+    soldOrDeliveredUnits: number;
+  };
+  rows: Array<{
+    warehouseCode: string;
+    skuCode: string;
+    balanceOnHandQty: number;
+    serializedUnitCount: number;
+    matched: boolean;
+  }>;
+  checks: Array<{ checkName: string; passed: boolean; details: string }>;
+}
