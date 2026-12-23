@@ -220,18 +220,18 @@ public class ProcurementGrnService {
                 poId
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Purchase order not found: " + poId));
 
-        String poStatus = String.valueOf(po.get("status"));
-        if (!Set.of("APPROVED", "PARTIALLY_RECEIVED").contains(poStatus)) {
-            throw new ConflictException("Purchase order in status " + poStatus + " cannot accept new goods receipts");
-        }
-
-        // Re-check idempotency after acquiring PO lock so concurrent identical retries never fail on dupChallan/remaining
+        // Re-check idempotency after acquiring PO lock (before poStatus/dupChallan checks)
         Optional<Map<String, Object>> lockedByKey = jdbc.queryForList(
                 "SELECT id, request_fingerprint FROM goods_receipt_notes WHERE idempotency_key = ?",
                 idempotencyKey
         ).stream().findFirst();
         if (lockedByKey.isPresent()) {
             return resolveExistingGrn(lockedByKey.get(), fingerprint);
+        }
+
+        String poStatus = String.valueOf(po.get("status"));
+        if (!Set.of("APPROVED", "PARTIALLY_RECEIVED").contains(poStatus)) {
+            throw new ConflictException("Purchase order in status " + poStatus + " cannot accept new goods receipts");
         }
 
         UUID supplierId = UUID.fromString(String.valueOf(po.get("supplier_id")));
@@ -589,18 +589,18 @@ public class ProcurementGrnService {
                 req.poId()
         ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("Purchase order not found: " + req.poId()));
 
-        String poStatus = String.valueOf(po.get("status"));
-        if (!Set.of("PARTIALLY_RECEIVED", "RECEIVED", "INVOICED").contains(poStatus)) {
-            throw new BadRequestException("Cannot register supplier invoice before goods receipt (PO status: " + poStatus + ")");
-        }
-
-        // Re-check idempotency after acquiring PO lock so concurrent identical retries return existing invoice
+        // Re-check idempotency after acquiring PO lock (before poStatus/dupInv checks)
         Optional<Map<String, Object>> lockedInvByKey = jdbc.queryForList(
                 "SELECT id, request_fingerprint FROM supplier_invoices WHERE idempotency_key = ?",
                 idempotencyKey
         ).stream().findFirst();
         if (lockedInvByKey.isPresent()) {
             return resolveExistingInvoice(lockedInvByKey.get(), fingerprint);
+        }
+
+        String poStatus = String.valueOf(po.get("status"));
+        if (!Set.of("PARTIALLY_RECEIVED", "RECEIVED", "INVOICED").contains(poStatus)) {
+            throw new BadRequestException("Cannot register supplier invoice before goods receipt (PO status: " + poStatus + ")");
         }
 
         UUID supplierId = UUID.fromString(String.valueOf(po.get("supplier_id")));
