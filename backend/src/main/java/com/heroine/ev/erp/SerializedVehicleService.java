@@ -641,8 +641,7 @@ public class SerializedVehicleService {
                 "JOIN " + t.skus + " s ON s.id = p.sku_id " +
                 "LEFT JOIN " + t.balances + " b ON b.warehouse_id = p.wh_id AND b.sku_id = p.sku_id " +
                 "WHERE s.serial_tracked = TRUE " +
-                "AND (EXISTS (SELECT 1 FROM " + t.vehicles + " sv WHERE sv.sku_id = p.sku_id) " +
-                "     OR COALESCE(b.on_hand_qty, 0) > 0) " +
+                "AND EXISTS (SELECT 1 FROM " + t.vehicles + " sv WHERE sv.sku_id = p.sku_id) " +
                 "ORDER BY w.code, s.sku_code",
                 (rs, i) -> {
                     int bOn = rs.getInt("bal_on_hand");
