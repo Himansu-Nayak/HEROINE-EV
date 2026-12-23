@@ -381,7 +381,8 @@ class PostgresMigrationVerificationTest {
         assertEquals(1, finalLine.rejectedQty());
         assertEquals(0, finalLine.outstandingQty());
 
-        // Supplier invoice 3-way match allocating across all 3 GRNs for 19 accepted units -> MATCHED -> POSTED -> GRNI cleared
+        // Refresh PO detail after all QC PASSes so eligibleToInvoiceQty reflects all 19 accepted units
+        detailAll = procurementGrnService.getPurchaseOrderDetail(po.id());
         List<ProcurementGrnDtos.GrnAllocationInput> allocs = detailAll.grns().stream()
                 .map(g -> new ProcurementGrnDtos.GrnAllocationInput(g.lines().getFirst().id(), g.lines().getFirst().eligibleToInvoiceQty()))
                 .filter(a -> a.allocatedQty() > 0)

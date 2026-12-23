@@ -9,8 +9,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Connection;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -21,20 +23,32 @@ import java.util.*;
 public class ProcurementGrnService {
 
     private final JdbcTemplate jdbc;
+    private final DataSource dataSource;
     private final SerializedVehicleService serializedVehicleService;
     private final AccountingService accountingService;
     private final AuditService auditService;
 
     public ProcurementGrnService(
             JdbcTemplate jdbc,
+            DataSource dataSource,
             SerializedVehicleService serializedVehicleService,
             AccountingService accountingService,
             AuditService auditService
     ) {
         this.jdbc = jdbc;
+        this.dataSource = dataSource;
         this.serializedVehicleService = serializedVehicleService;
         this.accountingService = accountingService;
         this.auditService = auditService;
+    }
+
+    private boolean isPostgres() {
+        try (Connection conn = dataSource.getConnection()) {
+            String name = conn.getMetaData().getDatabaseProductName();
+            return name != null && name.toLowerCase(Locale.ROOT).contains("postgresql");
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -211,6 +225,15 @@ public class ProcurementGrnService {
             throw new ConflictException("Purchase order in status " + poStatus + " cannot accept new goods receipts");
         }
 
+        // Re-check idempotency after acquiring PO lock so concurrent identical retries never fail on dupChallan/remaining
+        Optional<Map<String, Object>> lockedByKey = jdbc.queryForList(
+                "SELECT id, request_fingerprint FROM goods_receipt_notes WHERE idempotency_key = ?",
+                idempotencyKey
+        ).stream().findFirst();
+        if (lockedByKey.isPresent()) {
+            return resolveExistingGrn(lockedByKey.get(), fingerprint);
+        }
+
         UUID supplierId = UUID.fromString(String.valueOf(po.get("supplier_id")));
         String supName = String.valueOf(po.get("sup_name"));
         UUID poWhId = UUID.fromString(String.valueOf(po.get("warehouse_id")));
@@ -242,14 +265,26 @@ public class ProcurementGrnService {
         String grnNumber = "GRN-" + LocalDate.now().toString().replace("-", "") + "-" + grnId.toString().substring(0, 6).toUpperCase(Locale.ROOT);
         Timestamp now = Timestamp.from(Instant.now());
 
-        int inserted = jdbc.update(
-                "INSERT INTO goods_receipt_notes (id, grn_number, po_id, supplier_id, warehouse_id, challan_number, shipment_ref, " +
-                "idempotency_key, request_fingerprint, status, notes, received_by, received_at, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'QC_IN_PROGRESS', ?, ?, ?, ?, ?) " +
-                "ON CONFLICT (idempotency_key) DO NOTHING",
-                grnId, grnNumber, poId, supplierId, whId, challan, req.shipmentRef(), idempotencyKey, fingerprint,
-                req.notes(), actorId, now, now, now
-        );
+        int inserted;
+        if (isPostgres()) {
+            inserted = jdbc.update(
+                    "INSERT INTO goods_receipt_notes (id, grn_number, po_id, supplier_id, warehouse_id, challan_number, shipment_ref, " +
+                    "idempotency_key, request_fingerprint, status, notes, received_by, received_at, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'QC_IN_PROGRESS', ?, ?, ?, ?, ?) " +
+                    "ON CONFLICT (idempotency_key) DO NOTHING",
+                    grnId, grnNumber, poId, supplierId, whId, challan, req.shipmentRef(), idempotencyKey, fingerprint,
+                    req.notes(), actorId, now, now, now
+            );
+        } else {
+            inserted = jdbc.update(
+                    "INSERT INTO goods_receipt_notes (id, grn_number, po_id, supplier_id, warehouse_id, challan_number, shipment_ref, " +
+                    "idempotency_key, request_fingerprint, status, notes, received_by, received_at, created_at, updated_at) " +
+                    "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'QC_IN_PROGRESS', ?, ?, ?, ?, ? " +
+                    "WHERE NOT EXISTS (SELECT 1 FROM goods_receipt_notes WHERE idempotency_key = ?)",
+                    grnId, grnNumber, poId, supplierId, whId, challan, req.shipmentRef(), idempotencyKey, fingerprint,
+                    req.notes(), actorId, now, now, now, idempotencyKey
+            );
+        }
         if (inserted == 0) {
             Map<String, Object> raced = jdbc.queryForMap(
                     "SELECT id, request_fingerprint FROM goods_receipt_notes WHERE idempotency_key = ?",
@@ -559,6 +594,15 @@ public class ProcurementGrnService {
             throw new BadRequestException("Cannot register supplier invoice before goods receipt (PO status: " + poStatus + ")");
         }
 
+        // Re-check idempotency after acquiring PO lock so concurrent identical retries return existing invoice
+        Optional<Map<String, Object>> lockedInvByKey = jdbc.queryForList(
+                "SELECT id, request_fingerprint FROM supplier_invoices WHERE idempotency_key = ?",
+                idempotencyKey
+        ).stream().findFirst();
+        if (lockedInvByKey.isPresent()) {
+            return resolveExistingInvoice(lockedInvByKey.get(), fingerprint);
+        }
+
         UUID supplierId = UUID.fromString(String.valueOf(po.get("supplier_id")));
         String invoiceNo = req.invoiceNumber().trim().toUpperCase(Locale.ROOT);
         Integer dupInv = jdbc.queryForObject(
@@ -679,15 +723,28 @@ public class ProcurementGrnService {
 
         UUID invoiceId = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.now());
-        int inserted = jdbc.update(
-                "INSERT INTO supplier_invoices (id, supplier_id, po_id, invoice_number, invoice_date, subtotal_paise, tax_paise, " +
-                "freight_paise, discount_paise, total_paise, match_status, variance_notes, idempotency_key, request_fingerprint, created_by, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-                "ON CONFLICT (idempotency_key) DO NOTHING",
-                invoiceId, supplierId, req.poId(), invoiceNo, Date.valueOf(req.invoiceDate()),
-                subtotal, tax, req.freightPaise(), req.discountPaise(), total, matchStatus,
-                variances.isEmpty() ? null : String.join("; ", variances), idempotencyKey, fingerprint, actorId, now, now
-        );
+        int inserted;
+        if (isPostgres()) {
+            inserted = jdbc.update(
+                    "INSERT INTO supplier_invoices (id, supplier_id, po_id, invoice_number, invoice_date, subtotal_paise, tax_paise, " +
+                    "freight_paise, discount_paise, total_paise, match_status, variance_notes, idempotency_key, request_fingerprint, created_by, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "ON CONFLICT (idempotency_key) DO NOTHING",
+                    invoiceId, supplierId, req.poId(), invoiceNo, Date.valueOf(req.invoiceDate()),
+                    subtotal, tax, req.freightPaise(), req.discountPaise(), total, matchStatus,
+                    variances.isEmpty() ? null : String.join("; ", variances), idempotencyKey, fingerprint, actorId, now, now
+            );
+        } else {
+            inserted = jdbc.update(
+                    "INSERT INTO supplier_invoices (id, supplier_id, po_id, invoice_number, invoice_date, subtotal_paise, tax_paise, " +
+                    "freight_paise, discount_paise, total_paise, match_status, variance_notes, idempotency_key, request_fingerprint, created_by, created_at, updated_at) " +
+                    "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? " +
+                    "WHERE NOT EXISTS (SELECT 1 FROM supplier_invoices WHERE idempotency_key = ?)",
+                    invoiceId, supplierId, req.poId(), invoiceNo, Date.valueOf(req.invoiceDate()),
+                    subtotal, tax, req.freightPaise(), req.discountPaise(), total, matchStatus,
+                    variances.isEmpty() ? null : String.join("; ", variances), idempotencyKey, fingerprint, actorId, now, now, idempotencyKey
+            );
+        }
         if (inserted == 0) {
             Map<String, Object> raced = jdbc.queryForMap(
                     "SELECT id, request_fingerprint FROM supplier_invoices WHERE idempotency_key = ?",
