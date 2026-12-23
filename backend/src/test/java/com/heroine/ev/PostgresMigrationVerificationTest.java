@@ -658,7 +658,7 @@ class PostgresMigrationVerificationTest {
         UUID legacyPoLineId = UUID.randomUUID();
         UUID supId = jdbc.queryForObject("SELECT id FROM suppliers WHERE code = 'PG-SUP-5722'", UUID.class);
         UUID whId = jdbc.queryForObject("SELECT id FROM warehouses WHERE code = 'PG-5722-WH'", UUID.class);
-        UUID skuId = jdbc.queryForObject("SELECT id FROM skus WHERE sku_code = 'PG-5722-BAT'", UUID.class);
+        UUID skuId = jdbc.queryForObject("SELECT sku_id FROM purchase_order_items WHERE id = ?", UUID.class, poLineId);
         jdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, subtotal_paise, tax_paise, total_paise, created_by) VALUES (?, 'PO-LEGACY-PG5722', ?, ?, 'RECEIVED', 2000000, 100000, 2100000, ?)",
                 legacyPoId, supId, whId, actorId);
         jdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, ordered_qty, received_qty, accepted_qty, rejected_qty, legacy_received_qty, unit_cost_paise, tax_rate_bps) VALUES (?, ?, ?, 1, 1, 0, 0, 1, 2000000, 500)",
