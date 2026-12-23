@@ -4,8 +4,11 @@ import { chromium } from 'playwright';
 const BASE_URL = process.env.PW_BASE_URL || 'http://127.0.0.1:3099';
 const ADMIN_EMAIL = process.env.PW_ADMIN_EMAIL || '';
 const ADMIN_PASSWORD = process.env.PW_ADMIN_PASSWORD || '';
+const TARGET_WAREHOUSE = process.env.PW_TARGET_WAREHOUSE || 'WH-E2E-DST';
 
 async function run() {
+  assert.ok(ADMIN_EMAIL && ADMIN_PASSWORD, 'PW_ADMIN_EMAIL and PW_ADMIN_PASSWORD must be provided (never silently skip)');
+
   const browser = await chromium.launch({ headless: true });
   const pageErrors = [];
   const results = [];
@@ -15,58 +18,74 @@ async function run() {
     const page = await context.newPage();
     page.on('pageerror', (err) => pageErrors.push(`pageerror: ${err.message}`));
 
-    if (ADMIN_EMAIL && ADMIN_PASSWORD) {
-      await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'networkidle' });
-      await page.fill('#login-email', ADMIN_EMAIL);
-      await page.fill('#login-password', ADMIN_PASSWORD);
-      await page.click('button[type="submit"]');
-      await page.waitForURL(/\/(admin|dealer|distributor|account)/, { timeout: 15000 });
+    // 1. Login as ephemeral INVENTORY_MANAGER
+    await page.goto(`${BASE_URL}/account/login`, { waitUntil: 'networkidle' });
+    await page.fill('#login-email', ADMIN_EMAIL);
+    await page.fill('#login-password', ADMIN_PASSWORD);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(/\/(admin|dealer|distributor|account)/, { timeout: 20000 });
+    results.push('login: PASS');
 
-      await page.goto(`${BASE_URL}/admin/erp/inventory/vehicles`, { waitUntil: 'networkidle' });
-      await page.waitForSelector('h1:has-text("Serialized Vehicle Inventory")');
+    // 2. Open /admin/erp/inventory/vehicles
+    await page.goto(`${BASE_URL}/admin/erp/inventory/vehicles`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('h1:has-text("Serialized Vehicle Inventory")', { timeout: 15000 });
 
-      // Open Register form & submit
-      await page.click('button:has-text("+ Register Vehicle Unit")');
-      const testVin = `PW-VIN-${Date.now()}`;
-      await page.fill('input[placeholder="VIN / Chassis Number *"]', testVin);
-      await page.fill('input[placeholder="Motor Serial *"]', `PW-MTR-${Date.now()}`);
-      await page.fill('input[placeholder="Battery Serial *"]', `PW-BAT-${Date.now()}`);
-      await page.click('button:has-text("Register Scooter Unit")');
+    // 3. Register a vehicle & verify QC_PENDING / PENDING
+    await page.click('button:has-text("+ Register Vehicle Unit")');
+    const ts = Date.now();
+    const testVin = `PW-VIN-${ts}`;
+    await page.fill('input[placeholder="VIN / Chassis Number *"]', testVin);
+    await page.fill('input[placeholder="Motor Serial *"]', `PW-MTR-${ts}`);
+    await page.fill('input[placeholder="Battery Serial *"]', `PW-BAT-${ts}`);
+    await page.click('button:has-text("Register Scooter Unit")');
 
-      await page.waitForSelector(`text=${testVin}`, { timeout: 10000 });
-      const rowText = await page.locator(`tr:has-text("${testVin}")`).innerText();
-      assert.ok(rowText.includes('QC_PENDING') && rowText.includes('PENDING'), 'New unit must start in QC_PENDING / PENDING');
+    await page.waitForSelector(`text=${testVin}`, { timeout: 15000 });
+    const rowText = await page.locator(`tr:has-text("${testVin}")`).innerText();
+    assert.ok(rowText.includes('QC_PENDING') && rowText.includes('PENDING'), `Expected QC_PENDING/PENDING, got: ${rowText}`);
+    results.push('register-qc-pending: PASS');
 
-      // Search by VIN & open detail drawer
-      await page.fill('input[placeholder="Search VIN, asset, motor, battery..."]', testVin);
-      await page.waitForTimeout(400);
-      await page.click(`tr:has-text("${testVin}") button:has-text("Inspect / Move")`);
+    // 4. Search by VIN & open detail drawer
+    await page.fill('input[placeholder="Search VIN, asset, motor, battery..."]', testVin);
+    await page.waitForTimeout(500);
+    await page.click(`tr:has-text("${testVin}") button:has-text("Inspect / Move")`);
+    await page.waitForSelector('h3:has-text("Warehouse Transfer")', { timeout: 10000 });
 
-      // Release QC -> AVAILABLE
-      await page.click('button:has-text("Release QC")');
-      await page.waitForSelector('text=Quality action RELEASE applied', { timeout: 10000 });
+    // 5. Place QC Hold -> Release QC
+    await page.click('button:has-text("Place QC Hold")');
+    await page.waitForSelector('text=Quality action HOLD applied', { timeout: 10000 });
+    await page.click('button:has-text("Release QC")');
+    await page.waitForSelector('text=Quality action RELEASE applied', { timeout: 10000 });
+    results.push('qc-hold-and-release: PASS');
 
-      // Swap battery
-      await page.selectOption('select:has(option[value="BATTERY"])', 'BATTERY');
-      await page.fill('input[placeholder="New Serial *"]', `PW-BAT-SWAP-${Date.now()}`);
-      await page.fill('input[placeholder="Replacement reason *"]', 'Playwright battery swap');
-      await page.click('button:has-text("Record Component Swap")');
-      await page.waitForSelector('text=BATTERY swapped', { timeout: 10000 });
-      results.push('playwright-authenticated-serialized-crud: PASS');
-    } else {
-      // Unauthenticated gate & responsive layout checks
-      for (const vp of [
-        { name: 'desktop', width: 1440, height: 900 },
-        { name: 'tablet', width: 768, height: 1024 },
-        { name: 'mobile', width: 390, height: 844 },
-      ]) {
-        await page.setViewportSize({ width: vp.width, height: vp.height });
-        const res = await page.goto(`${BASE_URL}/admin/erp/inventory/vehicles`, { waitUntil: 'networkidle' });
-        assert.equal(res?.status(), 200);
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-        assert.equal(overflow, false, `${vp.name} must not overflow horizontally`);
-        results.push(`${vp.name}-vehicles-route: PASS`);
-      }
+    // 6. Warehouse transfer
+    await page.selectOption('form:has-text("Warehouse Transfer") select', TARGET_WAREHOUSE);
+    await page.fill('input[placeholder="Transfer notes *"]', 'Playwright CI transfer');
+    await page.click('button:has-text("Transfer Unit")');
+    await page.waitForSelector(`text=Transferred ${testVin} to ${TARGET_WAREHOUSE}`, { timeout: 10000 });
+    results.push('warehouse-transfer: PASS');
+
+    // 7. Swap battery & verify component history + timeline
+    await page.selectOption('form:has-text("Swap Fitted Component") select', 'BATTERY');
+    await page.fill('input[placeholder="New Serial *"]', `PW-BAT-SWAP-${ts}`);
+    await page.fill('input[placeholder="Replacement reason *"]', 'Playwright battery swap');
+    await page.click('button:has-text("Record Component Swap")');
+    await page.waitForSelector(`text=BATTERY swapped on ${testVin}`, { timeout: 10000 });
+    const detailText = await page.locator('body').innerText();
+    assert.ok(detailText.includes('REPLACED') && detailText.includes('COMPONENT_SWAPPED'), 'Component & movement history must be visible');
+    assert.ok(detailText.includes('BALANCED'), 'Reconciliation status must be BALANCED');
+    results.push('swap-history-reconcile: PASS');
+
+    // 8. Verify desktop, tablet, and mobile viewports with authenticated session
+    for (const vp of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'tablet', width: 768, height: 1024 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(200);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      assert.equal(overflow, false, `${vp.name} viewport must not overflow horizontally`);
+      results.push(`viewport-${vp.name}: PASS`);
     }
 
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join(' | ')}`);

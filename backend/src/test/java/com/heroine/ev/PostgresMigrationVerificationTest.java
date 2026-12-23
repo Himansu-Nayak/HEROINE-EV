@@ -187,7 +187,19 @@ class PostgresMigrationVerificationTest {
         var rec = serializedVehicleService.reconcile(false);
         assertTrue(rec.balanced(), "PostgreSQL 17 serialized reconciliation should be balanced: " + rec.discrepancies());
 
+        // Demo workspace seeded reconciliation & isolation check on real PostgreSQL 17
+        var demoRec = serializedVehicleService.reconcile(true);
+        assertTrue(demoRec.balanced(), "Seeded demo workspace must reconcile cleanly: " + demoRec.discrepancies());
+
         var demoPage = serializedVehicleService.listVehicles("PG-VIN-0001", null, null, null, null, 0, 10, true);
         assertEquals(0, demoPage.totalItems(), "Demo workspace must not see production PG-VIN-0001");
+
+        // Negative test: PostgreSQL immutability trigger blocks DELETE & UPDATE on history tables
+        assertThrows(Exception.class, () ->
+                jdbc.update("DELETE FROM serialized_vehicle_history WHERE vehicle_unit_id = ?", unitId));
+        assertThrows(Exception.class, () ->
+                jdbc.update("UPDATE serialized_vehicle_history SET notes = 'tampered' WHERE vehicle_unit_id = ?", unitId));
+        assertThrows(Exception.class, () ->
+                jdbc.update("DELETE FROM serialized_vehicle_components WHERE vehicle_unit_id = ?", unitId));
     }
 }

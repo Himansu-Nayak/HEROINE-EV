@@ -79,7 +79,7 @@ public final class SerializedVehicleDtos {
     public record RegisterVehicleUnitRequest(
             @Size(max = 48) String assetCode,
             @NotBlank @Size(max = 64) String vin,
-            @Size(max = 64) String skuCode,
+            @NotBlank @Size(max = 64) String skuCode,
             @NotBlank @Size(max = 120) String vehicleModel,
             @NotBlank @Size(max = 120) String variantName,
             @NotBlank @Size(max = 80) String colorway,
@@ -121,11 +121,19 @@ public final class SerializedVehicleDtos {
     public record TransitionStatusRequest(
             @NotBlank String targetStatus,
             @NotBlank @Size(max = 400) String notes,
+            String referenceCode,
             String custodianType,
             String custodianName,
             String ownershipType,
             String ownerPartyName
-    ) {}
+    ) {
+        public TransitionStatusRequest(
+                String targetStatus, String notes, String custodianType,
+                String custodianName, String ownershipType, String ownerPartyName
+        ) {
+            this(targetStatus, notes, null, custodianType, custodianName, ownershipType, ownerPartyName);
+        }
+    }
 
     public record SwapComponentRequest(
             @NotBlank String componentType,
@@ -152,6 +160,8 @@ public final class SerializedVehicleDtos {
             long serializedReservedCount,
             int balanceDamagedQty,
             long serializedDamagedCount,
+            int balanceDemoQty,
+            long serializedDemoCount,
             boolean matched
     ) {}
 

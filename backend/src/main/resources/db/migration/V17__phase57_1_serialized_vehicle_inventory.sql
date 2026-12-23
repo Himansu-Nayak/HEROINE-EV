@@ -1,20 +1,24 @@
 -- V17: Phase 57.1 Serialized Vehicle Registry, Component History, Movement History & Demo Workspace
 
--- 1. Extend aggregate warehouse stock balances & movements with qc_hold_qty (nonnegative)
+-- 1. Extend aggregate warehouse stock balances & movements with qc_hold_qty and demo_qty (nonnegative)
 ALTER TABLE warehouse_stock_balances ADD COLUMN qc_hold_qty INT NOT NULL DEFAULT 0;
-ALTER TABLE warehouse_stock_balances ADD CONSTRAINT chk_wsb_qc_non_neg CHECK (qc_hold_qty >= 0);
+ALTER TABLE warehouse_stock_balances ADD COLUMN demo_qty INT NOT NULL DEFAULT 0;
+ALTER TABLE warehouse_stock_balances ADD CONSTRAINT chk_wsb_qc_non_neg CHECK (qc_hold_qty >= 0 AND demo_qty >= 0);
 ALTER TABLE warehouse_stock_movements ADD COLUMN delta_qc_hold INT NOT NULL DEFAULT 0;
+ALTER TABLE warehouse_stock_movements ADD COLUMN delta_demo_qty INT NOT NULL DEFAULT 0;
 
 ALTER TABLE demo_workspace.demo_stock_balances ADD COLUMN qc_hold_qty INT NOT NULL DEFAULT 0;
-ALTER TABLE demo_workspace.demo_stock_balances ADD CONSTRAINT chk_demo_wsb_qc_non_neg CHECK (qc_hold_qty >= 0);
+ALTER TABLE demo_workspace.demo_stock_balances ADD COLUMN demo_qty INT NOT NULL DEFAULT 0;
+ALTER TABLE demo_workspace.demo_stock_balances ADD CONSTRAINT chk_demo_wsb_qc_non_neg CHECK (qc_hold_qty >= 0 AND demo_qty >= 0);
 ALTER TABLE demo_workspace.demo_stock_movements ADD COLUMN delta_qc_hold INT NOT NULL DEFAULT 0;
+ALTER TABLE demo_workspace.demo_stock_movements ADD COLUMN delta_demo_qty INT NOT NULL DEFAULT 0;
 
--- 2. Production serialized vehicle registry
+-- 2. Production serialized vehicle registry (mandatory active VEHICLE serial_tracked SKU)
 CREATE TABLE serialized_vehicles (
     id               UUID PRIMARY KEY,
     asset_code       VARCHAR(48)  NOT NULL,
     vin              VARCHAR(64)  NOT NULL,
-    sku_id           UUID,
+    sku_id           UUID         NOT NULL,
     vehicle_model    VARCHAR(120) NOT NULL,
     variant_name     VARCHAR(120) NOT NULL,
     colorway         VARCHAR(80)  NOT NULL,
@@ -41,17 +45,12 @@ CREATE TABLE serialized_vehicles (
     CONSTRAINT uq_sv_charger_serial UNIQUE (charger_serial),
     CONSTRAINT fk_sv_sku FOREIGN KEY (sku_id) REFERENCES sku_catalog (id),
     CONSTRAINT fk_sv_wh FOREIGN KEY (warehouse_id) REFERENCES warehouses (id),
-    CONSTRAINT chk_sv_custodian_type CHECK (custodian_type IN (
-        'WAREHOUSE', 'DISTRIBUTOR', 'DEALER', 'CUSTOMER', 'SERVICE_CENTER'
-    )),
-    CONSTRAINT chk_sv_ownership_type CHECK (ownership_type IN (
-        'COMPANY_OWNED', 'DISTRIBUTOR_HELD', 'DEALER_HELD', 'CONSIGNMENT', 'CUSTOMER_OWNED'
-    )),
+    CONSTRAINT chk_sv_custodian_type CHECK (custodian_type = 'WAREHOUSE'),
+    CONSTRAINT chk_sv_ownership_type CHECK (ownership_type IN ('COMPANY_OWNED', 'CONSIGNMENT')),
     CONSTRAINT chk_sv_quality_status CHECK (quality_status IN ('PENDING', 'PASSED', 'HOLD', 'FAILED')),
     CONSTRAINT chk_sv_inventory_status CHECK (inventory_status IN (
         'RECEIVED', 'QC_PENDING', 'QC_HOLD', 'AVAILABLE', 'RESERVED', 'ALLOCATED',
-        'IN_TRANSIT', 'DEALER_RECEIVED', 'DEMO', 'SOLD', 'DELIVERED',
-        'RETURNED', 'DAMAGED', 'SERVICE_HOLD', 'RETIRED'
+        'DEMO', 'SOLD', 'DELIVERED', 'RETURNED', 'DAMAGED', 'SERVICE_HOLD', 'RETIRED'
     ))
 );
 
@@ -103,7 +102,7 @@ CREATE TABLE demo_workspace.demo_serialized_vehicles (
     id               UUID PRIMARY KEY,
     asset_code       VARCHAR(48)  NOT NULL UNIQUE,
     vin              VARCHAR(64)  NOT NULL UNIQUE,
-    sku_id           UUID,
+    sku_id           UUID         NOT NULL,
     vehicle_model    VARCHAR(120) NOT NULL,
     variant_name     VARCHAR(120) NOT NULL,
     colorway         VARCHAR(80)  NOT NULL,
@@ -155,11 +154,18 @@ CREATE TABLE demo_workspace.demo_serialized_vehicle_history (
     created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- Seed 2 demo serialized vehicles + matching qc_hold_qty on demo stock balance for DEMO-HRN-PRIME
+-- Align demo_stock_balances for DEMO-HRN-PRIME to match the 2 seeded demo scooters (1 AVAILABLE, 1 QC_HOLD)
 UPDATE demo_workspace.demo_stock_balances
-SET qc_hold_qty = 1
+SET on_hand_qty = 2, reserved_qty = 0, damaged_qty = 0, qc_hold_qty = 1, demo_qty = 0
 WHERE warehouse_id = '00000000-0000-4000-8000-00000000d401'
   AND sku_id = '00000000-0000-4000-8000-00000000d501';
+
+INSERT INTO demo_workspace.demo_stock_movements (
+    id, warehouse_code, sku_code, movement_type, delta_on_hand, delta_reserved, delta_damaged, delta_qc_hold, delta_demo_qty, reason
+) VALUES (
+    '00000000-0000-4000-8000-00000000df01', 'DEMO-WH-BBSR', 'DEMO-HRN-PRIME', 'OPENING', 2, 0, 0, 1, 0,
+    'DEMO DATA — Initial 2 seeded serialized scooters (1 AVAILABLE, 1 QC_HOLD)'
+);
 
 INSERT INTO demo_workspace.demo_serialized_vehicles (
     id, asset_code, vin, sku_id, vehicle_model, variant_name, colorway,
@@ -185,3 +191,13 @@ INSERT INTO demo_workspace.demo_serialized_vehicles (
     'COMPANY_OWNED', 'DEMO HEROINE-EV', 'HOLD', 'QC_HOLD', 'DEMO-PO-001',
     TIMESTAMP '2026-12-20 10:05:00+00', TIMESTAMP '2026-12-20 10:05:00+00'
 );
+
+INSERT INTO demo_workspace.demo_serialized_vehicle_components (id, vehicle_unit_id, component_type, serial_number, active, reason) VALUES
+('00000000-0000-4000-8000-00000000de11', '00000000-0000-4000-8000-00000000de01', 'MOTOR', 'DEMO-MTR-0001', TRUE, 'Demo factory fitment'),
+('00000000-0000-4000-8000-00000000de12', '00000000-0000-4000-8000-00000000de01', 'BATTERY', 'DEMO-BAT-0001', TRUE, 'Demo factory fitment'),
+('00000000-0000-4000-8000-00000000de13', '00000000-0000-4000-8000-00000000de02', 'MOTOR', 'DEMO-MTR-0002', TRUE, 'Demo factory fitment'),
+('00000000-0000-4000-8000-00000000de14', '00000000-0000-4000-8000-00000000de02', 'BATTERY', 'DEMO-BAT-0002', TRUE, 'Demo factory fitment');
+
+INSERT INTO demo_workspace.demo_serialized_vehicle_history (id, vehicle_unit_id, event_type, to_warehouse_id, to_status, to_quality_status, to_custodian, reference_code, notes, actor_user_id) VALUES
+('00000000-0000-4000-8000-00000000de21', '00000000-0000-4000-8000-00000000de01', 'REGISTERED', '00000000-0000-4000-8000-00000000d401', 'AVAILABLE', 'PASSED', 'DEMO Bhubaneswar Central Hub', 'DEMO-PO-001', 'DEMO seeded unit', '00000000-0000-4000-8000-00000000d001'),
+('00000000-0000-4000-8000-00000000de22', '00000000-0000-4000-8000-00000000de02', 'REGISTERED', '00000000-0000-4000-8000-00000000d401', 'QC_HOLD', 'HOLD', 'DEMO Bhubaneswar Central Hub', 'DEMO-PO-001', 'DEMO seeded unit on QC hold', '00000000-0000-4000-8000-00000000d001');

@@ -350,6 +350,133 @@ jobs:
             echo "Security hygiene failed; inspect `ci-reports/npm-audit.log`, `repository-hygiene.log`, and `git-diff-check.log`." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  playwright-serialized-e2e:
+    name: Playwright Serialized Inventory E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL 17 binaries (PGDG)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies and Playwright Chromium
+        run: |
+          set -euo pipefail
+          mkdir -p ci-reports
+          npm ci --no-audit --no-fund
+          npx playwright install chromium
+
+      - name: Build Next.js and Spring Boot for disposable E2E
+        env:
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3099
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8080/api/v1
+          NEXT_PUBLIC_PROTOTYPE_MODE: 'false'
+        run: |
+          set -euo pipefail
+          npm run build
+          mvn -B -ntp -f backend/pom.xml -DskipTests package
+
+      - name: Run authenticated Playwright serialized vehicle E2E against PostgreSQL 17
+        run: |
+          set -euo pipefail
+          PG_DIR="$(mktemp -d)"
+          PG_PW="$(openssl rand -hex 16)"
+          PW_PASS="E2e!InvPass$(openssl rand -hex 6)"
+          PW_EMAIL="pw.inv.e2e@heroineev.com"
+          trap 'rm -rf "$PG_DIR"' EXIT
+
+          sudo chown -R postgres:postgres "$PG_DIR"
+          sudo -u postgres /usr/lib/postgresql/17/bin/initdb -D "$PG_DIR/data" --auth=scram-sha-256 --username=postgres --pwfile=<(printf "%s" "$PG_PW") >/dev/null
+          sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D "$PG_DIR/data" -o "-p 55432 -k $PG_DIR" -l "$PG_DIR/pg.log" start
+          trap 'kill "${BE_PID:-}" "${FE_PID:-}" 2>/dev/null || true; sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D "$PG_DIR/data" stop >/dev/null 2>&1 || true; rm -rf "$PG_DIR"' EXIT
+
+          PGPASSWORD="$PG_PW" psql -h 127.0.0.1 -p 55432 -U postgres -c "CREATE DATABASE heroine_e2e;"
+
+          export SPRING_PROFILES_ACTIVE=dev
+          export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:55432/heroine_e2e"
+          export SPRING_DATASOURCE_USERNAME="postgres"
+          export SPRING_DATASOURCE_PASSWORD="$PG_PW"
+          export SERVER_PORT=8080
+          export APP_CORS_ALLOWED_ORIGINS="http://127.0.0.1:3099"
+          export APP_SECURITY_SECURE_COOKIE="false"
+          export APP_SECURITY_TOKEN_PEPPER="ephemeral-ci-pepper-$(openssl rand -hex 12)"
+
+          java -jar backend/target/*.jar > ci-reports/e2e-backend.log 2>&1 &
+          BE_PID=$!
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:8080/actuator/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8080/actuator/health >/dev/null
+
+          # Register ephemeral user and grant INVENTORY_MANAGER + ADMIN roles in disposable DB
+          curl -sf -X POST http://127.0.0.1:8080/api/v1/auth/register \
+            -H 'Content-Type: application/json' \
+            -d "{\"firstName\":\"E2E\",\"lastName\":\"Inventory\",\"email\":\"${PW_EMAIL}\",\"phone\":\"+919000000077\",\"password\":\"${PW_PASS}\",\"acceptTerms\":true}" >/dev/null
+
+          PGPASSWORD="$PG_PW" psql -h 127.0.0.1 -p 55432 -U postgres -d heroine_e2e -v ON_ERROR_STOP=1 << SQL
+          UPDATE users SET email_verified = TRUE, status = 'ACTIVE' WHERE normalized_email = '${PW_EMAIL}';
+          INSERT INTO user_roles (user_id, role_id)
+          SELECT u.id, r.id FROM users u, roles r
+          WHERE u.normalized_email = '${PW_EMAIL}' AND r.code IN ('INVENTORY_MANAGER', 'ADMIN')
+          ON CONFLICT DO NOTHING;
+          INSERT INTO warehouses (id, code, name, city, state, warehouse_type, active, created_at) VALUES
+          ('99000000-0000-0000-0000-000000000001', 'WH-E2E-SRC', 'E2E Bhubaneswar Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL', TRUE, NOW()),
+          ('99000000-0000-0000-0000-000000000002', 'WH-E2E-DST', 'E2E Cuttack Hub', 'Cuttack', 'Odisha', 'REGIONAL', TRUE, NOW());
+          INSERT INTO sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_threshold, serial_tracked, active, created_at) VALUES
+          ('99000000-0000-0000-0000-000000000011', 'SKU-E2E-PRIME', 'Heroine Prime E2E', 'VEHICLE', 10500000, 14999000, 500, 2, TRUE, TRUE, NOW());
+          SQL
+
+          npx next start -H 127.0.0.1 -p 3099 > ci-reports/e2e-frontend.log 2>&1 &
+          FE_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3099/account/login >/dev/null; then break; fi
+            sleep 1
+          done
+
+          PW_BASE_URL="http://127.0.0.1:3099" \
+          PW_ADMIN_EMAIL="$PW_EMAIL" \
+          PW_ADMIN_PASSWORD="$PW_PASS" \
+          PW_TARGET_WAREHOUSE="WH-E2E-DST" \
+          node tests/phase57_1_serialized_vehicles_e2e.mjs 2>&1 | tee ci-reports/playwright-serialized-e2e.log
+
+      - name: Upload Playwright E2E logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-serialized-e2e-reports
+          path: ci-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
   ci-acceptance-gate:
     name: CI Acceptance Gate
     runs-on: ubuntu-latest
@@ -359,6 +486,7 @@ jobs:
       - backend-ci
       - postgres-17-integration
       - security-hygiene
+      - playwright-serialized-e2e
     if: always()
     steps:
       - name: Enforce all mandatory CI jobs passed
@@ -367,6 +495,7 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend-ci.result }}
           POSTGRES_RESULT: ${{ needs.postgres-17-integration.result }}
           SECURITY_RESULT: ${{ needs.security-hygiene.result }}
+          PLAYWRIGHT_RESULT: ${{ needs.playwright-serialized-e2e.result }}
         run: |
           set -euo pipefail
           {
@@ -378,13 +507,15 @@ jobs:
             echo "| backend-ci | \`${BACKEND_RESULT}\` |"
             echo "| postgres-17-integration | \`${POSTGRES_RESULT}\` |"
             echo "| security-hygiene | \`${SECURITY_RESULT}\` |"
+            echo "| playwright-serialized-e2e | \`${PLAYWRIGHT_RESULT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
           failed=0
           for entry in \
             "frontend-ci=${FRONTEND_RESULT}" \
             "backend-ci=${BACKEND_RESULT}" \
             "postgres-17-integration=${POSTGRES_RESULT}" \
-            "security-hygiene=${SECURITY_RESULT}"; do
+            "security-hygiene=${SECURITY_RESULT}" \
+            "playwright-serialized-e2e=${PLAYWRIGHT_RESULT}"; do
             job_name="${entry%%=*}"
             result="${entry#*=}"
             if [[ "$result" != "success" ]]; then

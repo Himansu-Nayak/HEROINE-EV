@@ -31,14 +31,8 @@ const INVENTORY_STATUSES = [
 ];
 
 const QUALITY_STATUSES = ['', 'PENDING', 'PASSED', 'HOLD', 'FAILED'];
-const CUSTODIAN_TYPES = ['WAREHOUSE', 'DISTRIBUTOR', 'DEALER', 'CUSTOMER', 'SERVICE_CENTER'];
-const OWNERSHIP_TYPES = [
-  'COMPANY_OWNED',
-  'DISTRIBUTOR_HELD',
-  'DEALER_HELD',
-  'CONSIGNMENT',
-  'CUSTOMER_OWNED',
-];
+const CUSTODIAN_TYPES = ['WAREHOUSE'];
+const OWNERSHIP_TYPES = ['COMPANY_OWNED', 'CONSIGNMENT'];
 
 export default function SerializedVehicleRegistryPage() {
   const [vehicles, setVehicles] = useState<SerializedVehicleView[]>([]);
@@ -134,6 +128,8 @@ export default function SerializedVehicleRegistryPage() {
         setSkus(skuList);
         setReconcile(rec);
         if (!warehouseCode && whList.length > 0) setWarehouseCode(whList[0].code);
+        const firstVehSku = skuList.find((s) => s.category === 'VEHICLE');
+        if (!skuCode && firstVehSku) setSkuCode(firstVehSku.skuCode);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -145,15 +141,15 @@ export default function SerializedVehicleRegistryPage() {
     return () => {
       active = false;
     };
-  }, [q, warehouseFilter, modelFilter, statusFilter, qualityFilter, warehouseCode]);
+  }, [q, warehouseFilter, modelFilter, statusFilter, qualityFilter, warehouseCode, skuCode]);
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
     setError('');
     setStatusMsg('');
-    if (!vin.trim() || !motorSerial.trim() || !batterySerial.trim() || !warehouseCode.trim()) {
-      setError('VIN, motor serial, battery serial, and warehouse are required.');
+    if (!vin.trim() || !motorSerial.trim() || !batterySerial.trim() || !warehouseCode.trim() || !skuCode.trim()) {
+      setError('VIN, active VEHICLE SKU, motor serial, battery serial, and warehouse are required.');
       return;
     }
     setSubmitting(true);
@@ -394,12 +390,14 @@ export default function SerializedVehicleRegistryPage() {
               onChange={(e) => setSkuCode(e.target.value)}
               className="px-4 py-2 rounded-full bg-[#0E0E0E] border border-surface-border text-xs text-pure-white outline-none focus:border-primary"
             >
-              <option value="">No SKU balance link</option>
-              {skus.map((s) => (
-                <option key={s.id} value={s.skuCode}>
-                  {s.skuCode} — {s.name}
-                </option>
-              ))}
+              <option value="">Select VEHICLE SKU *</option>
+              {skus
+                .filter((s) => s.category === 'VEHICLE')
+                .map((s) => (
+                  <option key={s.id} value={s.skuCode}>
+                    {s.skuCode} — {s.name}
+                  </option>
+                ))}
             </select>
             <select
               aria-label="Custodian Type"

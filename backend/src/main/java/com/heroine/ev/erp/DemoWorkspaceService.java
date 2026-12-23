@@ -392,7 +392,7 @@ public class DemoWorkspaceService {
         return jdbc.query(
                 "SELECT w.id AS wh_id, w.code AS wh_code, w.name AS wh_name, " +
                 "s.id AS sku_id, s.sku_code, s.name AS sku_name, s.category, s.unit_cost_paise, s.reorder_threshold, " +
-                "b.on_hand_qty, b.reserved_qty, b.damaged_qty, b.qc_hold_qty " +
+                "b.on_hand_qty, b.reserved_qty, b.damaged_qty, b.qc_hold_qty, b.demo_qty " +
                 "FROM demo_workspace.demo_stock_balances b " +
                 "JOIN demo_workspace.demo_warehouses w ON w.id = b.warehouse_id " +
                 "JOIN demo_workspace.demo_skus s ON s.id = b.sku_id " +
@@ -402,7 +402,8 @@ public class DemoWorkspaceService {
                     int reserved = rs.getInt("reserved_qty");
                     int damaged = rs.getInt("damaged_qty");
                     int qcHold = rs.getInt("qc_hold_qty");
-                    int available = onHand - reserved - damaged - qcHold;
+                    int demoQty = rs.getInt("demo_qty");
+                    int available = onHand - reserved - damaged - qcHold - demoQty;
                     long val = (long) onHand * rs.getLong("unit_cost_paise");
                     boolean low = available <= rs.getInt("reorder_threshold");
                     return new ErpDtos.StockBalanceView(

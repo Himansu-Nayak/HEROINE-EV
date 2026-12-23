@@ -207,21 +207,73 @@ class SerializedVehicleAcceptanceTest {
                     .andExpect(jsonPath("$.data.warehouseCode").value("WH-5711-DST"));
         }
 
-        // 13-15. Lifecycle: unit #4 RESERVED -> ALLOCATED -> SOLD -> DELIVERED; invalid jump rejected
+        // 13-15. Lifecycle: unit #4 RESERVED -> ALLOCATED -> AVAILABLE -> RESERVED -> ALLOCATED -> SOLD (requires ref) -> DELIVERED (requires ref) -> RETURNED -> QC RELEASE
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                         .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"targetStatus\":\"DELIVERED\",\"notes\":\"Invalid skip\"}"))
+                        .content("{\"targetStatus\":\"IN_TRANSIT\",\"notes\":\"Unsupported in Phase 57.1\"}"))
                 .andExpect(status().isBadRequest());
 
-        for (String st : List.of("RESERVED", "ALLOCATED", "SOLD", "DELIVERED")) {
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"DEMO\",\"notes\":\"Assign to demo\",\"ownershipType\":\"CUSTOMER_OWNED\"}"))
+                .andExpect(status().isBadRequest());
+
+        // RESERVED -> ALLOCATED -> AVAILABLE -> RESERVED -> ALLOCATED
+        for (String st : List.of("RESERVED", "ALLOCATED", "AVAILABLE", "RESERVED", "ALLOCATED")) {
             mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
                             .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"targetStatus\":\"" + st + "\",\"notes\":\"Order flow " + st + "\"}"))
+                            .content("{\"targetStatus\":\"" + st + "\",\"notes\":\"Flow " + st + "\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.inventoryStatus").value(st));
         }
+
+        // SOLD without referenceCode fails; with referenceCode succeeds
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"SOLD\",\"notes\":\"Missing ref\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"SOLD\",\"referenceCode\":\"ORD-5712-01\",\"notes\":\"Sold\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("SOLD"));
+
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"DELIVERED\",\"referenceCode\":\"HANDOVER-5712-01\",\"notes\":\"Delivered\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("DELIVERED"));
+
+        // DELIVERED -> RETURNED -> QC_HOLD -> QC RELEASE
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"RETURNED\",\"referenceCode\":\"RET-5712-01\",\"notes\":\"Customer return\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("RETURNED"))
+                .andExpect(jsonPath("$.data.qualityStatus").value("PENDING"));
+
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(3) + "/quality")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RELEASE\",\"reason\":\"Return re-inspection passed\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("AVAILABLE"));
+
+        // Unit #5 DEMO status updates demo_qty cleanly
+        mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(4) + "/status")
+                        .cookie(invCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"DEMO\",\"notes\":\"Showroom demo unit\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.inventoryStatus").value("DEMO"));
 
         // 18 & 19. Component history survives retirement & hard delete is blocked by FK RESTRICT
         mockMvc.perform(post("/api/v1/erp/inventory/vehicles/" + unitIds.get(0) + "/components/swap")
@@ -279,10 +331,15 @@ class SerializedVehicleAcceptanceTest {
         assertEquals(1, successes.get());
         assertEquals(1, conflicts.get());
 
-        // 17. Demo isolation: demo inventory sees only demo_workspace
+        // 17. Demo isolation & demo reconciliation: demo inventory sees only demo_workspace and reconciles balanced=true
         mockMvc.perform(get("/api/v1/erp/inventory/vehicles?q=VIN-5711-OD-0002").cookie(demoInvCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER))
                 .andExpect(jsonPath("$.data.totalItems").value(0));
+
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles/reconcile").cookie(demoInvCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value(DemoWorkspaceService.DEMO_BANNER))
+                .andExpect(jsonPath("$.data.balanced").value(true));
     }
 }
