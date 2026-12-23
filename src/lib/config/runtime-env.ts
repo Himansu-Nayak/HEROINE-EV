@@ -52,7 +52,12 @@ export function validateProductionEnvironment(
   } else {
     try {
       const parsed = new URL(siteUrl);
-      if (parsed.protocol !== 'https:') {
+      const allowLoopbackHttpForCiE2e =
+        env.CI === 'true' &&
+        env.HEROINE_E2E_LOCAL === 'true' &&
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+      if (parsed.protocol !== 'https:' && !allowLoopbackHttpForCiE2e) {
         errors.push('NEXT_PUBLIC_SITE_URL must use https in production');
       }
     } catch {

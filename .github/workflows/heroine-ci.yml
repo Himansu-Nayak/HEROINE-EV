@@ -457,6 +457,13 @@ jobs:
           ('99000000-0000-0000-0000-000000000011', 'SKU-E2E-PRIME', 'Heroine Prime E2E', 'VEHICLE', 10500000, 14999000, 500, 2, TRUE, TRUE, NOW());
           SQL
 
+          DATABASE_URL="postgresql://postgres:${PG_PW}@127.0.0.1:55432/heroine_e2e" \
+          OTP_HASH_SECRET="$(openssl rand -hex 32)" \
+          RESEND_API_KEY="re_ci_placeholder_000000000000" \
+          RESEND_FROM_EMAIL="noreply@heroineev.com" \
+          RESEND_WEBHOOK_SECRET="whsec_ci_placeholder_00000000" \
+          ADMIN_NOTIFICATION_EMAIL="ci-e2e@heroineev.com" \
+          HEROINE_E2E_LOCAL="true" \
           NEXT_PUBLIC_SITE_URL="http://127.0.0.1:3099" \
           NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8080/api/v1" \
           NEXT_PUBLIC_PROTOTYPE_MODE="false" \
@@ -466,6 +473,10 @@ jobs:
             if curl -sf http://127.0.0.1:3099/account/login >/dev/null; then break; fi
             sleep 1
           done
+          if ! curl -sf http://127.0.0.1:3099/account/login >/dev/null; then
+            cat ci-reports/e2e-frontend.log >&2
+            exit 1
+          fi
 
           PW_BASE_URL="http://127.0.0.1:3099" \
           PW_ADMIN_EMAIL="$PW_EMAIL" \
