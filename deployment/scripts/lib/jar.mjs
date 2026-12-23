@@ -11,9 +11,12 @@
 // GitHub-hosted runners without installing zip tooling.
 
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
-const MIGRATION_RE = /^(?:BOOT-INF\/classes\/)?db\/migration\/V(\d+(?:\.\d+)*)__([^/]+)\.sql$/;
+const SQL_MIGRATION_RE = /^(?:BOOT-INF\/classes\/)?db\/migration\/V(\d+(?:\.\d+)*)__([^/]+)\.sql$/;
+const JAVA_MIGRATION_RE = /^(?:BOOT-INF\/classes\/)?db\/migration\/V(\d+(?:_\d+)*)__([^/$]+)\.class$/;
 
 function fail(message) {
   process.stderr.write(`${message}\n`);
@@ -91,13 +94,39 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function collectMigrations(zip) {
+export function parseMigrationEntry(name) {
+  const sqlMatch = SQL_MIGRATION_RE.exec(name);
+  if (sqlMatch) {
+    return { version: sqlMatch[1], description: sqlMatch[2], kind: 'SQL' };
+  }
+  const javaMatch = JAVA_MIGRATION_RE.exec(name);
+  if (javaMatch) {
+    return {
+      version: javaMatch[1].replaceAll('_', '.'),
+      description: javaMatch[2],
+      kind: 'JAVA',
+    };
+  }
+  return null;
+}
+
+export function collectMigrationsFromNames(names) {
   const rows = new Map();
-  for (const name of zip.names) {
-    const match = MIGRATION_RE.exec(name);
-    if (match) rows.set(match[1], match[2]);
+  for (const name of names) {
+    const parsed = parseMigrationEntry(name);
+    if (!parsed) continue;
+    if (rows.has(parsed.version)) {
+      throw new Error(`duplicate Flyway migration version detected: V${parsed.version}`);
+    }
+    rows.set(parsed.version, parsed.description);
   }
   return rows;
+}
+
+export { compareVersions };
+
+function collectMigrations(zip) {
+  return collectMigrationsFromNames(zip.names);
 }
 
 function commandInfo(jarPath) {
@@ -167,4 +196,7 @@ function main() {
   }
 }
 
-main();
+const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main();
+}
