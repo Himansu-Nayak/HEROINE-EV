@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Connection;
@@ -21,6 +22,9 @@ import java.util.*;
 
 @Service
 public class ProcurementGrnService {
+
+    private static final int MAX_TAX_RATE_BPS = 10000;
+    private static final BigInteger BPS_DENOMINATOR = BigInteger.valueOf(10000L);
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
@@ -293,6 +297,7 @@ public class ProcurementGrnService {
             return resolveExistingGrn(raced, fingerprint);
         }
 
+        List<Object[]> nonSerializedStockUpdates = new ArrayList<>();
         for (ProcurementGrnDtos.GrnLineInput lineReq : req.lines().stream()
                 .sorted(Comparator.comparing(l -> l.poLineId().toString()))
                 .toList()) {
@@ -366,12 +371,23 @@ public class ProcurementGrnService {
                     );
                 }
             } else {
-                addNonSerializedQcHoldStock(whId, skuId, rxQty, grnNumber, actorId, now);
+                nonSerializedStockUpdates.add(new Object[]{skuId, rxQty});
                 jdbc.update(
                         "INSERT INTO grn_qc_inspections (id, grn_id, grn_line_id, vehicle_unit_id, sku_id, decision, created_at) " +
                         "VALUES (?, ?, ?, NULL, ?, 'PENDING', ?)",
                         UUID.randomUUID(), grnId, grnLineId, skuId, now
                 );
+            }
+        }
+
+        if (!nonSerializedStockUpdates.isEmpty()) {
+            Map<UUID, Integer> qtyBySku = new TreeMap<>();
+            for (Object[] upd : nonSerializedStockUpdates) {
+                qtyBySku.merge((UUID) upd[0], (Integer) upd[1], Integer::sum);
+            }
+            for (Map.Entry<UUID, Integer> e : qtyBySku.entrySet()) {
+                lockAndEnsureStockBalanceRow(whId, e.getKey(), now);
+                addNonSerializedQcHoldStock(whId, e.getKey(), e.getValue(), grnNumber, actorId, now);
             }
         }
 
@@ -628,8 +644,74 @@ public class ProcurementGrnService {
             throw new ConflictException("Duplicate supplier invoice number for supplier: " + invoiceNo);
         }
 
-        long subtotal = 0L;
-        long tax = 0L;
+        if (req.freightPaise() < 0 || req.discountPaise() < 0) {
+            throw new BadRequestException("Freight and discount paise cannot be negative");
+        }
+
+        // Validate aggregate invoice lines & GRN allocations before acquiring locks or inserting
+        Set<UUID> seenPoLines = new HashSet<>();
+        Set<UUID> seenGrnLinesAll = new HashSet<>();
+        List<ProcurementGrnDtos.SupplierInvoiceLineInput> sortedLines = req.lines().stream()
+                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
+                .toList();
+        for (ProcurementGrnDtos.SupplierInvoiceLineInput line : sortedLines) {
+            if (!seenPoLines.add(line.poLineId())) {
+                throw new BadRequestException("Duplicate PO line in supplier invoice: " + line.poLineId());
+            }
+            if (line.invoicedQty() <= 0) {
+                throw new BadRequestException("Invoiced quantity must be positive");
+            }
+            if (line.unitCostPaise() < 0) {
+                throw new BadRequestException("Unit cost cannot be negative");
+            }
+            if (line.taxRateBps() < 0 || line.taxRateBps() > MAX_TAX_RATE_BPS) {
+                throw new BadRequestException("Tax rate bps must be between 0 and " + MAX_TAX_RATE_BPS);
+            }
+            List<ProcurementGrnDtos.GrnAllocationInput> allocs = resolveLineAllocations(line);
+            if (allocs.isEmpty()) {
+                throw new BadRequestException("Each supplier invoice line must reference one or more accepted GRN lines");
+            }
+            long allocSum = 0L;
+            for (ProcurementGrnDtos.GrnAllocationInput alloc : allocs) {
+                if (alloc.allocatedQty() <= 0) {
+                    throw new BadRequestException("Allocated quantity must be positive");
+                }
+                if (!seenGrnLinesAll.add(alloc.grnLineId())) {
+                    throw new BadRequestException("Duplicate GRN line allocation across supplier invoice: " + alloc.grnLineId());
+                }
+                allocSum = Math.addExact(allocSum, alloc.allocatedQty());
+            }
+            if (allocSum != line.invoicedQty()) {
+                throw new BadRequestException("Sum of GRN allocations (" + allocSum + ") must equal invoicedQty (" + line.invoicedQty() + ")");
+            }
+        }
+
+        // Canonical lock order: PO (already locked) -> PO Lines (sorted) -> GRN Lines (sorted)
+        Map<UUID, Map<String, Object>> lockedPoLines = new LinkedHashMap<>();
+        for (ProcurementGrnDtos.SupplierInvoiceLineInput line : sortedLines) {
+            Map<String, Object> poLine = jdbc.queryForList(
+                    "SELECT i.id, i.po_id, i.sku_id, i.accepted_qty, i.invoiced_qty, i.unit_cost_paise, i.tax_rate_bps, s.sku_code " +
+                    "FROM purchase_order_items i JOIN sku_catalog s ON s.id = i.sku_id WHERE i.id = ? FOR UPDATE",
+                    line.poLineId()
+            ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("PO line not found: " + line.poLineId()));
+            if (!UUID.fromString(String.valueOf(poLine.get("po_id"))).equals(req.poId())) {
+                throw new BadRequestException("PO line does not belong to PO " + req.poId());
+            }
+            lockedPoLines.put(line.poLineId(), poLine);
+        }
+
+        Map<UUID, Map<String, Object>> lockedGrnLines = new LinkedHashMap<>();
+        for (UUID grnLineId : seenGrnLinesAll.stream().sorted(Comparator.comparing(UUID::toString)).toList()) {
+            Map<String, Object> grnLine = jdbc.queryForList(
+                    "SELECT gl.id, gl.po_line_id, gl.accepted_qty, gl.invoiced_qty, g.po_id, g.supplier_id, g.grn_number " +
+                    "FROM grn_lines gl JOIN goods_receipt_notes g ON g.id = gl.grn_id WHERE gl.id = ? FOR UPDATE",
+                    grnLineId
+            ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("GRN line not found: " + grnLineId));
+            lockedGrnLines.put(grnLineId, grnLine);
+        }
+
+        BigInteger subtotalBig = BigInteger.ZERO;
+        BigInteger taxBig = BigInteger.ZERO;
         List<String> variances = new ArrayList<>();
         boolean blocked = false;
         boolean qtyVar = false;
@@ -643,44 +725,15 @@ public class ProcurementGrnService {
 
         List<Object[]> lineRows = new ArrayList<>();
         List<Object[]> allocRows = new ArrayList<>();
-        List<ProcurementGrnDtos.SupplierInvoiceLineInput> sortedLines = req.lines().stream()
-                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
-                .toList();
         for (ProcurementGrnDtos.SupplierInvoiceLineInput line : sortedLines) {
-            Map<String, Object> poLine = jdbc.queryForList(
-                    "SELECT i.id, i.po_id, i.sku_id, i.accepted_qty, i.invoiced_qty, i.unit_cost_paise, i.tax_rate_bps, s.sku_code " +
-                    "FROM purchase_order_items i JOIN sku_catalog s ON s.id = i.sku_id WHERE i.id = ? FOR UPDATE",
-                    line.poLineId()
-            ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("PO line not found: " + line.poLineId()));
-
-            if (!UUID.fromString(String.valueOf(poLine.get("po_id"))).equals(req.poId())) {
-                throw new BadRequestException("PO line does not belong to PO " + req.poId());
-            }
-
-            List<ProcurementGrnDtos.GrnAllocationInput> allocations = line.grnAllocations();
-            if ((allocations == null || allocations.isEmpty()) && line.grnLineId() != null) {
-                allocations = List.of(new ProcurementGrnDtos.GrnAllocationInput(line.grnLineId(), line.invoicedQty()));
-            }
-            if (allocations == null || allocations.isEmpty()) {
-                throw new BadRequestException("Each supplier invoice line must reference one or more accepted GRN lines");
-            }
-            List<ProcurementGrnDtos.GrnAllocationInput> sortedAllocs = allocations.stream()
+            Map<String, Object> poLine = lockedPoLines.get(line.poLineId());
+            List<ProcurementGrnDtos.GrnAllocationInput> sortedAllocs = resolveLineAllocations(line).stream()
                     .sorted(Comparator.comparing(a -> a.grnLineId().toString()))
                     .toList();
 
-            int allocSum = 0;
-            Set<UUID> seenGrnLines = new HashSet<>();
             UUID invLineId = UUID.randomUUID();
             for (ProcurementGrnDtos.GrnAllocationInput alloc : sortedAllocs) {
-                if (!seenGrnLines.add(alloc.grnLineId())) {
-                    throw new BadRequestException("Duplicate GRN line allocation in the same invoice line: " + alloc.grnLineId());
-                }
-                Map<String, Object> grnLine = jdbc.queryForList(
-                        "SELECT gl.id, gl.po_line_id, gl.accepted_qty, gl.invoiced_qty, g.po_id, g.supplier_id, g.grn_number " +
-                        "FROM grn_lines gl JOIN goods_receipt_notes g ON g.id = gl.grn_id WHERE gl.id = ? FOR UPDATE",
-                        alloc.grnLineId()
-                ).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("GRN line not found: " + alloc.grnLineId()));
-
+                Map<String, Object> grnLine = lockedGrnLines.get(alloc.grnLineId());
                 if (!UUID.fromString(String.valueOf(grnLine.get("po_id"))).equals(req.poId())
                         || !UUID.fromString(String.valueOf(grnLine.get("po_line_id"))).equals(line.poLineId())
                         || !UUID.fromString(String.valueOf(grnLine.get("supplier_id"))).equals(supplierId)) {
@@ -692,11 +745,7 @@ public class ProcurementGrnService {
                     qtyVar = true;
                     variances.add(grnLine.get("grn_number") + ": allocatedQty=" + alloc.allocatedQty() + " > grnEligibleAcceptedQty=" + grnEligible);
                 }
-                allocSum += alloc.allocatedQty();
                 allocRows.add(new Object[]{UUID.randomUUID(), invLineId, alloc.grnLineId(), alloc.allocatedQty()});
-            }
-            if (allocSum != line.invoicedQty()) {
-                throw new BadRequestException("Sum of GRN allocations (" + allocSum + ") must equal invoicedQty (" + line.invoicedQty() + ")");
             }
 
             int eligibleQty = ((Number) poLine.get("accepted_qty")).intValue() - ((Number) poLine.get("invoiced_qty")).intValue();
@@ -717,20 +766,24 @@ public class ProcurementGrnService {
                 variances.add(skuCode + ": invoiceTaxBps=" + line.taxRateBps() + " != poTaxBps=" + poTaxBps);
             }
 
-            long lineSub = Math.multiplyExact((long) line.invoicedQty(), line.unitCostPaise());
-            long lineTax = (lineSub * line.taxRateBps()) / 10000L;
-            long lineTotal = Math.addExact(lineSub, lineTax);
-            subtotal = Math.addExact(subtotal, lineSub);
-            tax = Math.addExact(tax, lineTax);
+            BigInteger lineSub = BigInteger.valueOf(line.invoicedQty()).multiply(BigInteger.valueOf(line.unitCostPaise()));
+            BigInteger lineTax = lineSub.multiply(BigInteger.valueOf(line.taxRateBps())).divide(BPS_DENOMINATOR);
+            long lineTotal = checkedPaise(lineSub.add(lineTax));
+            subtotalBig = subtotalBig.add(lineSub);
+            taxBig = taxBig.add(lineTax);
 
             lineRows.add(new Object[]{
-                    invLineId, line.poLineId(), allocations.getFirst().grnLineId(),
+                    invLineId, line.poLineId(), sortedAllocs.getFirst().grnLineId(),
                     UUID.fromString(String.valueOf(poLine.get("sku_id"))),
                     line.invoicedQty(), line.unitCostPaise(), line.taxRateBps(), lineTotal
             });
         }
 
-        long total = Math.addExact(Math.addExact(subtotal, tax), req.freightPaise()) - req.discountPaise();
+        long subtotal = checkedPaise(subtotalBig);
+        long tax = checkedPaise(taxBig);
+        long total = checkedPaise(subtotalBig.add(taxBig)
+                .add(BigInteger.valueOf(req.freightPaise()))
+                .subtract(BigInteger.valueOf(req.discountPaise())));
         if (total < 0) {
             throw new BadRequestException("Invoice total cannot be negative");
         }
@@ -802,25 +855,20 @@ public class ProcurementGrnService {
 
         UUID poId = UUID.fromString(String.valueOf(invMeta.get("po_id")));
 
-        // Canonical lock order: PO -> PO Lines (sorted) -> GRN Lines (sorted) -> Supplier Invoice
+        // Canonical lock order: PO -> PO Lines (sorted unique) -> GRN Lines (sorted unique) -> Supplier Invoice
         jdbc.queryForMap("SELECT id FROM purchase_orders WHERE id = ? FOR UPDATE", poId);
 
         List<Map<String, Object>> lines = jdbc.queryForList(
                 "SELECT id, po_line_id, invoiced_qty FROM supplier_invoice_lines WHERE invoice_id = ? ORDER BY po_line_id ASC",
                 invoiceId
         );
-        List<Map<String, Object>> lockedPoLines = new ArrayList<>();
-        List<Map<String, Object>> lockedGrnAllocs = new ArrayList<>();
+        Map<UUID, Long> poQtyByLine = new TreeMap<>(Comparator.comparing(UUID::toString));
+        Map<UUID, Long> grnQtyByLine = new TreeMap<>(Comparator.comparing(UUID::toString));
         for (Map<String, Object> line : lines) {
             UUID invLineId = UUID.fromString(String.valueOf(line.get("id")));
             UUID poLineId = UUID.fromString(String.valueOf(line.get("po_line_id")));
-            int qty = ((Number) line.get("invoiced_qty")).intValue();
-
-            Map<String, Object> poLine = jdbc.queryForMap(
-                    "SELECT id, accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
-                    poLineId
-            );
-            lockedPoLines.add(Map.of("poLine", poLine, "qty", qty));
+            long qty = ((Number) line.get("invoiced_qty")).longValue();
+            poQtyByLine.merge(poLineId, qty, Math::addExact);
 
             List<Map<String, Object>> allocs = jdbc.queryForList(
                     "SELECT grn_line_id, allocated_qty FROM supplier_invoice_grn_allocations WHERE supplier_invoice_line_id = ? ORDER BY grn_line_id ASC",
@@ -831,13 +879,27 @@ public class ProcurementGrnService {
             }
             for (Map<String, Object> alloc : allocs) {
                 UUID grnLineId = UUID.fromString(String.valueOf(alloc.get("grn_line_id")));
-                int allocQty = ((Number) alloc.get("allocated_qty")).intValue();
-                Map<String, Object> grnLine = jdbc.queryForMap(
-                        "SELECT id, accepted_qty, invoiced_qty FROM grn_lines WHERE id = ? FOR UPDATE",
-                        grnLineId
-                );
-                lockedGrnAllocs.add(Map.of("grnLine", grnLine, "allocQty", allocQty));
+                long allocQty = ((Number) alloc.get("allocated_qty")).longValue();
+                grnQtyByLine.merge(grnLineId, allocQty, Math::addExact);
             }
+        }
+
+        List<Map<String, Object>> lockedPoLines = new ArrayList<>();
+        for (Map.Entry<UUID, Long> entry : poQtyByLine.entrySet()) {
+            Map<String, Object> poLine = jdbc.queryForMap(
+                    "SELECT id, accepted_qty, invoiced_qty FROM purchase_order_items WHERE id = ? FOR UPDATE",
+                    entry.getKey()
+            );
+            lockedPoLines.add(Map.of("poLine", poLine, "qty", entry.getValue()));
+        }
+
+        List<Map<String, Object>> lockedGrnAllocs = new ArrayList<>();
+        for (Map.Entry<UUID, Long> entry : grnQtyByLine.entrySet()) {
+            Map<String, Object> grnLine = jdbc.queryForMap(
+                    "SELECT id, accepted_qty, invoiced_qty FROM grn_lines WHERE id = ? FOR UPDATE",
+                    entry.getKey()
+            );
+            lockedGrnAllocs.add(Map.of("grnLine", grnLine, "allocQty", entry.getValue()));
         }
 
         Map<String, Object> inv = jdbc.queryForMap(
@@ -862,22 +924,22 @@ public class ProcurementGrnService {
         for (Map<String, Object> entry : lockedGrnAllocs) {
             @SuppressWarnings("unchecked")
             Map<String, Object> grnLine = (Map<String, Object>) entry.get("grnLine");
-            int allocQty = ((Number) entry.get("allocQty")).intValue();
-            int grnRem = ((Number) grnLine.get("accepted_qty")).intValue() - ((Number) grnLine.get("invoiced_qty")).intValue();
+            long allocQty = ((Number) entry.get("allocQty")).longValue();
+            long grnRem = ((Number) grnLine.get("accepted_qty")).longValue() - ((Number) grnLine.get("invoiced_qty")).longValue();
             if (allocQty > grnRem) {
                 throw new ConflictException("GRN line eligible accepted quantity exceeded");
             }
-            jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + ? WHERE id = ?", allocQty, grnLine.get("id"));
+            jdbc.update("UPDATE grn_lines SET invoiced_qty = invoiced_qty + ? WHERE id = ?", Math.toIntExact(allocQty), grnLine.get("id"));
         }
         for (Map<String, Object> entry : lockedPoLines) {
             @SuppressWarnings("unchecked")
             Map<String, Object> poLine = (Map<String, Object>) entry.get("poLine");
-            int qty = ((Number) entry.get("qty")).intValue();
-            int remaining = ((Number) poLine.get("accepted_qty")).intValue() - ((Number) poLine.get("invoiced_qty")).intValue();
+            long qty = ((Number) entry.get("qty")).longValue();
+            long remaining = ((Number) poLine.get("accepted_qty")).longValue() - ((Number) poLine.get("invoiced_qty")).longValue();
             if (qty > remaining) {
                 throw new ConflictException("Invoice quantity exceeds current eligible accepted quantity");
             }
-            jdbc.update("UPDATE purchase_order_items SET invoiced_qty = invoiced_qty + ? WHERE id = ?", qty, poLine.get("id"));
+            jdbc.update("UPDATE purchase_order_items SET invoiced_qty = invoiced_qty + ? WHERE id = ?", Math.toIntExact(qty), poLine.get("id"));
         }
 
         long subtotalPaise = ((Number) inv.get("subtotal_paise")).longValue();
@@ -1031,15 +1093,25 @@ public class ProcurementGrnService {
         }
 
         long invDebit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '1200' AND je.source_type = 'GRN_QC_PASS'");
-        long grniCredit = count("SELECT COALESCE(SUM(jl.credit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id WHERE c.code = '2015'");
-        long grniDebit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id WHERE c.code = '2015'");
+        long grniCredit = count("SELECT COALESCE(SUM(jl.credit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '2015' AND je.source_type = 'GRN_QC_PASS'");
+        long grniDebit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '2015' AND je.source_type = 'SUPPLIER_INVOICE_POSTED'");
         long gstInputDebit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '2200' AND je.source_type = 'SUPPLIER_INVOICE_POSTED'");
         long apCredit = count("SELECT COALESCE(SUM(jl.credit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id JOIN journal_entries je ON je.id = jl.journal_entry_id WHERE c.code = '2010' AND je.source_type = 'SUPPLIER_INVOICE_POSTED'");
+        long postedAllocSubtotal = count(
+                "SELECT COALESCE(SUM(a.allocated_qty * sil.unit_cost_paise), 0) FROM supplier_invoice_grn_allocations a " +
+                "JOIN supplier_invoice_lines sil ON sil.id = a.supplier_invoice_line_id " +
+                "JOIN supplier_invoices si ON si.id = sil.invoice_id WHERE si.match_status IN ('POSTED', 'PAID')"
+        );
+        long all2015Credit = count("SELECT COALESCE(SUM(jl.credit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id WHERE c.code = '2015'");
+        long all2015Debit = count("SELECT COALESCE(SUM(jl.debit_paise), 0) FROM journal_lines jl JOIN chart_of_accounts c ON c.id = jl.account_id WHERE c.code = '2015'");
 
         if (invDebit != grniCredit) {
             discrepancies.add("Accepted GRN inventory debit (" + invDebit + ") != GRNI credit (" + grniCredit + ")");
         }
-        if (grniCredit - grniDebit < 0) {
+        if (grniDebit != postedAllocSubtotal) {
+            discrepancies.add("SUPPLIER_INVOICE_POSTED GRNI debit (" + grniDebit + ") != posted receipt allocation subtotal (" + postedAllocSubtotal + ")");
+        }
+        if (grniCredit - grniDebit < 0 || all2015Credit - all2015Debit < 0) {
             discrepancies.add("Negative GRNI control balance detected: over-clearing (" + (grniCredit - grniDebit) + ")");
         }
         if (grniDebit + gstInputDebit != apCredit) {
@@ -1076,18 +1148,26 @@ public class ProcurementGrnService {
     private String fingerprintGrn(UUID poId, ProcurementGrnDtos.CreateGrnRequest req) {
         StringBuilder sb = new StringBuilder();
         sb.append(poId).append('|')
-                .append(req.challanNumber().trim().toUpperCase(Locale.ROOT)).append('|')
-                .append(req.warehouseCode() == null ? "" : req.warehouseCode().trim().toUpperCase(Locale.ROOT)).append('|');
+                .append(normUpper(req.challanNumber())).append('|')
+                .append(normText(req.shipmentRef())).append('|')
+                .append(normUpper(req.warehouseCode())).append('|')
+                .append(normText(req.notes())).append('|');
         req.lines().stream()
-                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
+                .sorted(Comparator.comparing((ProcurementGrnDtos.GrnLineInput l) -> l.poLineId().toString())
+                        .thenComparingInt(ProcurementGrnDtos.GrnLineInput::receivedQty))
                 .forEach(l -> {
                     sb.append(l.poLineId()).append(':').append(l.receivedQty()).append('[');
-                    if (l.serializedUnits() != null) {
+                    if (l.serializedUnits() != null && !l.serializedUnits().isEmpty()) {
                         l.serializedUnits().stream()
-                                .sorted(Comparator.comparing(u -> u.vin().trim().toUpperCase(Locale.ROOT)))
-                                .forEach(u -> sb.append(u.vin().trim().toUpperCase(Locale.ROOT)).append('/')
-                                        .append(u.motorSerial().trim().toUpperCase(Locale.ROOT)).append('/')
-                                        .append(u.batterySerial().trim().toUpperCase(Locale.ROOT)).append(','));
+                                .sorted(Comparator.comparing(u -> normUpper(u.vin())))
+                                .forEach(u -> sb.append(normUpper(u.vin())).append('/')
+                                        .append(normUpper(u.motorSerial())).append('/')
+                                        .append(normUpper(u.batterySerial())).append('/')
+                                        .append(normUpper(u.chargerSerial())).append('/')
+                                        .append(normText(u.vehicleModel())).append('/')
+                                        .append(normText(u.variantName())).append('/')
+                                        .append(normText(u.colorway())).append('/')
+                                        .append(normText(u.locationLabel())).append(','));
                     }
                     sb.append("];");
                 });
@@ -1097,25 +1177,52 @@ public class ProcurementGrnService {
     private String fingerprintInvoice(ProcurementGrnDtos.RegisterSupplierInvoiceRequest req) {
         StringBuilder sb = new StringBuilder();
         sb.append(req.poId()).append('|')
-                .append(req.invoiceNumber().trim().toUpperCase(Locale.ROOT)).append('|')
+                .append(normUpper(req.invoiceNumber())).append('|')
                 .append(req.invoiceDate()).append('|')
                 .append(req.freightPaise()).append('|')
                 .append(req.discountPaise()).append('|');
         req.lines().stream()
-                .sorted(Comparator.comparing(l -> l.poLineId().toString()))
+                .sorted(Comparator.comparing((ProcurementGrnDtos.SupplierInvoiceLineInput l) -> l.poLineId().toString())
+                        .thenComparingInt(ProcurementGrnDtos.SupplierInvoiceLineInput::invoicedQty)
+                        .thenComparingLong(ProcurementGrnDtos.SupplierInvoiceLineInput::unitCostPaise)
+                        .thenComparingInt(ProcurementGrnDtos.SupplierInvoiceLineInput::taxRateBps))
                 .forEach(l -> {
                     sb.append(l.poLineId()).append(':').append(l.invoicedQty()).append(':')
                             .append(l.unitCostPaise()).append(':').append(l.taxRateBps()).append('[');
-                    if (l.grnAllocations() != null) {
-                        l.grnAllocations().stream()
-                                .sorted(Comparator.comparing(a -> a.grnLineId().toString()))
-                                .forEach(a -> sb.append(a.grnLineId()).append('=').append(a.allocatedQty()).append(','));
-                    } else if (l.grnLineId() != null) {
-                        sb.append(l.grnLineId()).append('=').append(l.invoicedQty());
-                    }
+                    List<ProcurementGrnDtos.GrnAllocationInput> allocs = resolveLineAllocations(l);
+                    allocs.stream()
+                            .sorted(Comparator.comparing((ProcurementGrnDtos.GrnAllocationInput a) -> a.grnLineId().toString())
+                                    .thenComparingInt(ProcurementGrnDtos.GrnAllocationInput::allocatedQty))
+                            .forEach(a -> sb.append(a.grnLineId()).append('=').append(a.allocatedQty()).append(','));
                     sb.append("];");
                 });
         return sha256Hex(sb.toString());
+    }
+
+    private List<ProcurementGrnDtos.GrnAllocationInput> resolveLineAllocations(ProcurementGrnDtos.SupplierInvoiceLineInput line) {
+        if (line.grnAllocations() != null && !line.grnAllocations().isEmpty()) {
+            return line.grnAllocations();
+        }
+        if (line.grnLineId() != null) {
+            return List.of(new ProcurementGrnDtos.GrnAllocationInput(line.grnLineId(), line.invoicedQty()));
+        }
+        return List.of();
+    }
+
+    private static String normUpper(String v) {
+        return v == null ? "" : v.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String normText(String v) {
+        return v == null ? "" : v.trim();
+    }
+
+    private static long checkedPaise(BigInteger value) {
+        try {
+            return value.longValueExact();
+        } catch (ArithmeticException ex) {
+            throw new BadRequestException("Invoice monetary amount exceeds supported paise range");
+        }
     }
 
     private String sha256Hex(String value) {
@@ -1132,12 +1239,27 @@ public class ProcurementGrnService {
         }
     }
 
-    private void addNonSerializedQcHoldStock(UUID whId, UUID skuId, int qty, String grnNumber, UUID actorId, Timestamp now) {
-        jdbc.update(
-                "INSERT INTO warehouse_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty, demo_qty, version, updated_at) " +
-                "SELECT ?, ?, ?, 0, 0, 0, 0, 0, 0, ? WHERE NOT EXISTS (SELECT 1 FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ?)",
-                UUID.randomUUID(), whId, skuId, now, whId, skuId
+    private void lockAndEnsureStockBalanceRow(UUID whId, UUID skuId, Timestamp now) {
+        if (isPostgres()) {
+            jdbc.update(
+                    "INSERT INTO warehouse_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty, demo_qty, version, updated_at) " +
+                    "VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, ?) ON CONFLICT (warehouse_id, sku_id) DO NOTHING",
+                    UUID.randomUUID(), whId, skuId, now
+            );
+        } else {
+            jdbc.update(
+                    "INSERT INTO warehouse_stock_balances (id, warehouse_id, sku_id, on_hand_qty, reserved_qty, damaged_qty, qc_hold_qty, demo_qty, version, updated_at) " +
+                    "SELECT ?, ?, ?, 0, 0, 0, 0, 0, 0, ? WHERE NOT EXISTS (SELECT 1 FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ?)",
+                    UUID.randomUUID(), whId, skuId, now, whId, skuId
+            );
+        }
+        jdbc.queryForList(
+                "SELECT id FROM warehouse_stock_balances WHERE warehouse_id = ? AND sku_id = ? FOR UPDATE",
+                whId, skuId
         );
+    }
+
+    private void addNonSerializedQcHoldStock(UUID whId, UUID skuId, int qty, String grnNumber, UUID actorId, Timestamp now) {
         jdbc.update(
                 "UPDATE warehouse_stock_balances SET on_hand_qty = on_hand_qty + ?, qc_hold_qty = qc_hold_qty + ?, updated_at = ? " +
                 "WHERE warehouse_id = ? AND sku_id = ?",

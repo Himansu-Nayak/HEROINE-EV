@@ -3,6 +3,7 @@ package com.heroine.ev;
 import com.heroine.ev.common.exception.BadRequestException;
 import com.heroine.ev.common.exception.ConflictException;
 import com.heroine.ev.dealer.DealerRepository;
+import com.heroine.ev.erp.AccountingService;
 import com.heroine.ev.erp.ErpDtos;
 import com.heroine.ev.erp.ProcurementGrnDtos;
 import com.heroine.ev.erp.ProcurementGrnService;
@@ -14,6 +15,7 @@ import com.heroine.ev.inventory.InventoryDtos;
 import com.heroine.ev.inventory.InventoryService;
 import com.heroine.ev.vehicle.VehicleDtos;
 import com.heroine.ev.vehicle.VehicleService;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +24,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import javax.sql.DataSource;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -48,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ActiveProfiles("postgres-test")
 @Import(PostgresTestIsolationConfiguration.class)
 class PostgresMigrationVerificationTest {
+    @Autowired private DataSource dataSource;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private VehicleService vehicleService;
     @Autowired private InventoryService inventoryService;
@@ -56,6 +61,7 @@ class PostgresMigrationVerificationTest {
     @Autowired private SerializedVehicleService serializedVehicleService;
     @Autowired private ProcurementSalesService procurementSalesService;
     @Autowired private ProcurementGrnService procurementGrnService;
+    @Autowired private AccountingService accountingService;
 
     @Test
     void appliesAllThirteenMigrationsToTheVerifiedDisposableDatabase() {
@@ -663,5 +669,182 @@ class PostgresMigrationVerificationTest {
         var recWithLegacy = procurementGrnService.getReconciliation();
         assertTrue(recWithLegacy.totalLegacyReceivedQty() >= 1);
         assertTrue(recWithLegacy.balanced(), "Legacy received row must reconcile without fabricating accepted_qty: " + recWithLegacy.discrepancies());
+    }
+
+    @Test
+    void phase5723AggregateValidationSourceScopedGrniAndCrossPoStockLockingOnPostgres17() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-5723-WH", "PG 57.2.3 Hub", "Cuttack", "Odisha", "REGIONAL"), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-5723-SKU-X", "Heroine Pack X", "BATTERY", 1000000L, 1500000L, 500, 5, false), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-5723-SKU-Y", "Heroine Pack Y", "BATTERY", 1200000L, 1800000L, 500, 5, false), actorId);
+        procurementSalesService.createSupplier(
+                new ErpDtos.CreateSupplierRequest("PG-SUP-5723", "Odisha 57.2.3 Supply", "Kiran", "kiran5723@example.com", "+919000005723", "21DDDDD5723D1Z5", 30), actorId);
+
+        // 1. Cross-PO inventory stock locking: two independent POs, same warehouse, opposite SKU order
+        var po1 = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-5723", "PG-5723-WH",
+                        List.of(
+                                new ErpDtos.PurchaseOrderItemInput("PG-5723-SKU-X", 6, 1000000L, 500),
+                                new ErpDtos.PurchaseOrderItemInput("PG-5723-SKU-Y", 6, 1200000L, 500)
+                        )), actorId);
+        var po2 = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-5723", "PG-5723-WH",
+                        List.of(
+                                new ErpDtos.PurchaseOrderItemInput("PG-5723-SKU-Y", 4, 1200000L, 500),
+                                new ErpDtos.PurchaseOrderItemInput("PG-5723-SKU-X", 4, 1000000L, 500)
+                        )), actorId);
+        procurementSalesService.approvePurchaseOrder(po1.id(), actorId);
+        procurementSalesService.approvePurchaseOrder(po2.id(), actorId);
+        var po1Lines = procurementGrnService.getPurchaseOrderDetail(po1.id()).lines();
+        var po2Lines = procurementGrnService.getPurchaseOrderDetail(po2.id()).lines();
+        UUID po1X = po1Lines.stream().filter(l -> l.skuCode().equals("PG-5723-SKU-X")).findFirst().orElseThrow().id();
+        UUID po1Y = po1Lines.stream().filter(l -> l.skuCode().equals("PG-5723-SKU-Y")).findFirst().orElseThrow().id();
+        UUID po2X = po2Lines.stream().filter(l -> l.skuCode().equals("PG-5723-SKU-X")).findFirst().orElseThrow().id();
+        UUID po2Y = po2Lines.stream().filter(l -> l.skuCode().equals("PG-5723-SKU-Y")).findFirst().orElseThrow().id();
+
+        ExecutorService crossPoPool = Executors.newFixedThreadPool(2);
+        CountDownLatch crossGate = new CountDownLatch(1);
+        Future<ProcurementGrnDtos.GrnView> fPo1 = crossPoPool.submit(() -> {
+            crossGate.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.createGrn(po1.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                    "PG-5723-CH1", null, "PG-5723-WH", "pg-5723-grn-1", "Cross PO 1",
+                    List.of(new ProcurementGrnDtos.GrnLineInput(po1X, 6, List.of()), new ProcurementGrnDtos.GrnLineInput(po1Y, 6, List.of()))), actorId);
+        });
+        Future<ProcurementGrnDtos.GrnView> fPo2 = crossPoPool.submit(() -> {
+            crossGate.await(5, TimeUnit.SECONDS);
+            return procurementGrnService.createGrn(po2.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                    "PG-5723-CH2", null, "PG-5723-WH", "pg-5723-grn-2", "Cross PO 2",
+                    List.of(new ProcurementGrnDtos.GrnLineInput(po2Y, 4, List.of()), new ProcurementGrnDtos.GrnLineInput(po2X, 4, List.of()))), actorId);
+        });
+        crossGate.countDown();
+        var grnPo1 = fPo1.get(15, TimeUnit.SECONDS);
+        var grnPo2 = fPo2.get(15, TimeUnit.SECONDS);
+        crossPoPool.shutdown();
+
+        Integer xHold = jdbc.queryForObject(
+                "SELECT b.qc_hold_qty FROM warehouse_stock_balances b JOIN warehouses w ON w.id = b.warehouse_id JOIN sku_catalog s ON s.id = b.sku_id " +
+                "WHERE w.code = 'PG-5723-WH' AND s.sku_code = 'PG-5723-SKU-X'", Integer.class);
+        Integer yHold = jdbc.queryForObject(
+                "SELECT b.qc_hold_qty FROM warehouse_stock_balances b JOIN warehouses w ON w.id = b.warehouse_id JOIN sku_catalog s ON s.id = b.sku_id " +
+                "WHERE w.code = 'PG-5723-WH' AND s.sku_code = 'PG-5723-SKU-Y'", Integer.class);
+        assertEquals(10, xHold);
+        assertEquals(10, yHold);
+
+        // QC PASS all lines on PO1
+        for (var insp : grnPo1.inspections()) {
+            procurementGrnService.inspectGrnItem(grnPo1.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    insp.id(), "PASS", null, "Pass all", null, 6, 0, 0), actorId);
+        }
+        for (var insp : grnPo2.inspections()) {
+            procurementGrnService.inspectGrnItem(grnPo2.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    insp.id(), "PASS", null, "Pass all", null, 4, 0, 0), actorId);
+        }
+        UUID po1GrnLineX = grnPo1.lines().stream().filter(l -> l.poLineId().equals(po1X)).findFirst().orElseThrow().id();
+        UUID po1GrnLineY = grnPo1.lines().stream().filter(l -> l.poLineId().equals(po1Y)).findFirst().orElseThrow().id();
+
+        // 2. Aggregate invoice allocation validation: duplicate PO line & duplicate GRN line rejected
+        assertThrows(BadRequestException.class, () -> procurementGrnService.registerSupplierInvoice(
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                        po1.id(), "PG-5723-DUP-PO", LocalDate.now(), 0L, 0L, "pg-5723-dup-po",
+                        List.of(
+                                new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 2, 1000000L, 500),
+                                new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 2, 1000000L, 500)
+                        )), actorId));
+        assertThrows(BadRequestException.class, () -> procurementGrnService.registerSupplierInvoice(
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                        po1.id(), "PG-5723-DUP-GRN", LocalDate.now(), 0L, 0L, "pg-5723-dup-grn",
+                        List.of(
+                                new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 2, 1000000L, 500),
+                                new ProcurementGrnDtos.SupplierInvoiceLineInput(po1Y, po1GrnLineX, 2, 1200000L, 500)
+                        )), actorId));
+
+        // Aggregate over-allocation produces QUANTITY_VARIANCE
+        var overInv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po1.id(), "PG-5723-OVER", LocalDate.now(), 0L, 0L, "pg-5723-over",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 7, 1000000L, 500))), actorId);
+        assertEquals("QUANTITY_VARIANCE", overInv.matchStatus());
+
+        // Consume 4 of po1X via valid posted invoice, then verify concurrent/competing 4-unit invoice rolls back cleanly on ConflictException
+        var validInv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po1.id(), "PG-5723-OK", LocalDate.now(), 0L, 0L, "pg-5723-ok",
+                List.of(
+                        new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 4, 1000000L, 500),
+                        new ProcurementGrnDtos.SupplierInvoiceLineInput(po1Y, po1GrnLineY, 4, 1200000L, 500)
+                )), actorId);
+        var competingInv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po1.id(), "PG-5723-COMP", LocalDate.now(), 0L, 0L, "pg-5723-comp",
+                List.of(
+                        new ProcurementGrnDtos.SupplierInvoiceLineInput(po1X, po1GrnLineX, 4, 1000000L, 500),
+                        new ProcurementGrnDtos.SupplierInvoiceLineInput(po1Y, po1GrnLineY, 1, 1200000L, 500)
+                )), actorId);
+        assertEquals("POSTED", procurementGrnService.approveAndPostSupplierInvoice(validInv.id(), actorId).matchStatus());
+        assertThrows(ConflictException.class, () -> procurementGrnService.approveAndPostSupplierInvoice(competingInv.id(), actorId));
+        // Rollback check: po1Y invoiced_qty must remain 4 (not 5)
+        assertEquals(4, jdbc.queryForObject("SELECT invoiced_qty FROM grn_lines WHERE id = ?", Integer.class, po1GrnLineY));
+
+        // 3. Source-scoped GRNI reconciliation: unrelated journal entry touching 2015 must not break reconciliation
+        accountingService.postJournal(new ErpDtos.CreateJournalRequest(
+                LocalDate.now(), "MANUAL_ADJUSTMENT", "ADJ-5723", "ADJ-5723", "Unrelated manual 2015 entry",
+                List.of(
+                        new ErpDtos.JournalLineInput("1000", 50000L, 0L, "FINANCE", "Cash debit"),
+                        new ErpDtos.JournalLineInput("2015", 0L, 50000L, "FINANCE", "Unrelated 2015 credit")
+                )), actorId);
+        var rec = procurementGrnService.getReconciliation();
+        assertTrue(rec.balanced(), "Source-scoped GRNI reconciliation must ignore unrelated 2015 postings: " + rec.discrepancies());
+    }
+
+    @Test
+    void phase5723RealV19ToV20LegacyMigrationOnPostgres17() {
+        String schema = "legacy_v19_test";
+        jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        try {
+            Flyway.configure()
+                    .dataSource(dataSource)
+                    .schemas(schema)
+                    .createSchemas(true)
+                    .locations("classpath:db/migration")
+                    .target("19")
+                    .load()
+                    .migrate();
+
+            UUID supId = UUID.randomUUID();
+            UUID whId = UUID.randomUUID();
+            UUID skuId = UUID.randomUUID();
+            UUID poId = UUID.randomUUID();
+            UUID poLineId = UUID.randomUUID();
+            UUID actorId = UUID.randomUUID();
+
+            jdbc.update("INSERT INTO " + schema + ".suppliers (id, code, name, active) VALUES (?, 'SUP-V19', 'Legacy V19 Supplier', TRUE)", supId);
+            jdbc.update("INSERT INTO " + schema + ".warehouses (id, code, name, city, state, warehouse_type, active) VALUES (?, 'WH-V19', 'Legacy V19 Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL', TRUE)", whId);
+            jdbc.update("INSERT INTO " + schema + ".sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_level, serial_tracked, active) " +
+                    "VALUES (?, 'SKU-V19', 'Legacy V19 Scooter', 'VEHICLE', 10000000, 12000000, 500, 2, TRUE, TRUE)", skuId);
+            jdbc.update("INSERT INTO " + schema + ".purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, created_by) " +
+                    "VALUES (?, 'PO-V19-HIST', ?, ?, 'RECEIVED', 30000000, ?)", poId, supId, whId, actorId);
+            jdbc.update("INSERT INTO " + schema + ".purchase_order_items (id, po_id, sku_id, quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, unit_cost_paise, tax_rate_bps) " +
+                    "VALUES (?, ?, ?, 3, 3, 0, 0, 0, 10000000, 500)", poLineId, poId, skuId);
+
+            Flyway.configure()
+                    .dataSource(dataSource)
+                    .schemas(schema)
+                    .locations("classpath:db/migration")
+                    .target("20")
+                    .load()
+                    .migrate();
+
+            var row = jdbc.queryForMap(
+                    "SELECT quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, legacy_received_qty FROM " + schema + ".purchase_order_items WHERE id = ?",
+                    poLineId
+            );
+            assertEquals(3, ((Number) row.get("received_qty")).intValue());
+            assertEquals(3, ((Number) row.get("legacy_received_qty")).intValue(), "V20 must backfill historical received_qty into legacy_received_qty");
+            assertEquals(0, ((Number) row.get("accepted_qty")).intValue(), "V20 must not fabricate accepted_qty");
+            assertEquals(0, ((Number) row.get("qc_hold_qty")).intValue());
+            assertEquals(0, ((Number) row.get("rejected_qty")).intValue());
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
     }
 }

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.heroine.ev.common.security.TokenHashUtil;
 import com.heroine.ev.erp.ErpDtos;
+import com.heroine.ev.erp.ProcurementGrnDtos;
 import com.heroine.ev.erp.ProcurementGrnService;
+import com.heroine.ev.erp.ProcurementSalesService;
 import com.heroine.ev.erp.WarehouseInventoryService;
 import com.heroine.ev.identity.*;
 import jakarta.servlet.http.Cookie;
@@ -39,6 +41,7 @@ class ProcurementGrnAcceptanceTest {
     @Autowired private AuthSessionRepository sessionRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private WarehouseInventoryService warehouseInventoryService;
+    @Autowired private ProcurementSalesService procurementSalesService;
     @Autowired private ProcurementGrnService grnService;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -231,6 +234,203 @@ class ProcurementGrnAcceptanceTest {
         }
 
         // Reconciliation balanced
+        assertTrue(grnService.getReconciliation().balanced());
+    }
+
+    @Test
+    void phase5723CanonicalFingerprintsAndSafeTaxArithmetic() throws Exception {
+        Cookie adminCookie = issueSessionCookie("phase5723-admin@heroine-ev.local", "ADMIN", false);
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("WH-5723-TEST", "Phase 57.2.3 Hub", "Puri", "Odisha", "REGIONAL"), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("SKU-5723-VEH", "Heroine 57.2.3 EV", "VEHICLE", 10000000L, 12500000L, 500, 2, true), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("SKU-5723-MAX", "Heroine 57.2.3 MaxTax", "PART", 1000L, 2000L, 10000, 2, false), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("SKU-5723-BIG", "Heroine 57.2.3 BigTax", "PART", 2_000_000_000_000L, 2_500_000_000_000L, 500, 2, false), actorId);
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("SKU-5723-OVF", "Heroine 57.2.3 Overflow", "PART", Long.MAX_VALUE, Long.MAX_VALUE, 500, 2, false), actorId);
+        procurementSalesService.createSupplier(
+                new ErpDtos.CreateSupplierRequest("SUP-5723", "Odisha 57.2.3 Motors", "Asha", "asha5723@example.com", "+919000005723", "21AAAAA5723A1Z5", 30), actorId);
+
+        var po = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("SUP-5723", "WH-5723-TEST",
+                        List.of(
+                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-VEH", 2, 10000000L, 500),
+                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-MAX", 2, 1000L, 10000),
+                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-BIG", 100_000, 2_000_000_000_000L, 500),
+                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-OVF", 2, Long.MAX_VALUE, 500)
+                        )), actorId);
+        procurementSalesService.approvePurchaseOrder(po.id(), actorId);
+        var detail = grnService.getPurchaseOrderDetail(po.id());
+        UUID vehLineId = detail.lines().stream().filter(l -> l.skuCode().equals("SKU-5723-VEH")).findFirst().orElseThrow().id();
+        UUID maxLineId = detail.lines().stream().filter(l -> l.skuCode().equals("SKU-5723-MAX")).findFirst().orElseThrow().id();
+        UUID bigLineId = detail.lines().stream().filter(l -> l.skuCode().equals("SKU-5723-BIG")).findFirst().orElseThrow().id();
+        UUID ovfLineId = detail.lines().stream().filter(l -> l.skuCode().equals("SKU-5723-OVF")).findFirst().orElseThrow().id();
+
+        // 1. Canonical GRN fingerprint checks
+        var baseGrnReq = new ProcurementGrnDtos.CreateGrnRequest(
+                "CH-5723-1", "SHIP-5723-A", "WH-5723-TEST", "idem-5723-grn-1", "Initial note",
+                List.of(new ProcurementGrnDtos.GrnLineInput(vehLineId, 1,
+                        List.of(new ProcurementGrnDtos.SerializedUnitReceiptInput(
+                                "VIN5723A", "MOT5723A", "BAT5723A", "CHG5723A",
+                                "Heroine One", "Pro", "Cyan", "Bay-1")))));
+        String grn1Resp = mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String grn1Id = mapper.readTree(grn1Resp).get("id").asText();
+
+        // Exact retry returns the same record
+        mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(grn1Id));
+
+        // Changed notes, shipmentRef, chargerSerial, vehicleModel, variantName -> 409 Conflict
+        List<ProcurementGrnDtos.CreateGrnRequest> mutatedGrnReqs = List.of(
+                new ProcurementGrnDtos.CreateGrnRequest("CH-5723-1", "SHIP-5723-A", "WH-5723-TEST", "idem-5723-grn-1", "Changed note", baseGrnReq.lines()),
+                new ProcurementGrnDtos.CreateGrnRequest("CH-5723-1", "SHIP-5723-B", "WH-5723-TEST", "idem-5723-grn-1", "Initial note", baseGrnReq.lines()),
+                new ProcurementGrnDtos.CreateGrnRequest("CH-5723-1", "SHIP-5723-A", "WH-5723-TEST", "idem-5723-grn-1", "Initial note",
+                        List.of(new ProcurementGrnDtos.GrnLineInput(vehLineId, 1,
+                                List.of(new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN5723A", "MOT5723A", "BAT5723A", "CHG-CHANGED", "Heroine One", "Pro", "Cyan", "Bay-1"))))),
+                new ProcurementGrnDtos.CreateGrnRequest("CH-5723-1", "SHIP-5723-A", "WH-5723-TEST", "idem-5723-grn-1", "Initial note",
+                        List.of(new ProcurementGrnDtos.GrnLineInput(vehLineId, 1,
+                                List.of(new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN5723A", "MOT5723A", "BAT5723A", "CHG5723A", "Heroine Two", "Pro", "Cyan", "Bay-1"))))),
+                new ProcurementGrnDtos.CreateGrnRequest("CH-5723-1", "SHIP-5723-A", "WH-5723-TEST", "idem-5723-grn-1", "Initial note",
+                        List.of(new ProcurementGrnDtos.GrnLineInput(vehLineId, 1,
+                                List.of(new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN5723A", "MOT5723A", "BAT5723A", "CHG5723A", "Heroine One", "Ultra", "Cyan", "Bay-1")))))
+        );
+        for (var mutated : mutatedGrnReqs) {
+            mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
+                            .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(mutated)))
+                    .andExpect(status().isConflict());
+        }
+
+        // Receive second vehicle + MAX + BIG + OVF lines and QC PASS them
+        var grn2 = grnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "CH-5723-2", "SHIP-5723-2", "WH-5723-TEST", "idem-5723-grn-2", null,
+                List.of(
+                        new ProcurementGrnDtos.GrnLineInput(vehLineId, 1, List.of(new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN5723B", "MOT5723B", "BAT5723B", "CHG5723B", "Heroine One", "Pro", "Cyan", "Bay-2"))),
+                        new ProcurementGrnDtos.GrnLineInput(maxLineId, 2, List.of()),
+                        new ProcurementGrnDtos.GrnLineInput(bigLineId, 100_000, List.of()),
+                        new ProcurementGrnDtos.GrnLineInput(ovfLineId, 2, List.of())
+                )), actorId);
+        var grn1View = grnService.getGrn(UUID.fromString(grn1Id));
+        grnService.inspectGrnItem(grn1View.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(grn1View.inspections().getFirst().id(), "PASS", null, "Pass veh 1", null), actorId);
+        for (var insp : grn2.inspections()) {
+            grnService.inspectGrnItem(grn2.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(insp.id(), "PASS", null, "Pass 5723", null), actorId);
+        }
+        UUID vehGrnLine1 = grn1View.lines().getFirst().id();
+        UUID vehGrnLine2 = grn2.lines().stream().filter(l -> l.poLineId().equals(vehLineId)).findFirst().orElseThrow().id();
+        UUID maxGrnLine = grn2.lines().stream().filter(l -> l.poLineId().equals(maxLineId)).findFirst().orElseThrow().id();
+        UUID bigGrnLine = grn2.lines().stream().filter(l -> l.poLineId().equals(bigLineId)).findFirst().orElseThrow().id();
+        UUID ovfGrnLine = grn2.lines().stream().filter(l -> l.poLineId().equals(ovfLineId)).findFirst().orElseThrow().id();
+
+        // 2. Canonical Invoice fingerprint checks (including empty grnAllocations + different fallback grnLineId)
+        var invFallbackReq1 = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-FB", java.time.LocalDate.now(), 0L, 0L, "idem-5723-fb",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(vehLineId, vehGrnLine1, 1, 10000000L, 500, List.of())));
+        String invFbResp = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String invFbId = mapper.readTree(invFbResp).get("id").asText();
+
+        // Exact retry returns same invoice
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(invFbId));
+
+        // Empty grnAllocations with different fallback grnLineId, changed qty, changed price, changed allocation -> 409
+        List<ProcurementGrnDtos.RegisterSupplierInvoiceRequest> mutatedInvReqs = List.of(
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(po.id(), "SINV-5723-FB", java.time.LocalDate.now(), 0L, 0L, "idem-5723-fb",
+                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(vehLineId, vehGrnLine2, 1, 10000000L, 500, List.of()))),
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(po.id(), "SINV-5723-FB", java.time.LocalDate.now(), 0L, 0L, "idem-5723-fb",
+                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(vehLineId, vehGrnLine1, 2, 10000000L, 500, List.of(new ProcurementGrnDtos.GrnAllocationInput(vehGrnLine1, 1), new ProcurementGrnDtos.GrnAllocationInput(vehGrnLine2, 1))))),
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(po.id(), "SINV-5723-FB", java.time.LocalDate.now(), 0L, 0L, "idem-5723-fb",
+                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(vehLineId, vehGrnLine1, 1, 10000001L, 500, List.of())))
+        );
+        for (var mutated : mutatedInvReqs) {
+            mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                            .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                            .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(mutated)))
+                    .andExpect(status().isConflict());
+        }
+
+        // 3. Safe BigInteger tax & arithmetic checks
+        // 3a. Max valid tax rate 10000 bps (100%) succeeds and posts balanced journal
+        var maxTaxReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-MAX", java.time.LocalDate.now(), 0L, 0L, "idem-5723-max",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(maxLineId, maxGrnLine, 2, 1000L, 10000)));
+        String maxInvJson = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(maxTaxReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.taxPaise").value(2000L))
+                .andExpect(jsonPath("$.totalPaise").value(4000L))
+                .andReturn().getResponse().getContentAsString();
+        String maxInvId = mapper.readTree(maxInvJson).get("id").asText();
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices/" + maxInvId + "/approve-post")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matchStatus").value("POSTED"));
+
+        // 3b. Tax rate > 10000 bps -> 400 BadRequest
+        var overTaxReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-OVTAX", java.time.LocalDate.now(), 0L, 0L, "idem-5723-ovtax",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(maxLineId, maxGrnLine, 1, 1000L, 10001)));
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(overTaxReq)))
+                .andExpect(status().isBadRequest());
+
+        // 3c. Large qty * unitCost where lineSub * taxRateBps > Long.MAX_VALUE (2e17 * 500 = 1e20 > 9.22e18) succeeds via BigInteger
+        var bigTaxReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-BIG", java.time.LocalDate.now(), 0L, 0L, "idem-5723-big",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(bigLineId, bigGrnLine, 100_000, 2_000_000_000_000L, 500)));
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(bigTaxReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subtotalPaise").value(200_000_000_000_000_000L))
+                .andExpect(jsonPath("$.taxPaise").value(10_000_000_000_000_000L))
+                .andExpect(jsonPath("$.totalPaise").value(210_000_000_000_000_000L));
+
+        // 3d. Product overflow (2 * Long.MAX_VALUE) -> 400 BadRequest
+        var prodOverflowReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-PRODOVF", java.time.LocalDate.now(), 0L, 0L, "idem-5723-prodovf",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(ovfLineId, ovfGrnLine, 2, Long.MAX_VALUE, 500)));
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(prodOverflowReq)))
+                .andExpect(status().isBadRequest());
+
+        // 3e. Total overflow (1 * Long.MAX_VALUE + 5% tax > Long.MAX_VALUE) -> 400 BadRequest
+        var totalOverflowReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-TOTOVF", java.time.LocalDate.now(), 0L, 0L, "idem-5723-totovf",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(ovfLineId, ovfGrnLine, 1, Long.MAX_VALUE, 500)));
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(totalOverflowReq)))
+                .andExpect(status().isBadRequest());
+
+        // 3f. Negative resulting total -> 400 BadRequest
+        var negTotalReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "SINV-5723-NEG", java.time.LocalDate.now(), 0L, 50000L, "idem-5723-neg",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(maxLineId, maxGrnLine, 1, 1000L, 10000)));
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(negTotalReq)))
+                .andExpect(status().isBadRequest());
+
         assertTrue(grnService.getReconciliation().balanced());
     }
 }
