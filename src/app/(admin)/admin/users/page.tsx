@@ -36,7 +36,7 @@ export default function AdminUsersPage() {
   const [confirmAction, setConfirmAction] = useState<{
     id: string;
     email: string;
-    nextStatus: string;
+    nextStatus: 'ACTIVE' | 'SUSPENDED' | 'DISABLED';
   } | null>(null);
 
   // Invite user form state
@@ -101,7 +101,11 @@ export default function AdminUsersPage() {
     return filtered.slice(start, start + PAGE_SIZE);
   }, [filtered, page, totalPages]);
 
-  async function applyStatusUpdate(id: string, email: string, nextStatus: string) {
+  async function applyStatusUpdate(
+    id: string,
+    email: string,
+    nextStatus: 'ACTIVE' | 'SUSPENDED' | 'DISABLED'
+  ) {
     setBusyId(id);
     setError('');
     setStatusMessage('');
@@ -516,7 +520,7 @@ export default function AdminUsersPage() {
               {auditLogs.map((log) => (
                 <li key={log.id} className="flex flex-wrap justify-between gap-2 border-b border-surface-border/50 pb-1.5">
                   <span className="font-mono text-pure-white">{log.action}</span>
-                  <span className="text-telemetry-muted">{log.details}</span>
+                  <span className="text-telemetry-muted">{log.summary}</span>
                   <span className="font-mono text-telemetry-muted">
                     {new Date(log.createdAt).toLocaleString()}
                   </span>

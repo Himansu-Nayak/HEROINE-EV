@@ -57,7 +57,8 @@ public final class AuthDtos {
             @NotBlank @Size(min = 1, max = 80) String lastName,
             @NotBlank @Email @Size(max = 255) String email,
             @Size(max = 32) String phone,
-            @NotBlank @Size(min = 8, max = 72) String password
+            @NotBlank @Size(min = 8, max = 72) String password,
+            String bootstrapKey
     ) {}
 
     public record AuthUserView(

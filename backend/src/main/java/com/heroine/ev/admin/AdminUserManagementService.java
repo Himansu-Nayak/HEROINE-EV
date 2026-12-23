@@ -108,23 +108,23 @@ public class AdminUserManagementService {
         if (actor.demo()) {
             return List.of(
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d001"),
-                            "Demo", "Admin", "demo.admin@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("ADMIN"), Set.of(), null),
+                            "Demo", "Admin", "demo.admin@heroineev.com", null, "ACTIVE", true,
+                            Set.of("ADMIN"), Set.of(), null, true),
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d002"),
-                            "Demo", "Finance", "demo.finance@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("FINANCE_ACCOUNTANT"), Set.of(), null),
+                            "Demo", "Finance", "demo.finance@heroineev.com", null, "ACTIVE", true,
+                            Set.of("FINANCE_ACCOUNTANT"), Set.of(), null, true),
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d003"),
-                            "Demo", "Inventory", "demo.inventory@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("INVENTORY_MANAGER"), Set.of(), null),
+                            "Demo", "Inventory", "demo.inventory@heroineev.com", null, "ACTIVE", true,
+                            Set.of("INVENTORY_MANAGER"), Set.of(), null, true),
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d004"),
-                            "Demo", "Dealer", "demo.dealer@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("DEALER_ADMIN"), Set.of(), null),
+                            "Demo", "Dealer", "demo.dealer@heroineev.com", null, "ACTIVE", true,
+                            Set.of("DEALER_ADMIN"), Set.of(), null, true),
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d005"),
-                            "Demo", "Distributor", "demo.distributor@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("DISTRIBUTOR"), Set.of(), null),
+                            "Demo", "Distributor", "demo.distributor@heroineev.com", null, "ACTIVE", true,
+                            Set.of("DISTRIBUTOR"), Set.of(), null, true),
                     new AuthDtos.AuthUserView(UUID.fromString("00000000-0000-4000-8000-00000000d006"),
-                            "Demo", "Customer", "demo.customer@heroineev.com", null, "ACTIVE", true, true,
-                            Set.of("CUSTOMER"), Set.of(), null)
+                            "Demo", "Customer", "demo.customer@heroineev.com", null, "ACTIVE", true,
+                            Set.of("CUSTOMER"), Set.of(), null, true)
             );
         }
 

@@ -93,6 +93,7 @@ public class User extends BaseEntity {
     public boolean isEmailVerified() { return emailVerified; }
     public boolean isDemo() { return demo; }
     public void setDemo(boolean demo) { this.demo = demo; }
+    public void setRoles(Set<Role> roles) { this.roles = roles == null ? new HashSet<>() : new HashSet<>(roles); }
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
     public int getFailedLoginAttempts() { return failedLoginAttempts; }
     public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }

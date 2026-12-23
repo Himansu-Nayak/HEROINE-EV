@@ -502,10 +502,10 @@ public class AuthService {
                 user.getPhone(),
                 user.getStatus(),
                 user.isEmailVerified(),
-                user.isDemo(),
                 roles,
                 perms,
-                user.getLastLoginAt()
+                user.getLastLoginAt(),
+                user.isDemo()
         );
     }
 }
