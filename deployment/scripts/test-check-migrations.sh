@@ -51,6 +51,7 @@ EOF
 cat > "$TMP_DIR/db-backup.env" << EOF
 PGPASSWORD=test-only-unused
 EOF
+chmod 600 "$TMP_DIR/db-backup.env"
 export HEROINE_CONFIG_FILE="$TMP_DIR/deploy.env"
 export DB_BACKUP_ENV="$TMP_DIR/db-backup.env"
 export PATH="$MOCK_BIN:$PATH"
