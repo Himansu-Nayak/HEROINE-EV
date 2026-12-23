@@ -157,7 +157,7 @@ class ErpPlatformIntegrationTest {
         ProcurementGrnDtos.SupplierInvoiceView sinv = grnService.registerSupplierInvoice(
                 new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
                         po.id(), "SINV-OD-01", LocalDate.now(), 0L, 0L, "idem-erp-int-sinv-1",
-                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 3, 10_000_000L, 500))),
+                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grn.lines().getFirst().id(), 3, 10_000_000L, 500))),
                 actorId);
         ProcurementGrnDtos.SupplierInvoiceView posted = grnService.approveAndPostSupplierInvoice(sinv.id(), actorId);
         assertEquals("POSTED", posted.matchStatus());

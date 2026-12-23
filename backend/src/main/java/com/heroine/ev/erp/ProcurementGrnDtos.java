@@ -72,7 +72,10 @@ public final class ProcurementGrnDtos {
             int receivedQty,
             int acceptedQty,
             int qcHoldQty,
+            int explicitHoldQty,
             int rejectedQty,
+            int invoicedQty,
+            int eligibleToInvoiceQty,
             long unitCostPaise,
             int taxRateBps
     ) {}
@@ -119,7 +122,19 @@ public final class ProcurementGrnDtos {
             @NotBlank String decision,
             @Size(max = 64) String defectCode,
             @NotBlank @Size(max = 400) String remarks,
-            String checklistJson
+            String checklistJson,
+            @Min(0) Integer passQty,
+            @Min(0) Integer holdQty,
+            @Min(0) Integer failQty
+    ) {
+        public SubmitQcInspectionRequest(UUID inspectionId, String decision, String defectCode, String remarks, String checklistJson) {
+            this(inspectionId, decision, defectCode, remarks, checklistJson, null, null, null);
+        }
+    }
+
+    public record GrnAllocationInput(
+            @NotNull UUID grnLineId,
+            @Min(1) int allocatedQty
     ) {}
 
     public record SupplierInvoiceLineInput(
@@ -127,8 +142,13 @@ public final class ProcurementGrnDtos {
             UUID grnLineId,
             @Min(1) int invoicedQty,
             @Min(0) long unitCostPaise,
-            @Min(0) int taxRateBps
-    ) {}
+            @Min(0) int taxRateBps,
+            @Valid List<GrnAllocationInput> grnAllocations
+    ) {
+        public SupplierInvoiceLineInput(UUID poLineId, UUID grnLineId, int invoicedQty, long unitCostPaise, int taxRateBps) {
+            this(poLineId, grnLineId, invoicedQty, unitCostPaise, taxRateBps, null);
+        }
+    }
 
     public record RegisterSupplierInvoiceRequest(
             @NotNull UUID poId,
@@ -188,6 +208,7 @@ public final class ProcurementGrnDtos {
             long totalAcceptedQty,
             long totalQcHoldQty,
             long totalRejectedQty,
+            long totalLegacyReceivedQty,
             long totalInvoicedQty,
             long inventoryAssetDebitPaise,
             long grniCreditPaise,

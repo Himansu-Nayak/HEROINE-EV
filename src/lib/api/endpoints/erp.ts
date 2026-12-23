@@ -108,7 +108,10 @@ export interface GrnLineView {
   receivedQty: number;
   acceptedQty: number;
   qcHoldQty: number;
+  explicitHoldQty: number;
   rejectedQty: number;
+  invoicedQty: number;
+  eligibleToInvoiceQty: number;
   unitCostPaise: number;
   taxRateBps: number;
 }
@@ -180,6 +183,7 @@ export interface ProcurementReconciliationView {
   totalAcceptedQty: number;
   totalQcHoldQty: number;
   totalRejectedQty: number;
+  totalLegacyReceivedQty?: number;
   totalInvoicedQty: number;
   inventoryAssetDebitPaise: number;
   grniCreditPaise: number;
@@ -561,7 +565,10 @@ export interface GrnLineView {
   receivedQty: number;
   acceptedQty: number;
   qcHoldQty: number;
+  explicitHoldQty: number;
   rejectedQty: number;
+  invoicedQty: number;
+  eligibleToInvoiceQty: number;
   unitCostPaise: number;
   taxRateBps: number;
 }
@@ -633,6 +640,7 @@ export interface ProcurementReconciliationView {
   totalAcceptedQty: number;
   totalQcHoldQty: number;
   totalRejectedQty: number;
+  totalLegacyReceivedQty?: number;
   totalInvoicedQty: number;
   inventoryAssetDebitPaise: number;
   grniCreditPaise: number;

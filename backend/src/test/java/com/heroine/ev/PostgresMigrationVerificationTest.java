@@ -61,8 +61,8 @@ class PostgresMigrationVerificationTest {
                 "SELECT version FROM flyway_schema_history WHERE success = TRUE AND version IS NOT NULL ORDER BY installed_rank",
                 String.class
         );
-        assertEquals(20, versions.size(), "Expected all V1-V19 migrations in the fresh test database");
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1", "18", "19"), versions);
+        assertEquals(21, versions.size(), "Expected all V1-V20 migrations in the fresh test database");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "17.1", "18", "19", "20"), versions);
         assertTrue(jdbc.queryForObject("SELECT current_setting('server_encoding') = 'UTF8'", Boolean.class));
         String serverVersion = jdbc.queryForObject("SELECT current_setting('server_version')", String.class);
         assertTrue(serverVersion != null && serverVersion.startsWith("17"),
@@ -379,10 +379,15 @@ class PostgresMigrationVerificationTest {
         assertEquals(1, finalLine.rejectedQty());
         assertEquals(0, finalLine.outstandingQty());
 
-        // Supplier invoice 3-way match for 19 accepted units -> MATCHED -> POSTED -> GRNI cleared
+        // Supplier invoice 3-way match allocating across all 3 GRNs for 19 accepted units -> MATCHED -> POSTED -> GRNI cleared
+        List<ProcurementGrnDtos.GrnAllocationInput> allocs = detailAll.grns().stream()
+                .map(g -> new ProcurementGrnDtos.GrnAllocationInput(g.lines().getFirst().id(), g.lines().getFirst().eligibleToInvoiceQty()))
+                .filter(a -> a.allocatedQty() > 0)
+                .toList();
+        assertTrue(allocs.size() >= 2, "Invoice must allocate across multiple GRNs");
         var inv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
                 po.id(), "PG-SINV-001", java.time.LocalDate.now(), 0L, 0L, "pg-idem-sinv-1",
-                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 19, 10000000L, 500))), actorId);
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, null, 19, 10000000L, 500, allocs))), actorId);
         assertEquals("MATCHED", inv.matchStatus());
         var postedInv = procurementGrnService.approveAndPostSupplierInvoice(inv.id(), actorId);
         assertEquals("POSTED", postedInv.matchStatus());
@@ -390,5 +395,118 @@ class PostgresMigrationVerificationTest {
         var rec = procurementGrnService.getReconciliation();
         assertTrue(rec.balanced(), "PostgreSQL 17 procurement/GRN/GRNI reconciliation must be balanced: " + rec.discrepancies());
         assertEquals(0L, rec.grniNetBalancePaise(), "All accepted GRNI must be cleared after matched invoice posting");
+    }
+
+    @Test
+    void phase5721HardeningGrnAllocationsIdempotencyPartialQcAndLegacyOnPostgres17() throws Exception {
+        UUID actorId = UUID.randomUUID();
+        warehouseInventoryService.createWarehouse(
+                new ErpDtos.CreateWarehouseRequest("PG-5721-WH", "PG 57.2.1 Hub", "Cuttack", "Odisha", "REGIONAL"), actorId);
+        // Non-serialized SKU for partial quantity-aware QC testing
+        warehouseInventoryService.createSku(
+                new ErpDtos.CreateSkuRequest("PG-5721-BAT", "Heroine LFP Pack", "BATTERY", 2000000L, 3000000L, 500, 5, false), actorId);
+        procurementSalesService.createSupplier(
+                new ErpDtos.CreateSupplierRequest("PG-SUP-5721", "Odisha Cells Ltd", "Asha", "asha@example.com", "+919000000099", "21BBBBB0000B1Z5", 30), actorId);
+
+        var po = procurementSalesService.createPurchaseOrder(
+                new ErpDtos.CreatePurchaseOrderRequest("PG-SUP-5721", "PG-5721-WH",
+                        List.of(new ErpDtos.PurchaseOrderItemInput("PG-5721-BAT", 12, 2000000L, 500))),
+                actorId);
+        procurementSalesService.approvePurchaseOrder(po.id(), actorId);
+        UUID poLineId = procurementGrnService.getPurchaseOrderDetail(po.id()).lines().getFirst().id();
+
+        // 1. Concurrent identical GRN requests with same idempotencyKey -> 1 GRN created, both succeed returning same ID
+        var grnReq = new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-5721-1", "SHIP-5721", "PG-5721-WH", "pg-5721-idem-grn", "Non-serialized 12",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 12, List.of())));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch gate = new CountDownLatch(1);
+        List<UUID> grnIds = Collections.synchronizedList(new ArrayList<>());
+        for (int t = 0; t < 2; t++) {
+            pool.submit(() -> {
+                try {
+                    gate.await(5, TimeUnit.SECONDS);
+                    grnIds.add(procurementGrnService.createGrn(po.id(), grnReq, actorId).id());
+                } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            });
+        }
+        gate.countDown();
+        pool.shutdown();
+        assertTrue(pool.awaitTermination(15, TimeUnit.SECONDS));
+        assertEquals(2, grnIds.size());
+        assertEquals(grnIds.get(0), grnIds.get(1), "Identical concurrent GRN retries must return same GRN ID");
+
+        // Reusing same idempotencyKey with different payload -> ConflictException
+        assertThrows(ConflictException.class, () -> procurementGrnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "PG-CH-5721-DIFF", "SHIP-5721", "PG-5721-WH", "pg-5721-idem-grn", "Different challan",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 12, List.of()))), actorId));
+
+        UUID grnId = grnIds.get(0);
+        var grn = procurementGrnService.getGrn(grnId);
+        UUID grnLineId = grn.lines().getFirst().id();
+        UUID inspId = grn.inspections().getFirst().id();
+
+        // 2. Non-serialized partial QC: 12 received -> 10 PASS, 1 HOLD, 1 FAIL
+        var afterQc = procurementGrnService.inspectGrnItem(grnId, new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                inspId, "PASS", "MINOR", "10 pass, 1 hold, 1 fail", null, 10, 1, 1), actorId);
+        var qLine = afterQc.lines().getFirst();
+        assertEquals(12, qLine.receivedQty());
+        assertEquals(10, qLine.acceptedQty());
+        assertEquals(1, qLine.qcHoldQty());
+        assertEquals(1, qLine.explicitHoldQty());
+        assertEquals(1, qLine.rejectedQty());
+
+        // Release the 1 held unit -> accepted=11, qcHold=0, rejected=1
+        var afterRelease = procurementGrnService.inspectGrnItem(grnId, new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                inspId, "PASS", null, "Released 1 held unit", null, 1, 0, 0), actorId);
+        assertEquals(11, afterRelease.lines().getFirst().acceptedQty());
+        assertEquals(0, afterRelease.lines().getFirst().qcHoldQty());
+
+        // 3. Freight/discount blocked & negative total rejected
+        var freightInv = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-FRT", java.time.LocalDate.now(), 5000L, 0L, "pg-idem-frt",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineId, 5, 2000000L, 500))), actorId);
+        assertEquals("BLOCKED", freightInv.matchStatus());
+        assertThrows(BadRequestException.class, () -> procurementGrnService.approveAndPostSupplierInvoice(freightInv.id(), actorId));
+        assertThrows(BadRequestException.class, () -> procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-NEG", java.time.LocalDate.now(), 0L, 999999999L, "pg-idem-neg",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineId, 1, 2000000L, 500))), actorId));
+
+        // 4. Concurrent invoice posting against remaining 11 accepted units: two invoices of 8 each -> 1 succeeds, 1 fails ConflictException
+        var invA = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-A", java.time.LocalDate.now(), 0L, 0L, "pg-idem-inv-a",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineId, 8, 2000000L, 500))), actorId);
+        var invB = procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-B", java.time.LocalDate.now(), 0L, 0L, "pg-idem-inv-b",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineId, 8, 2000000L, 500))), actorId);
+        assertEquals("MATCHED", invA.matchStatus());
+        assertEquals("MATCHED", invB.matchStatus());
+
+        ExecutorService invPool = Executors.newFixedThreadPool(2);
+        CountDownLatch invGate = new CountDownLatch(1);
+        int[] postResults = new int[2];
+        for (UUID invId : List.of(invA.id(), invB.id())) {
+            invPool.submit(() -> {
+                try {
+                    invGate.await(5, TimeUnit.SECONDS);
+                    procurementGrnService.approveAndPostSupplierInvoice(invId, actorId);
+                    synchronized (postResults) { postResults[0]++; }
+                } catch (ConflictException ex) {
+                    synchronized (postResults) { postResults[1]++; }
+                } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            });
+        }
+        invGate.countDown();
+        invPool.shutdown();
+        assertTrue(invPool.awaitTermination(15, TimeUnit.SECONDS));
+        assertEquals(1, postResults[0], "Exactly one concurrent invoice posting should succeed");
+        assertEquals(1, postResults[1], "Second concurrent invoice posting must fail with ConflictException");
+
+        // Reusing invoice idempotencyKey with different payload -> ConflictException
+        assertThrows(ConflictException.class, () -> procurementGrnService.registerSupplierInvoice(new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                po.id(), "PG-SINV-DIFF", java.time.LocalDate.now(), 0L, 0L, "pg-idem-inv-a",
+                List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grnLineId, 1, 2000000L, 500))), actorId));
+
+        assertTrue(procurementGrnService.getReconciliation().balanced());
     }
 }

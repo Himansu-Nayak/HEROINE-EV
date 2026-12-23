@@ -55,6 +55,7 @@ export default function ErpProcurementPage() {
   // QC & Supplier Invoice forms
   const [qcRemarks, setQcRemarks] = useState('Incoming inspection');
   const [invPoLineId, setInvPoLineId] = useState('');
+  const [invGrnLineId, setInvGrnLineId] = useState('');
   const [invNumber, setInvNumber] = useState('');
   const [invQty, setInvQty] = useState('1');
   const [invUnitCost, setInvUnitCost] = useState('10500000');
@@ -105,6 +106,12 @@ export default function ErpProcurementPage() {
         setInvPoLineId(first.id);
         setInvUnitCost(String(first.unitCostPaise));
         setInvTaxBps(String(first.taxRateBps));
+      }
+      const eligibleLine = detail.grns.flatMap((g) => g.lines).find((gl) => gl.eligibleToInvoiceQty > 0);
+      if (eligibleLine) {
+        setInvGrnLineId(eligibleLine.id);
+      } else if (detail.grns.length > 0 && detail.grns[0].lines.length > 0) {
+        setInvGrnLineId(detail.grns[0].lines[0].id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load PO detail');
@@ -225,6 +232,11 @@ export default function ErpProcurementPage() {
     setError('');
     setStatus('');
     try {
+      const qty = Number.parseInt(invQty, 10);
+      if (!invGrnLineId) {
+        setError('Select an accepted GRN receipt line to allocate this invoice against.');
+        return;
+      }
       const created = await erpApi.registerSupplierInvoice({
         poId: selectedPo.order.id,
         invoiceNumber: invNumber.trim(),
@@ -235,9 +247,10 @@ export default function ErpProcurementPage() {
         lines: [
           {
             poLineId: invPoLineId,
-            invoicedQty: Number.parseInt(invQty, 10),
+            invoicedQty: qty,
             unitCostPaise: Number.parseInt(invUnitCost, 10),
             taxRateBps: Number.parseInt(invTaxBps, 10),
+            grnAllocations: [{ grnLineId: invGrnLineId, allocatedQty: qty }],
           },
         ],
       });
@@ -471,7 +484,17 @@ export default function ErpProcurementPage() {
           {['PARTIALLY_RECEIVED', 'RECEIVED', 'INVOICED'].includes(selectedPo.order.status) && (
             <form onSubmit={handleRegisterInvoice} className="p-4 rounded-xl bg-deep-black border border-surface-border space-y-3">
               <h3 className="text-xs font-badge-pill uppercase text-pure-white">Register Supplier Invoice (3-Way Match)</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <select aria-label="Invoice GRN Line" value={invGrnLineId} onChange={(e) => setInvGrnLineId(e.target.value)} className="px-3 py-2 rounded-xl bg-surface-dark border border-surface-border text-xs text-pure-white">
+                  <option value="">Select GRN Receipt Line *</option>
+                  {selectedPo.grns.flatMap((g) =>
+                    g.lines.map((gl) => (
+                      <option key={gl.id} value={gl.id}>
+                        {g.grnNumber} · {gl.skuCode} (Eligible: {gl.eligibleToInvoiceQty})
+                      </option>
+                    ))
+                  )}
+                </select>
                 <input type="text" required placeholder="Supplier Invoice # *" value={invNumber} onChange={(e) => setInvNumber(e.target.value)} className="px-3 py-2 rounded-xl bg-surface-dark border border-surface-border text-xs text-pure-white" />
                 <input type="number" min={1} aria-label="Invoice Qty" value={invQty} onChange={(e) => setInvQty(e.target.value)} className="px-3 py-2 rounded-xl bg-surface-dark border border-surface-border text-xs text-pure-white" />
                 <input type="number" min={0} aria-label="Invoice Unit Cost Paise" value={invUnitCost} onChange={(e) => setInvUnitCost(e.target.value)} className="px-3 py-2 rounded-xl bg-surface-dark border border-surface-border text-xs text-pure-white" />

@@ -42,7 +42,7 @@ class ProcurementGrnAcceptanceTest {
     @Autowired private ProcurementGrnService grnService;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private Cookie issueSessionCookie(String email, String roleCode) {
+    private Cookie issueSessionCookie(String email, String roleCode, boolean demo) {
         User user = userRepository.findWithRolesByNormalizedEmail(email.toLowerCase()).orElseGet(() -> {
             Role role = roleRepository.findByCode(roleCode).orElseThrow();
             User u = new User();
@@ -53,7 +53,7 @@ class ProcurementGrnAcceptanceTest {
             u.setPasswordHash(passwordEncoder.encode("StrongPass!2026"));
             u.setStatus("ACTIVE");
             u.setEmailVerified(true);
-            u.setDemo(false);
+            u.setDemo(demo);
             u.setRoles(Set.of(role));
             return userRepository.save(u);
         });
@@ -68,8 +68,11 @@ class ProcurementGrnAcceptanceTest {
 
     @Test
     void procurementPartialGrnQcThreeWayMatchAndRbacWorkEndToEnd() throws Exception {
-        Cookie ownerCookie = issueSessionCookie("owner.p572@heroineev.com", "OWNER");
-        Cookie invCookie = issueSessionCookie("inv.p572@heroineev.com", "INVENTORY_MANAGER");
+        Cookie ownerCookie = issueSessionCookie("owner.p572@heroineev.com", "OWNER", false);
+        Cookie invCookie = issueSessionCookie("inv.p572@heroineev.com", "INVENTORY_MANAGER", false);
+        Cookie demoFin = issueSessionCookie("demo.fin.p572@heroineev.com", "FINANCE_ACCOUNTANT", true);
+        Cookie demoAdmin = issueSessionCookie("demo.adm.p572@heroineev.com", "ADMIN", true);
+        Cookie demoInv = issueSessionCookie("demo.inv.p572@heroineev.com", "INVENTORY_MANAGER", true);
         UUID actorId = UUID.randomUUID();
 
         warehouseInventoryService.createWarehouse(
@@ -136,6 +139,7 @@ class ProcurementGrnAcceptanceTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode grnData = mapper.readTree(grnRes).path("data");
         String grnId = grnData.path("id").asText();
+        String grnLineId = grnData.path("lines").get(0).path("id").asText();
         String insp1 = grnData.path("inspections").get(0).path("id").asText();
         String insp2 = grnData.path("inspections").get(1).path("id").asText();
 
@@ -160,11 +164,17 @@ class ProcurementGrnAcceptanceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PARTIALLY_ACCEPTED"));
 
-        // 4. Over-invoicing 2 units when only 1 accepted -> QUANTITY_VARIANCE -> approve-post rejected
+        // 4. Omitting GRN line allocation is rejected; over-invoicing 2 units when only 1 accepted -> QUANTITY_VARIANCE -> approve-post rejected
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-NOGRN\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-nogrn\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"invoicedQty\":1,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
+                .andExpect(status().isBadRequest());
+
         String badInvRes = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-BAD\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-bad\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"invoicedQty\":2,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
+                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-BAD\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-bad\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"grnLineId\":\"" + grnLineId + "\",\"invoicedQty\":2,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.matchStatus").value("QUANTITY_VARIANCE"))
                 .andReturn().getResponse().getContentAsString();
@@ -174,11 +184,24 @@ class ProcurementGrnAcceptanceTest {
                         .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV"))
                 .andExpect(status().isBadRequest());
 
+        // Nonzero freight is BLOCKED from posting to GRNI
+        String freightInvRes = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
+                        .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-FRT\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":50000,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-frt\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"grnLineId\":\"" + grnLineId + "\",\"invoicedQty\":1,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.matchStatus").value("BLOCKED"))
+                .andReturn().getResponse().getContentAsString();
+        String freightInvId = mapper.readTree(freightInvRes).path("data").path("id").asText();
+        mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices/" + freightInvId + "/approve-post")
+                        .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV"))
+                .andExpect(status().isBadRequest());
+
         // 5. Valid invoice for 1 accepted unit -> MATCHED -> approve-post -> POSTED & GRNI cleared
         String goodInvRes = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-OK\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-ok\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"invoicedQty\":1,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
+                        .content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-572-OK\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-inv-ok\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"grnLineId\":\"" + grnLineId + "\",\"invoicedQty\":1,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.matchStatus").value("MATCHED"))
                 .andReturn().getResponse().getContentAsString();
@@ -193,6 +216,19 @@ class ProcurementGrnAcceptanceTest {
         mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices/" + goodInvId + "/approve-post")
                         .cookie(ownerCookie).header("X-Requested-With", "HEROINE-EV"))
                 .andExpect(status().isConflict());
+
+        // 6. P0 Demo isolation: FINANCE_ACCOUNTANT, ADMIN, INVENTORY_MANAGER demo accounts receive 403 on all production procurement endpoints
+        for (Cookie dc : new Cookie[]{demoFin, demoAdmin, demoInv}) {
+            mockMvc.perform(get("/api/v1/erp/procurement/purchase-orders/" + poId).cookie(dc)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/erp/procurement/grns").cookie(dc)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/erp/procurement/grns/" + grnId).cookie(dc)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/erp/procurement/supplier-invoices").cookie(dc)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/erp/procurement/reconciliation").cookie(dc)).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + poId + "/grns").cookie(dc).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON).content(grnBody)).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/erp/procurement/grns/" + grnId + "/qc").cookie(dc).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON).content("{\"inspectionId\":\"" + insp1 + "\",\"decision\":\"PASS\",\"remarks\":\"Demo\"}")).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices").cookie(dc).header("X-Requested-With", "HEROINE-EV").contentType(MediaType.APPLICATION_JSON).content("{\"poId\":\"" + poId + "\",\"invoiceNumber\":\"INV-DEMO\",\"invoiceDate\":\"2026-12-23\",\"freightPaise\":0,\"discountPaise\":0,\"idempotencyKey\":\"idem-demo\",\"lines\":[{\"poLineId\":\"" + poLineId + "\",\"grnLineId\":\"" + grnLineId + "\",\"invoicedQty\":1,\"unitCostPaise\":10000000,\"taxRateBps\":500}]}")).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices/" + goodInvId + "/approve-post").cookie(dc).header("X-Requested-With", "HEROINE-EV")).andExpect(status().isForbidden());
+        }
 
         // Reconciliation balanced
         assertTrue(grnService.getReconciliation().balanced());
