@@ -805,8 +805,9 @@ class PostgresMigrationVerificationTest {
             baseUrl = conn.getMetaData().getURL();
         }
         String legacyUrl = baseUrl.replaceFirst("/[^/?]+(\\?.*)?$", "/" + dbName + "$1");
-        String pgUser = System.getenv().getOrDefault("SPRING_DATASOURCE_USERNAME", "postgres");
-        String pgPass = System.getenv().getOrDefault("SPRING_DATASOURCE_PASSWORD", "postgres");
+        var hikari = (com.zaxxer.hikari.HikariDataSource) dataSource;
+        String pgUser = hikari.getUsername();
+        String pgPass = hikari.getPassword();
 
         jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         jdbc.execute("CREATE DATABASE " + dbName);

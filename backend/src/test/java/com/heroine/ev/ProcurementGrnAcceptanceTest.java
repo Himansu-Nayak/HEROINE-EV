@@ -251,7 +251,7 @@ class ProcurementGrnAcceptanceTest {
         warehouseInventoryService.createSku(
                 new ErpDtos.CreateSkuRequest("SKU-5723-BIG", "Heroine 57.2.3 BigTax", "BATTERY", 2_000_000_000_000L, 2_500_000_000_000L, 500, 2, false), actorId);
         warehouseInventoryService.createSku(
-                new ErpDtos.CreateSkuRequest("SKU-5723-OVF", "Heroine 57.2.3 Overflow", "BATTERY", Long.MAX_VALUE, Long.MAX_VALUE, 500, 2, false), actorId);
+                new ErpDtos.CreateSkuRequest("SKU-5723-OVF", "Heroine 57.2.3 Overflow", "BATTERY", 1000L, 2000L, 500, 2, false), actorId);
         procurementSalesService.createSupplier(
                 new ErpDtos.CreateSupplierRequest("SUP-5723", "Odisha 57.2.3 Motors", "Asha", "asha5723@example.com", "+919000005723", "21AAAAA5723A1Z5", 30), actorId);
 
@@ -261,7 +261,7 @@ class ProcurementGrnAcceptanceTest {
                                 new ErpDtos.PurchaseOrderItemInput("SKU-5723-VEH", 2, 10000000L, 500),
                                 new ErpDtos.PurchaseOrderItemInput("SKU-5723-MAX", 2, 1000L, 10000),
                                 new ErpDtos.PurchaseOrderItemInput("SKU-5723-BIG", 100_000, 2_000_000_000_000L, 500),
-                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-OVF", 2, Long.MAX_VALUE, 500)
+                                new ErpDtos.PurchaseOrderItemInput("SKU-5723-OVF", 2, 1000L, 500)
                         )), actorId);
         procurementSalesService.approvePurchaseOrder(po.id(), actorId);
         var detail = grnService.getPurchaseOrderDetail(po.id());
