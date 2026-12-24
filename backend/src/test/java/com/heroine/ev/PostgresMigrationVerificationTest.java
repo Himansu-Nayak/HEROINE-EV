@@ -821,13 +821,16 @@ class PostgresMigrationVerificationTest {
                     .migrate();
 
             JdbcTemplate legacyJdbc = new JdbcTemplate(legacyDs);
-            UUID supId = legacyJdbc.queryForObject("SELECT id FROM suppliers LIMIT 1", UUID.class);
+            UUID supId = UUID.randomUUID();
             UUID whId = legacyJdbc.queryForObject("SELECT id FROM warehouses LIMIT 1", UUID.class);
-            UUID skuId = legacyJdbc.queryForObject("SELECT id FROM sku_catalog LIMIT 1", UUID.class);
+            UUID skuId = UUID.randomUUID();
             UUID poId = UUID.randomUUID();
             UUID poLineId = UUID.randomUUID();
             UUID actorId = UUID.randomUUID();
 
+            legacyJdbc.update("INSERT INTO suppliers (id, code, name, status, created_at) VALUES (?, 'SUP-V19', 'Legacy V19 Supplier', 'ACTIVE', NOW())", supId);
+            legacyJdbc.update("INSERT INTO sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_threshold, serial_tracked, active, created_at) " +
+                    "VALUES (?, 'SKU-V19', 'Legacy V19 Scooter', 'VEHICLE', 10000000, 12000000, 500, 2, TRUE, TRUE, NOW())", skuId);
             legacyJdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, tax_paise, created_by, created_at, updated_at) " +
                     "VALUES (?, 'PO-V19-HIST', ?, ?, 'RECEIVED', 30000000, 1500000, ?, NOW(), NOW())", poId, supId, whId, actorId);
             legacyJdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, unit_cost_paise, tax_rate_bps) " +

@@ -282,14 +282,14 @@ class ProcurementGrnAcceptanceTest {
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String grn1Id = mapper.readTree(grn1Resp).get("id").asText();
+        String grn1Id = mapper.readTree(grn1Resp).get("data").get("id").asText();
 
         // Exact retry returns the same record
         mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(grn1Id));
+                .andExpect(jsonPath("$.data.id").value(grn1Id));
 
         // Changed notes, shipmentRef, chargerSerial, vehicleModel, variantName -> 409 Conflict
         List<ProcurementGrnDtos.CreateGrnRequest> mutatedGrnReqs = List.of(
@@ -341,14 +341,14 @@ class ProcurementGrnAcceptanceTest {
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String invFbId = mapper.readTree(invFbResp).get("id").asText();
+        String invFbId = mapper.readTree(invFbResp).get("data").get("id").asText();
 
         // Exact retry returns same invoice
         mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(invFbId));
+                .andExpect(jsonPath("$.data.id").value(invFbId));
 
         // Empty grnAllocations with different fallback grnLineId, changed qty, changed price, changed allocation -> 409
         List<ProcurementGrnDtos.RegisterSupplierInvoiceRequest> mutatedInvReqs = List.of(
@@ -375,14 +375,14 @@ class ProcurementGrnAcceptanceTest {
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(maxTaxReq)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.taxPaise").value(2000L))
-                .andExpect(jsonPath("$.totalPaise").value(4000L))
+                .andExpect(jsonPath("$.data.taxPaise").value(2000L))
+                .andExpect(jsonPath("$.data.totalPaise").value(4000L))
                 .andReturn().getResponse().getContentAsString();
-        String maxInvId = mapper.readTree(maxInvJson).get("id").asText();
+        String maxInvId = mapper.readTree(maxInvJson).get("data").get("id").asText();
         mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices/" + maxInvId + "/approve-post")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.matchStatus").value("POSTED"));
+                .andExpect(jsonPath("$.data.matchStatus").value("POSTED"));
 
         // 3b. Tax rate > 10000 bps -> 400 BadRequest
         var overTaxReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
@@ -401,9 +401,9 @@ class ProcurementGrnAcceptanceTest {
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(bigTaxReq)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.subtotalPaise").value(200_000_000_000_000_000L))
-                .andExpect(jsonPath("$.taxPaise").value(10_000_000_000_000_000L))
-                .andExpect(jsonPath("$.totalPaise").value(210_000_000_000_000_000L));
+                .andExpect(jsonPath("$.data.subtotalPaise").value(200_000_000_000_000_000L))
+                .andExpect(jsonPath("$.data.taxPaise").value(10_000_000_000_000_000L))
+                .andExpect(jsonPath("$.data.totalPaise").value(210_000_000_000_000_000L));
 
         // 3d. Product overflow (2 * Long.MAX_VALUE) -> 400 BadRequest
         var prodOverflowReq = new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
