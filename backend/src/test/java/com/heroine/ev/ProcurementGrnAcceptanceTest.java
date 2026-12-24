@@ -44,7 +44,7 @@ class ProcurementGrnAcceptanceTest {
     @Autowired private WarehouseInventoryService warehouseInventoryService;
     @Autowired private ProcurementSalesService procurementSalesService;
     @Autowired private ProcurementGrnService grnService;
-    private final ObjectMapper mapper = new ObjectMapper();
+    @Autowired private ObjectMapper mapper;
 
     private Cookie issueSessionCookie(String email, String roleCode, boolean demo) {
         User user = userRepository.findWithRolesByNormalizedEmail(email.toLowerCase()).orElseGet(() -> {
