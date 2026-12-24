@@ -821,19 +821,15 @@ class PostgresMigrationVerificationTest {
                     .migrate();
 
             JdbcTemplate legacyJdbc = new JdbcTemplate(legacyDs);
-            UUID supId = UUID.randomUUID();
-            UUID whId = UUID.randomUUID();
-            UUID skuId = UUID.randomUUID();
+            UUID supId = legacyJdbc.queryForObject("SELECT id FROM suppliers LIMIT 1", UUID.class);
+            UUID whId = legacyJdbc.queryForObject("SELECT id FROM warehouses LIMIT 1", UUID.class);
+            UUID skuId = legacyJdbc.queryForObject("SELECT id FROM sku_catalog LIMIT 1", UUID.class);
             UUID poId = UUID.randomUUID();
             UUID poLineId = UUID.randomUUID();
             UUID actorId = UUID.randomUUID();
 
-            legacyJdbc.update("INSERT INTO suppliers (id, code, name, active) VALUES (?, 'SUP-V19', 'Legacy V19 Supplier', TRUE)", supId);
-            legacyJdbc.update("INSERT INTO warehouses (id, code, name, city, state, warehouse_type, active) VALUES (?, 'WH-V19', 'Legacy V19 Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL', TRUE)", whId);
-            legacyJdbc.update("INSERT INTO sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_level, serial_tracked, active) " +
-                    "VALUES (?, 'SKU-V19', 'Legacy V19 Scooter', 'VEHICLE', 10000000, 12000000, 500, 2, TRUE, TRUE)", skuId);
-            legacyJdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, created_by) " +
-                    "VALUES (?, 'PO-V19-HIST', ?, ?, 'RECEIVED', 30000000, ?)", poId, supId, whId, actorId);
+            legacyJdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, tax_paise, created_by, created_at, updated_at) " +
+                    "VALUES (?, 'PO-V19-HIST', ?, ?, 'RECEIVED', 30000000, 1500000, ?, NOW(), NOW())", poId, supId, whId, actorId);
             legacyJdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, unit_cost_paise, tax_rate_bps) " +
                     "VALUES (?, ?, ?, 3, 3, 0, 0, 0, 10000000, 500)", poLineId, poId, skuId);
 

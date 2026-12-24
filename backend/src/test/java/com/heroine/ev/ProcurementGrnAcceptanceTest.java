@@ -280,7 +280,7 @@ class ProcurementGrnAcceptanceTest {
         String grn1Resp = mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String grn1Id = mapper.readTree(grn1Resp).get("id").asText();
 
@@ -288,7 +288,7 @@ class ProcurementGrnAcceptanceTest {
         mockMvc.perform(post("/api/v1/erp/procurement/purchase-orders/" + po.id() + "/grns")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(baseGrnReq)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(grn1Id));
 
         // Changed notes, shipmentRef, chargerSerial, vehicleModel, variantName -> 409 Conflict
@@ -339,7 +339,7 @@ class ProcurementGrnAcceptanceTest {
         String invFbResp = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         String invFbId = mapper.readTree(invFbResp).get("id").asText();
 
@@ -347,7 +347,7 @@ class ProcurementGrnAcceptanceTest {
         mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(invFallbackReq1)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(invFbId));
 
         // Empty grnAllocations with different fallback grnLineId, changed qty, changed price, changed allocation -> 409
@@ -374,7 +374,7 @@ class ProcurementGrnAcceptanceTest {
         String maxInvJson = mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(maxTaxReq)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.taxPaise").value(2000L))
                 .andExpect(jsonPath("$.totalPaise").value(4000L))
                 .andReturn().getResponse().getContentAsString();
@@ -400,7 +400,7 @@ class ProcurementGrnAcceptanceTest {
         mockMvc.perform(post("/api/v1/erp/procurement/supplier-invoices")
                         .cookie(adminCookie).header("X-Requested-With", "HEROINE-EV")
                         .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(bigTaxReq)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.subtotalPaise").value(200_000_000_000_000_000L))
                 .andExpect(jsonPath("$.taxPaise").value(10_000_000_000_000_000L))
                 .andExpect(jsonPath("$.totalPaise").value(210_000_000_000_000_000L));
