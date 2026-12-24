@@ -247,11 +247,11 @@ class ProcurementGrnAcceptanceTest {
         warehouseInventoryService.createSku(
                 new ErpDtos.CreateSkuRequest("SKU-5723-VEH", "Heroine 57.2.3 EV", "VEHICLE", 10000000L, 12500000L, 500, 2, true), actorId);
         warehouseInventoryService.createSku(
-                new ErpDtos.CreateSkuRequest("SKU-5723-MAX", "Heroine 57.2.3 MaxTax", "PART", 1000L, 2000L, 10000, 2, false), actorId);
+                new ErpDtos.CreateSkuRequest("SKU-5723-MAX", "Heroine 57.2.3 MaxTax", "BATTERY", 1000L, 2000L, 10000, 2, false), actorId);
         warehouseInventoryService.createSku(
-                new ErpDtos.CreateSkuRequest("SKU-5723-BIG", "Heroine 57.2.3 BigTax", "PART", 2_000_000_000_000L, 2_500_000_000_000L, 500, 2, false), actorId);
+                new ErpDtos.CreateSkuRequest("SKU-5723-BIG", "Heroine 57.2.3 BigTax", "BATTERY", 2_000_000_000_000L, 2_500_000_000_000L, 500, 2, false), actorId);
         warehouseInventoryService.createSku(
-                new ErpDtos.CreateSkuRequest("SKU-5723-OVF", "Heroine 57.2.3 Overflow", "PART", Long.MAX_VALUE, Long.MAX_VALUE, 500, 2, false), actorId);
+                new ErpDtos.CreateSkuRequest("SKU-5723-OVF", "Heroine 57.2.3 Overflow", "BATTERY", Long.MAX_VALUE, Long.MAX_VALUE, 500, 2, false), actorId);
         procurementSalesService.createSupplier(
                 new ErpDtos.CreateSupplierRequest("SUP-5723", "Odisha 57.2.3 Motors", "Asha", "asha5723@example.com", "+919000005723", "21AAAAA5723A1Z5", 30), actorId);
 

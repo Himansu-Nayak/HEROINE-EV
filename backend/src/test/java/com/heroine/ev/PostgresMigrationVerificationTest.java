@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
 import javax.sql.DataSource;
@@ -789,7 +790,7 @@ class PostgresMigrationVerificationTest {
         accountingService.postJournal(new ErpDtos.CreateJournalRequest(
                 LocalDate.now(), "MANUAL_ADJUSTMENT", "ADJ-5723", "ADJ-5723", "Unrelated manual 2015 entry",
                 List.of(
-                        new ErpDtos.JournalLineInput("1000", 50000L, 0L, "FINANCE", "Cash debit"),
+                        new ErpDtos.JournalLineInput("2010", 50000L, 0L, "FINANCE", "Unrelated AP debit"),
                         new ErpDtos.JournalLineInput("2015", 0L, 50000L, "FINANCE", "Unrelated 2015 credit")
                 )), actorId);
         var rec = procurementGrnService.getReconciliation();
@@ -797,19 +798,28 @@ class PostgresMigrationVerificationTest {
     }
 
     @Test
-    void phase5723RealV19ToV20LegacyMigrationOnPostgres17() {
-        String schema = "legacy_v19_test";
-        jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+    void phase5723RealV19ToV20LegacyMigrationOnPostgres17() throws Exception {
+        String dbName = "legacy_v19_test";
+        String baseUrl;
+        try (var conn = dataSource.getConnection()) {
+            baseUrl = conn.getMetaData().getURL();
+        }
+        String legacyUrl = baseUrl.replaceFirst("/[^/?]+(\\?.*)?$", "/" + dbName + "$1");
+        String pgUser = System.getenv().getOrDefault("SPRING_DATASOURCE_USERNAME", "postgres");
+        String pgPass = System.getenv().getOrDefault("SPRING_DATASOURCE_PASSWORD", "postgres");
+
+        jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+        jdbc.execute("CREATE DATABASE " + dbName);
+        SingleConnectionDataSource legacyDs = new SingleConnectionDataSource(legacyUrl, pgUser, pgPass, true);
         try {
             Flyway.configure()
-                    .dataSource(dataSource)
-                    .schemas(schema)
-                    .createSchemas(true)
+                    .dataSource(legacyDs)
                     .locations("classpath:db/migration")
                     .target("19")
                     .load()
                     .migrate();
 
+            JdbcTemplate legacyJdbc = new JdbcTemplate(legacyDs);
             UUID supId = UUID.randomUUID();
             UUID whId = UUID.randomUUID();
             UUID skuId = UUID.randomUUID();
@@ -817,25 +827,24 @@ class PostgresMigrationVerificationTest {
             UUID poLineId = UUID.randomUUID();
             UUID actorId = UUID.randomUUID();
 
-            jdbc.update("INSERT INTO " + schema + ".suppliers (id, code, name, active) VALUES (?, 'SUP-V19', 'Legacy V19 Supplier', TRUE)", supId);
-            jdbc.update("INSERT INTO " + schema + ".warehouses (id, code, name, city, state, warehouse_type, active) VALUES (?, 'WH-V19', 'Legacy V19 Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL', TRUE)", whId);
-            jdbc.update("INSERT INTO " + schema + ".sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_level, serial_tracked, active) " +
+            legacyJdbc.update("INSERT INTO suppliers (id, code, name, active) VALUES (?, 'SUP-V19', 'Legacy V19 Supplier', TRUE)", supId);
+            legacyJdbc.update("INSERT INTO warehouses (id, code, name, city, state, warehouse_type, active) VALUES (?, 'WH-V19', 'Legacy V19 Hub', 'Bhubaneswar', 'Odisha', 'CENTRAL', TRUE)", whId);
+            legacyJdbc.update("INSERT INTO sku_catalog (id, sku_code, name, category, unit_cost_paise, selling_price_paise, tax_rate_bps, reorder_level, serial_tracked, active) " +
                     "VALUES (?, 'SKU-V19', 'Legacy V19 Scooter', 'VEHICLE', 10000000, 12000000, 500, 2, TRUE, TRUE)", skuId);
-            jdbc.update("INSERT INTO " + schema + ".purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, created_by) " +
+            legacyJdbc.update("INSERT INTO purchase_orders (id, po_number, supplier_id, warehouse_id, status, total_paise, created_by) " +
                     "VALUES (?, 'PO-V19-HIST', ?, ?, 'RECEIVED', 30000000, ?)", poId, supId, whId, actorId);
-            jdbc.update("INSERT INTO " + schema + ".purchase_order_items (id, po_id, sku_id, quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, unit_cost_paise, tax_rate_bps) " +
+            legacyJdbc.update("INSERT INTO purchase_order_items (id, po_id, sku_id, quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, unit_cost_paise, tax_rate_bps) " +
                     "VALUES (?, ?, ?, 3, 3, 0, 0, 0, 10000000, 500)", poLineId, poId, skuId);
 
             Flyway.configure()
-                    .dataSource(dataSource)
-                    .schemas(schema)
+                    .dataSource(legacyDs)
                     .locations("classpath:db/migration")
                     .target("20")
                     .load()
                     .migrate();
 
-            var row = jdbc.queryForMap(
-                    "SELECT quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, legacy_received_qty FROM " + schema + ".purchase_order_items WHERE id = ?",
+            var row = legacyJdbc.queryForMap(
+                    "SELECT quantity, received_qty, accepted_qty, qc_hold_qty, rejected_qty, legacy_received_qty FROM purchase_order_items WHERE id = ?",
                     poLineId
             );
             assertEquals(3, ((Number) row.get("received_qty")).intValue());
@@ -844,7 +853,8 @@ class PostgresMigrationVerificationTest {
             assertEquals(0, ((Number) row.get("qc_hold_qty")).intValue());
             assertEquals(0, ((Number) row.get("rejected_qty")).intValue());
         } finally {
-            jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            legacyDs.destroy();
+            jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
     }
 }
