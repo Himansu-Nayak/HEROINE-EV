@@ -32,7 +32,9 @@ class ErpPlatformIntegrationTest {
     @Autowired private AccountingService accountingService;
     @Autowired private InceptionCostService inceptionCostService;
     @Autowired private WarehouseInventoryService inventoryService;
+    @Autowired private SerializedVehicleService serializedVehicleService;
     @Autowired private ProcurementSalesService opsService;
+    @Autowired private ProcurementGrnService grnService;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -140,12 +142,34 @@ class ErpPlatformIntegrationTest {
                 "SUP-OD-01", "WH-OD-CENTRAL",
                 List.of(new ErpDtos.PurchaseOrderItemInput("SKU-CONC-01", 3, 10_000_000L, 500))), actorId);
         opsService.approvePurchaseOrder(po.id(), actorId);
-        ErpDtos.PurchaseOrderView received = opsService.receivePurchaseOrder(po.id(), actorId);
-        assertEquals("RECEIVED", received.status());
-        assertNotNull(received.journalEntryId());
+        UUID poLineId = grnService.getPurchaseOrderDetail(po.id()).lines().getFirst().id();
+        ProcurementGrnDtos.GrnView grn = grnService.createGrn(po.id(), new ProcurementGrnDtos.CreateGrnRequest(
+                "CH-OD-01", null, "WH-OD-CENTRAL", "idem-erp-int-grn-1", "Goods receipt",
+                List.of(new ProcurementGrnDtos.GrnLineInput(poLineId, 3, List.of(
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-1", "MTR-ERP-INT-1", "BAT-ERP-INT-1", null, null, null, null, null),
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-2", "MTR-ERP-INT-2", "BAT-ERP-INT-2", null, null, null, null, null),
+                        new ProcurementGrnDtos.SerializedUnitReceiptInput("VIN-ERP-INT-3", "MTR-ERP-INT-3", "BAT-ERP-INT-3", null, null, null, null, null)
+                )))), actorId);
+        for (var insp : grn.inspections()) {
+            grnService.inspectGrnItem(grn.id(), new ProcurementGrnDtos.SubmitQcInspectionRequest(
+                    insp.id(), "PASS", null, "QC Passed", null), actorId);
+        }
+        ProcurementGrnDtos.SupplierInvoiceView sinv = grnService.registerSupplierInvoice(
+                new ProcurementGrnDtos.RegisterSupplierInvoiceRequest(
+                        po.id(), "SINV-OD-01", LocalDate.now(), 0L, 0L, "idem-erp-int-sinv-1",
+                        List.of(new ProcurementGrnDtos.SupplierInvoiceLineInput(poLineId, grn.lines().getFirst().id(), 3, 10_000_000L, 500))),
+                actorId);
+        ProcurementGrnDtos.SupplierInvoiceView posted = grnService.approveAndPostSupplierInvoice(sinv.id(), actorId);
+        assertEquals("POSTED", posted.matchStatus());
+        assertNotNull(posted.journalEntryId());
 
-        // Transfer 1 unit from WH-OD-CENTRAL to WH-OD-CUTTACK
-        inventoryService.transferStock(new ErpDtos.StockTransferRequest("WH-OD-CENTRAL", "WH-OD-CUTTACK", "SKU-CONC-01", 1, "Rebalance"), actorId);
+        // Transfer 1 unit from WH-OD-CENTRAL to WH-OD-CUTTACK via serializedVehicleService so serialized & aggregate stay balanced
+        serializedVehicleService.transferVehicle(
+                grn.inspections().getFirst().vehicleUnitId(),
+                new SerializedVehicleDtos.TransferVehicleRequest("WH-OD-CUTTACK", null, "WAREHOUSE", null, null, "Rebalance"),
+                actorId,
+                false
+        );
 
         // Sales invoice & payment
         ErpDtos.InvoiceView inv = opsService.createInvoice(new ErpDtos.CreateInvoiceRequest(

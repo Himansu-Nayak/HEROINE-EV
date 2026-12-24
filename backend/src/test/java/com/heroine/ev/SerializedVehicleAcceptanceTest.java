@@ -363,7 +363,7 @@ class SerializedVehicleAcceptanceTest {
                 () -> jdbc.update("DELETE FROM serialized_vehicles WHERE id = ?", UUID.fromString(unit0Id)));
 
         // 20. Database pagination returns exact slice & total
-        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?page=0&size=2").cookie(invCookie))
+        mockMvc.perform(get("/api/v1/erp/inventory/vehicles?q=VIN-5711-OD-&page=0&size=2").cookie(invCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(2))
                 .andExpect(jsonPath("$.data.totalItems").value(5));

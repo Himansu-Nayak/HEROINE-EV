@@ -72,6 +72,11 @@ public class DemoIsolationFilter extends OncePerRequestFilter {
             return true;
         }
 
+        // Phase 57.2: production-backed procurement/GRN/invoice endpoints have no demo_workspace backing yet; fail closed (403)
+        if (path.startsWith("/api/v1/erp/procurement/")) {
+            return false;
+        }
+
         // Isolated ERP sandbox (all controllers delegate to DemoWorkspaceService -> demo_workspace schema)
         if (path.startsWith("/api/v1/erp/")) {
             return true;
